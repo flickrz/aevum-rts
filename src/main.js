@@ -237,7 +237,7 @@ const app = {
     try {
       const hc = histCtx.get(app.game);
       // the autosave slot still holds another match that has not reached the cloud yet: keep it (see keepAutoSlot)
-      if (auto && cloudOn()) { try { await cloud.keepAutoSlot(hc && hc.matchId); } catch (err) { console.warn('[save]', err); } }
+      if (auto && cloudOn()) await cloud.keepAutoSlot(hc && hc.matchId);
       // (the state as JSON text: see Game.serializeText and storage.get; the cloud upload gets this record, not a re-read)
       const rec = { name: cleanName || ((auto ? tr('Otomatik Kayıt — ') : tr('Kayıt — ')) + stamp), time, matchId: hc && hc.matchId, owner: ownerUid(), data: app.game.serializeText() };
       ok = await storage.put(k, rec);

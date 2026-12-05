@@ -538,6 +538,12 @@ console.log('Autosave gate');
   ff.failNext(429, 1, ':commit');
   A.cloud.onSaved('auto', { auto: true, game: mid3 }); await A.cloud.flush();
   ok(!ff.data(`users/${aFb}/saves/auto-${mid3}`) && A.cloud.quotaWait() > 0, 'quota: the autosave of match 3 waits');
+  const put = A.saves.put;
+  A.saves.put = async () => false; // IndexedDB could update the slot but cannot allocate the extra copy
+  let copyFailed = false;
+  try { await A.cloud.keepAutoSlot(mid4); } catch { copyFailed = true; }
+  finally { A.saves.put = put; }
+  ok(copyFailed && (await A.saves.get('auto')).matchId === mid3, 'a failed archive write stops slot replacement');
   ok(await A.cloud.keepAutoSlot(mid4) === 'auto-' + mid3 && !!(await A.saves.get('auto-' + mid3)), 'a new match: the waiting autosave slot is kept as auto-<match id>');
   await A.saves.put('auto', { name: 'Otomatik Kayıt', time: T + 60000, matchId: mid4, data: bigData(6) });
   A.cloud.onSaved('auto', { auto: true, game: mid4 });
