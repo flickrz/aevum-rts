@@ -1603,6 +1603,8 @@ export class Renderer {
   }
 
   render(dt) {
+    const gl = this.renderer.getContext();
+    if (this._ctxLost || gl.isContextLost()) return;
     dt = clamp(dt || 0, 0, 0.1);
     this.time += dt;
     this.shared.uTime.value = this.time;
@@ -1639,7 +1641,13 @@ export class Renderer {
     // (a resolution change clears the canvas: it happens right before drawing, so no frame is left black)
     this._adaptResolution();
     try { glbWarm(this.renderer); } catch (err) { /* warming is only a head start */ }
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } catch (err) {
+      // Loss can occur inside the draw, before webglcontextlost is dispatched.
+      // Three r160 passes a null createShader result straight to shaderSource.
+      if (!gl.isContextLost()) throw err;
+    }
   }
 
   // a screenshot for a @claude feedback line (2026-11-25): draws the scene again and copies the canvas in the same
@@ -1647,6 +1655,7 @@ export class Renderer {
   // data URL; null when it fails. The HUD (HTML) is not in it.
   snapshot(maxW = 960, q = 0.6) {
     try {
+      if (this._ctxLost || this.renderer.getContext().isContextLost()) return null;
       const src = this.renderer.domElement;
       this.renderer.render(this.scene, this.camera);
       const k = Math.min(1, maxW / Math.max(1, src.width)), c = document.createElement('canvas');
