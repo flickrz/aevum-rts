@@ -1338,7 +1338,7 @@ export class CloudSync {
     const st = this._st();
     if (!st.queue.s.includes('auto') && this._pendingAuto.get(old.matchId) !== 'auto') return null;
     const k = 'auto-' + old.matchId;
-    if (!(await this.o.saves.put(k, old))) return null;
+    if (!(await this.o.saves.put(k, old))) throw new Error('Could not preserve pending autosave');
     this._savedMem.delete('auto');
     this._pendingAuto.delete(old.matchId);
     st.queue.s = st.queue.s.filter((x) => x !== 'auto');
