@@ -61,7 +61,10 @@ function showError(err) {
     el.textContent = tr('Aevum başlatılamadı: Tarayıcında grafik hızlandırma (WebGL) kapalı veya desteklenmiyor.\nTarayıcı ayarlarından "Donanım hızlandırma" (Hardware Acceleration) seçeneğini açıp tarayıcıyı yeniden başlat veya tarayıcını güncelle.');
     return;
   }
-  el.textContent = tr('Aevum bir hatayla karşılaştı:\n') + (err && (err.stack || err.message) || String(err));
+  const stack = err && err.stack;
+  const message = err && err.message;
+  const detail = stack && message && !stack.includes(message) ? message + '\n' + stack : stack || message || String(err);
+  el.textContent = tr('Aevum bir hatayla karşılaştı:\n') + detail;
 }
 
 const app = {
