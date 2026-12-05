@@ -863,7 +863,6 @@ function boot() {
   // back from a Google sign in by redirect (the popup was blocked): finish it (the SDK loads only in this case)
   if (cloud && cloud.google && cloud.google.redirectPending()) import('./ui/cloud-ui.js').then(m => m.resumeGoogleRedirect(app.ui)).catch(err => console.warn('[cloud]', err));
 
-  window.addEventListener('resize', () => { try { app.renderer.resize(); } catch (err) { console.warn(err); } });
   // hidden tab: the background ticker keeps single-player and the lockstep running (see bgTick)
   const onVisibility = () => {
     last = performance.now();
