@@ -1381,11 +1381,17 @@ export class Game {
       if (lo < Infinity && hi > lo + 1e-9) vmax = lo;
     }
     const amFighters = mode === 'am' ? land.filter(u => { const d = UNITS[u.type]; return d.cls !== 'civil' && d.atk > 0; }).map(u => u.id) : null;
+    let faceRot = null;
+    if (face && Array.isArray(face) && dhypot(face[0], face[1]) > 0.01) {
+      const fl = dhypot(face[0], face[1]);
+      faceRot = datan2(face[0] / fl, face[1] / fl);
+    }
     const mv = (u, o, cap) => {
       const d = UNITS[u.type];
       if ((mode === 'am' || mode === 'pat') && d.cls !== 'civil' && d.atk > 0) { o.am = 1; if (mode === 'pat') o.pat = 1; }
       else if (u.type === 'healer' && amFighters && amFighters.length) { o.follow = amFighters.slice(); }
       if (cap) o.vmax = cap;
+      if (faceRot != null) o.fr = faceRot;
       return o;
     };
     // a flow field pays off for a crowd, or a few units on a long trip; a lone unit (scouts, explorers: often sent
@@ -2615,7 +2621,7 @@ export class Game {
     if (u.stance === 'hold' && this._edge(u, t) > (UNITS[u.type].range > 0 ? this._wRange(u) : 1.0)) return;
     if (u.stance === 'defensive' && dhypot(u.x - t.x, u.z - t.z) > Math.max(DEF_LEASH + 3, UNITS[u.type].range > 0 ? this._wRange(u) : 0)) return;
     const o = u.order;
-    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
+    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; if (o.fr != null) m.fr = o.fr; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
     const tr = (t.kind === 'unit' || t.kind === 'building') ? effectiveRange(t.kind, t.type, this.players[t.owner]) : 0;
     u.order = { type: 'attack', targetId: t.id, auto: true, ox: u.x, oz: u.z, lr: Math.max(this._uLos(u), tr + 4, reach || 0) }; u.targetId = t.id; u.path = null; u.pk = null;
   }
@@ -2858,6 +2864,7 @@ export class Game {
           // patrol: turn round (each unit on its own path back: the group's field leads to the old end only); one
           // whose two ends are a step apart just stops there (it would turn and ask for a path every tick)
           if (o.pat && sq(o.px - o.x) + sq(o.pz - o.z) > 1.6 * 1.6) { const x = o.x, z = o.z; o.x = o.px; o.z = o.pz; o.px = x; o.pz = z; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break; }
+          if (o.fr != null) u.rot = o.fr;
           this._next(u);
         }
         break;
