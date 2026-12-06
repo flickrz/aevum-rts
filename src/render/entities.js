@@ -3045,11 +3045,14 @@ export class EntityView {
     raycaster.intersectObjects(this.proxies, false, _hits);
     // Walkable flat/pen plots (farm, pasture, rail) hold working villagers inside their proxy footprint: never let
     // the plot's proxy box steal clicks from a unit hit along the same ray (unless a solid obstacle sits in front).
-    let unitId = null, unitD = 1e18, solidId = null, solidD = 1e18, flatId = null, flatD = 1e18;
+    // Enemy units behind an own/allied building (and own units behind thin fortifications) also stay clickable.
+    const g = this.game, me = g ? (g.me ?? 0) : -1;
+    let unitId = null, unitD = 1e18, enemyUnitId = null, enemyUnitD = 1e18;
+    let solidId = null, solidD = 1e18, solidView = null, flatId = null, flatD = 1e18;
     for (let i = 0; i < _hits.length; i++) {
       const h = _hits[i], v = h.object.userData.view;
       if (!v || !v.vis || v.culled || !v.e || v.e.dead) continue;
-      if (h.distance >= solidD && h.distance >= unitD) break;
+      if (h.distance >= solidD && h.distance >= unitD && (!g || h.distance >= enemyUnitD)) break;
       // For a finished dock GLB, test the ray against the actual 3D dock mesh so empty corners/air inside its
       // bounding box never steal clicks from soldiers standing next to the dock.
       const dm = v.e.type === 'dock' && v.e.done && v.root && v.root.userData && v.root.userData.dockM;
@@ -3057,19 +3060,24 @@ export class EntityView {
         dm.updateWorldMatrix(true, false);
         const dh = raycaster.intersectObject(dm, false);
         if (!dh.length) continue;
-        if (dh[0].distance < solidD) { solidD = dh[0].distance; solidId = v.id; }
+        if (dh[0].distance < solidD) { solidD = dh[0].distance; solidId = v.id; solidView = v; }
         continue;
       }
       if (v.kind === 'unit') {
         if (h.distance < unitD) { unitD = h.distance; unitId = v.id; }
+        if (g && g.isEnemy && g.isEnemy(me, v.e.owner) && h.distance < enemyUnitD) { enemyUnitD = h.distance; enemyUnitId = v.id; }
       } else if (v.kind === 'building' && (v.e.type === 'farm' || v.e.type === 'pasture' || v.e.type === 'rail')) {
         if (h.distance < flatD) { flatD = h.distance; flatId = v.id; }
       } else if (h.distance < solidD) {
-        solidD = h.distance; solidId = v.id;
+        solidD = h.distance; solidId = v.id; solidView = v;
       }
     }
     _hits.length = 0;
     if (unitId != null && unitD <= solidD) return unitId;
+    if (solidView && solidView.kind === 'building' && g && solidView.e && (solidView.e.owner === me || (g.isAlly && g.isAlly(solidView.e.owner, me)))) {
+      if (enemyUnitId != null) return enemyUnitId;
+      if (unitId != null && (solidView.e.type === 'wall' || solidView.e.type === 'gate' || solidView.e.type === 'tower')) return unitId;
+    }
     return solidD <= flatD ? solidId : flatId;
   }
 

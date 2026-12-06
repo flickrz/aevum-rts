@@ -9,12 +9,12 @@ if (start < 0 || end < 0) throw new Error('could not locate pick(raycaster) in s
 const fnSrc = src.slice(start, end);
 const pick = new Function('_hits', 'return ({' + fnSrc + '}).pick;')([]);
 
-const mkProxy = (id, kind, type, vis = true, dead = false, culled = false) => ({
-  userData: { view: { id, kind, vis, culled, e: { id, kind, type, dead }, root: null } },
+const mkProxy = (id, kind, type, vis = true, dead = false, culled = false, owner = undefined) => ({
+  userData: { view: { id, kind, vis, culled, e: { id, kind, type, dead, owner }, root: null } },
 });
 
-const runPick = (hits) => {
-  const ctx = { proxies: hits.map((h) => h.object) };
+const runPick = (hits, game = null) => {
+  const ctx = { proxies: hits.map((h) => h.object), game };
   const raycaster = {
     intersectObjects(_objs, _rec, out) {
       for (const h of hits) out.push(h);
@@ -57,6 +57,21 @@ ok(runPick([{ object: farm, distance: 22 }, { object: deadVill, distance: 24 }])
 
 // 8) Farm -> villager -> tree behind -> villager wins
 ok(runPick([{ object: farm, distance: 22 }, { object: vill, distance: 24.5 }, { object: tree, distance: 30 }]) === 20, 'villager on farm beats both farm and tree behind');
+
+// 9) Enemy unit behind own/allied building is preferred over the building
+{
+  const g = { me: 0, isEnemy: (a, b) => a !== b && b === 1, isAlly: (a, b) => a === b || (a === 2 && b === 0) };
+  const ownHouse = mkProxy(30, 'building', 'house', true, false, false, 0);
+  const allyTower = mkProxy(31, 'building', 'tower', true, false, false, 2);
+  const enemyHouse = mkProxy(32, 'building', 'house', true, false, false, 1);
+  const ownWall = mkProxy(33, 'building', 'wall', true, false, false, 0);
+  const enemyUnit = mkProxy(40, 'unit', 'swordsman', true, false, false, 1);
+  const ownUnit = mkProxy(41, 'unit', 'archer', true, false, false, 0);
+  ok(runPick([{ object: ownHouse, distance: 18 }, { object: enemyUnit, distance: 25 }], g) === 40, 'enemy unit behind own house is picked over own house');
+  ok(runPick([{ object: allyTower, distance: 18 }, { object: enemyUnit, distance: 25 }], g) === 40, 'enemy unit behind allied tower is picked over allied tower');
+  ok(runPick([{ object: ownWall, distance: 18 }, { object: ownUnit, distance: 25 }], g) === 41, 'own unit behind own wall is picked over wall');
+  ok(runPick([{ object: enemyHouse, distance: 18 }, { object: enemyUnit, distance: 25 }], g) === 32, 'enemy building in front of enemy unit still picked when clicking building');
+}
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);
