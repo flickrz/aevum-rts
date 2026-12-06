@@ -18,6 +18,7 @@ import { createNotice, markInterrupted, clearInterrupted } from './net/notice.js
 import { mountNoticeBanner, hostNameOf } from './ui/notice-ui.js';
 import { tr, loc } from './i18n.js';
 import { spriteReady, preloadIcons } from './icons.js';
+import { eraSettled } from './render/glb-models.js';
 
 const MENU_DRAFT = !!menuDraftReady;   // a main menu draft (?menu2 / ?menu3) is on
 const STEP = 1 / 30;
@@ -812,6 +813,21 @@ function frame(now) {
 // menu uses are loaded (at most FONT_WAIT_MS: a slow or blocked font server never holds the game back).
 const FONT_WAIT_MS = 2500;
 const MENU_FACES = ['600 16px Alegreya', '700 16px Alegreya', '600 16px Cinzel', '600 16px Nunito', '700 16px Nunito', '800 16px Nunito'];
+// (player 2026-12-02: "ilk acildiginda ana ekranda kare kartondan ev, sonra ana tema yukleniyor") the menu village was
+// drawn with its stand-in boxes while its models were still arriving. The sign also waits for the village's era
+// (the demo stands in age 1) to be in, at most MODEL_WAIT_MS after the page started.
+const MODEL_WAIT_MS = 4500;
+function villageReady() {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+  return new Promise((done) => {
+    const check = () => {
+      if (eraSettled(1)) { setTimeout(done, 120); return; }   // (a moment for the view to swap the boxes for the models)
+      if (performance.now() - t0 > MODEL_WAIT_MS) { done(); return; }
+      setTimeout(check, 60);
+    };
+    check();
+  });
+}
 function fontsReady() {
   const fs = typeof document !== 'undefined' && document.fonts;
   if (!fs || typeof fs.load !== 'function' || !document.documentElement.classList.contains('theme3')) return Promise.resolve();
@@ -824,7 +840,7 @@ function hideSplash() {
   const el = document.getElementById('boot-splash');
   if (!el || el.classList.contains('out') || splashGoing) return;
   splashGoing = true;
-  fontsReady().then(() => {
+  Promise.all([fontsReady(), villageReady()]).then(() => {
     el.classList.add('out');   // (a short fade, then gone)
     setTimeout(() => el.remove(), 300);
   });
