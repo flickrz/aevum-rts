@@ -515,7 +515,7 @@ export class Game {
       heights[vz * V + vx] = h;
     }
     // (islands, owner 2026-11-25: no land link between players at all - war there is by ship only)
-    if (mt === 'islands') this._mapSeparate(heights, N, starts.slice(0, na), SEA);
+    if (mt === 'islands') { this._mapSeparate(heights, N, starts.slice(0, na), SEA); this._mapBalanceIslands(heights, N, starts.slice(0, na), SEA, seed, fbm); }
     else this._mapConnect(heights, N, starts.slice(0, na), seed, hsh);
     // Forests take a fixed share (P.fs) of the open land on every seed: the fbm threshold is the matching quantile,
     // so one seed cannot bury the map in trees. Forest is held back from the starts (none within FC0 tiles, thinning
@@ -810,6 +810,143 @@ export class Game {
       }
     }
     return -1;
+  }
+  // islands: equalize start island land area so no player is stuck on a tiny plateau while another gets a continent.
+  // Grows small islands organically from their shore (keeping a sea channel from other islands/starts) and trims
+  // oversized islands from their farthest tips until sizes are within ~20%. Deterministic, no rand().
+  _mapBalanceIslands(heights, N, starts, SEA, seed, fbm) {
+    if (!starts || starts.length < 2) return;
+    const V = N + 1, lab = new Int8Array(N * N), q = new Int32Array(N * N);
+    const tileOf = s => Math.max(0, Math.min(N - 1, s[1] | 0)) * N + Math.max(0, Math.min(N - 1, s[0] | 0));
+    const walk = (tx, tz) => { const i = tz * V + tx, ha = (heights[i] + heights[i + 1] + heights[i + V] + heights[i + V + 1]) / 4; return ha >= -0.4 && ha <= 3.3; };
+    const flood = () => {
+      lab.fill(-1);
+      const lists = starts.map(() => []);
+      let qh = 0, qt = 0;
+      starts.forEach((s, k) => { const i = tileOf(s); if (lab[i] < 0) { lab[i] = k; q[qt++] = i; lists[k].push(i); } });
+      while (qh < qt) {
+        const c = q[qh++], cx = c % N, cz = (c / N) | 0, k = lab[c];
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = cz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+          if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+          const j = nz * N + nx;
+          if (lab[j] >= 0 || !walk(nx, nz)) continue;
+          lab[j] = k; q[qt++] = j; lists[k].push(j);
+        }
+      }
+      return lists;
+    };
+    const wob = (tx, tz) => 1 + (fbm(tx / N * 10 + 910, tz / N * 10 + 910, seed + 17) - 0.5) * 0.35;
+    const neutral = new Uint8Array(N * N);
+    const markNeutral = () => {
+      for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) {
+        const i = tz * N + tx;
+        neutral[i] = lab[i] < 0 && walk(tx, tz) ? 1 : 0;
+      }
+    };
+    // keep a sea channel from every other player's land, from neutral islands (so growing never swallows and then sinks them),
+    // and >= 14 tiles from every other start
+    const canRaise = (tx, tz, k) => {
+      if (tx < 4 || tz < 4 || tx >= N - 4 || tz >= N - 4) return false;
+      for (let j = 0; j < starts.length; j++) if (j !== k && dhypot(tx + 0.5 - starts[j][0], tz + 0.5 - starts[j][1]) < 14) return false;
+      const x0 = Math.max(0, tx - 4), x1 = Math.min(N - 1, tx + 4), z0 = Math.max(0, tz - 4), z1 = Math.min(N - 1, tz + 4);
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+        const idx = z * N + x, lk = lab[idx];
+        if ((lk >= 0 && lk !== k) || neutral[idx]) return false;
+      }
+      return true;
+    };
+    let target = 0;
+    for (let pass = 0; pass < 4; pass++) {
+      const lists = flood();
+      let minC = 1e9, maxC = 0, sum = 0;
+      for (const L of lists) { const n = L.length; sum += n; if (n < minC) minC = n; if (n > maxC) maxC = n; }
+      if (!minC || maxC <= minC * 1.18) break;
+      if (pass === 0) target = Math.round(sum / starts.length);
+      let changed = false;
+      // 1) trim oversized islands first so they open sea room for small neighbours to grow into;
+      //    only fall back to curMin*1.18 on later passes if a small island ran out of space to reach target
+      const hiCap = pass < 2 ? Math.round(target * 1.05) : Math.min(Math.round(target * 1.05), Math.round(minC * 1.18));
+      for (let k = 0; k < starts.length; k++) {
+        let cur = lists[k].length;
+        if (cur <= hiCap) continue;
+        const sx = starts[k][0], sz = starts[k][1];
+        const scored = [];
+        for (const c of lists[k]) {
+          const tx = c % N, tz = (c / N) | 0;
+          const d = dhypot(tx + 0.5 - sx, tz + 0.5 - sz);
+          if (d < 16) continue;
+          scored.push([d * wob(tx, tz), c]);
+        }
+        scored.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+        for (let i = 0; i < scored.length && cur > hiCap; i++) {
+          const c = scored[i][1], tx = c % N, tz = (c / N) | 0, v0 = tz * V + tx;
+          for (const v of [v0, v0 + 1, v0 + V, v0 + V + 1]) {
+            const vx = v % V, vz = (v / V) | 0;
+            if (dhypot(vx - sx, vz - sz) >= 15) heights[v] = SEA;
+          }
+          cur--; changed = true;
+        }
+      }
+      // 2) grow small islands outward from their shore into open sea
+      const lists2 = changed ? flood() : lists;
+      markNeutral();
+      for (let k = 0; k < starts.length; k++) {
+        let cur = lists2[k].length;
+        if (cur >= target * 0.94) continue;
+        const sx = starts[k][0], sz = starts[k][1];
+        const seen = new Uint8Array(N * N);
+        const heap = [];
+        const push = (sc, idx) => {
+          heap.push([sc, idx]);
+          let i = heap.length - 1;
+          while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] < heap[i][0] || (heap[p][0] === heap[i][0] && heap[p][1] < heap[i][1])) break; const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p; }
+        };
+        const pop = () => {
+          const top = heap[0], last = heap.pop();
+          if (heap.length) {
+            heap[0] = last; let i = 0;
+            for (;;) {
+              const l = i * 2 + 1, r = l + 1; let mn = i;
+              if (l < heap.length && (heap[l][0] < heap[mn][0] || (heap[l][0] === heap[mn][0] && heap[l][1] < heap[mn][1]))) mn = l;
+              if (r < heap.length && (heap[r][0] < heap[mn][0] || (heap[r][0] === heap[mn][0] && heap[r][1] < heap[mn][1]))) mn = r;
+              if (mn === i) break;
+              const t = heap[mn]; heap[mn] = heap[i]; heap[i] = t; i = mn;
+            }
+          }
+          return top;
+        };
+        for (const c of lists2[k]) {
+          const cx = c % N, cz = (c / N) | 0;
+          for (let d = 0; d < 4; d++) {
+            const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = cz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+            if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+            const j = nz * N + nx;
+            if (seen[j] || lab[j] >= 0) continue;
+            seen[j] = 1;
+            if (canRaise(nx, nz, k)) push(dhypot(nx + 0.5 - sx, nz + 0.5 - sz) * wob(nx, nz), j);
+          }
+        }
+        while (heap.length && cur < target) {
+          const [, j] = pop();
+          const tx = j % N, tz = (j / N) | 0;
+          if (!canRaise(tx, tz, k)) continue;
+          const v0 = tz * V + tx;
+          for (const v of [v0, v0 + 1, v0 + V, v0 + V + 1]) if (heights[v] < 0.85) heights[v] = 0.85;
+          lab[j] = k; cur++; changed = true;
+          for (let d = 0; d < 4; d++) {
+            const nx = tx + (d === 0 ? 1 : d === 1 ? -1 : 0), nz = tz + (d === 2 ? 1 : d === 3 ? -1 : 0);
+            if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+            const nj = nz * N + nx;
+            if (seen[nj] || lab[nj] >= 0) continue;
+            seen[nj] = 1;
+            if (canRaise(nx, nz, k)) push(dhypot(nx + 0.5 - sx, nz + 0.5 - sz) * wob(nx, nz), nj);
+          }
+        }
+      }
+      if (!changed) break;
+      this._mapSeparate(heights, N, starts, SEA);
+    }
   }
   _mapConnect(heights, N, starts, seed, hsh) {
     const V = N + 1, cls = new Uint8Array(N * N), seen = new Uint8Array(N * N), q = new Int32Array(N * N);

@@ -21,25 +21,31 @@ function reach(g) {
   return g.players.every(p => seen[at(p)]);
 }
 // islands: no start may reach another over any non-deep-water / non-mountain tile (shallow fords count as land)
-function separate(g) {
+function islandSizes(g) {
   const N = g.map.size, t = g.map.tiles, at = p => (p.startZ | 0) * N + (p.startX | 0);
+  const sizes = [];
   for (const a of g.players) {
     const seen = new Uint8Array(N * N), q = [at(a)]; seen[at(a)] = 1;
     for (let h = 0; h < q.length; h++) { const c = q[h], x = c % N, z = (c / N) | 0; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Z = z + dz; if (X < 0 || Z < 0 || X >= N || Z >= N) continue; const j = Z * N + X; if (!seen[j] && t[j] !== 4 && t[j] !== 5) { seen[j] = 1; q.push(j); } } }
-    for (const b of g.players) if (b !== a && seen[at(b)]) return false;
+    for (const b of g.players) if (b !== a && seen[at(b)]) return null;
+    sizes.push(q.length);
   }
-  return true;
+  return sizes;
 }
 const near = (g, p, type, r) => { for (const e of g.entities.values()) if (e.kind === 'resource' && e.type === type && Math.hypot(e.x - p.startX, e.z - p.startZ) <= r) return true; return false; };
 
 // ---- generation matrix
 for (const mt of MAP_TYPES) {
-  let maps = 0, conn = 0, resOk = 0, landMin = 1, landMax = 0, waterMax = 0, centreDeep = 0, borderMin = 1, same = 0, mtnMax = 0;
+  let maps = 0, conn = 0, resOk = 0, landMin = 1, landMax = 0, waterMax = 0, centreDeep = 0, borderMin = 1, same = 0, mtnMax = 0, islRatioMax = 0;
   const miss = [];
   for (const size of SIZES) for (const seed of SEEDS) for (const lay of LAYOUTS) {
     const g = mk(mt, size, seed, lay), N = size, t = g.map.tiles; maps++;
     if (g.cfg.mapType !== mt) fails.push(mt + ' cfg.mapType changed to ' + g.cfg.mapType);
-    if (mt === 'islands') { if (separate(g)) conn++; else miss.push(`${size}/${seed}/${lay} starts land-connected`); }
+    if (mt === 'islands') {
+      const sz = islandSizes(g);
+      if (sz) { conn++; const r = Math.max(...sz) / Math.max(1, Math.min(...sz)); if (r > islRatioMax) islRatioMax = r; }
+      else miss.push(`${size}/${seed}/${lay} starts land-connected`);
+    }
     else if (reach(g)) conn++; else miss.push(`${size}/${seed}/${lay} unreachable start`);
     // river keeps the legacy generator bit-for-bit, where one 8-player 96 start has its gold at ~17 tiles
     const R = mt === 'river' ? 18 : 16;
@@ -62,7 +68,10 @@ for (const mt of MAP_TYPES) {
   console.log(`    land ${pc(landMin)}..${pc(landMax)}, water max ${pc(waterMax)}, mountain max ${pc(mtnMax)}, centre deep ${centreDeep}/${maps}, border water min ${pc(borderMin)}`);
   if (mt === 'plains') ok(waterMax < 0.1 && mtnMax === 0, 'plains: water < 10 %, no mountains');
   if (mt === 'highlands') ok(waterMax < 0.1 && mtnMax > 0.08, 'highlands: water < 10 %, mountain ridges present');
-  if (mt === 'islands') ok(landMin >= 0.25 && landMax <= 0.6, 'islands: land 25-60 %');
+  if (mt === 'islands') {
+    ok(landMin >= 0.25 && landMax <= 0.6, 'islands: land 25-60 %');
+    ok(islRatioMax <= 1.35, `islands: start islands balanced (max/min ratio ${islRatioMax.toFixed(2)} <= 1.35)`);
+  }
   if (mt === 'inlandsea') ok(centreDeep === maps && landMin > 0.45, 'inlandsea: deep sea at the centre, land ring around');
   if (mt === 'continent') ok(borderMin >= 0.98 && landMin > 0.3 && landMax < 0.8, 'continent: border ring is water, one big landmass');
   if (mt === 'river') ok(landMin > 0.6, 'river: mostly land');
