@@ -678,4 +678,5 @@ export default {
   'Ekim': 'October',
   'Kasım': 'November',
   'Aralık': 'December',
+  'Bina bu kadar uzağa taşınamaz': 'Too far to move this building',
 };

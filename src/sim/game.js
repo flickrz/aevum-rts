@@ -161,6 +161,7 @@ const CMD_SET = new Set(CMD_METHODS);
 export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock']);   // (the renderer never turns a tower or a dock)
 // buildings that cannot be moved after construction (line / segment pieces and fortifications)
 export const NO_MOVE = new Set(['wall', 'gate', 'rail', 'tower', 'castle']);
+export const MOVE_RANGE = 12;
 const MOVE_ENEMY_GAP = 14, MOVE_UNIT_GAP = 10, MOVE_HIT_T = 10;
 // peace time choices in minutes (0 = none; owner approved 2026-11-29)
 export const PEACE_OPTS = [0, 10, 20, 30, 45];
@@ -1281,10 +1282,19 @@ export class Game {
     const b = this.entities.get(id);
     return this._moveSpotOk(owner, b, tx | 0, tz | 0) && this.canPlace(b.type, tx | 0, tz | 0, owner, b);
   }
-  // a move is for tidying a town, not for dropping a tower into an enemy base: the new spot must be explored, at least
-  // MOVE_ENEMY_GAP tiles from any enemy building, and the building must not have been hit in the last MOVE_HIT_T seconds
+  moveInRange(b, tx, tz) {
+    if (!b || !Number.isFinite(tx) || !Number.isFinite(tz)) return false;
+    const hx = b.homeTx != null ? (b.homeTx | 0) : (b.tx | 0);
+    const hz = b.homeTz != null ? (b.homeTz | 0) : (b.tz | 0);
+    const dx = (tx | 0) - hx, dz = (tz | 0) - hz;
+    return dx * dx + dz * dz <= MOVE_RANGE * MOVE_RANGE;
+  }
+  // a move is for tidying a town, not for dropping a tower into an enemy base: the new spot must be within MOVE_RANGE
+  // tiles of the building's original home tile, explored, at least MOVE_ENEMY_GAP tiles from any enemy building, and the
+  // building must not have been hit in the last MOVE_HIT_T seconds
   _moveSpotOk(owner, b, tx, tz) {
     if (this.time - (b.hitT == null ? -1e9 : b.hitT) < MOVE_HIT_T) return false;
+    if (!this.moveInRange(b, tx, tz)) return false;
     const cx = tx + b.size / 2, cz = tz + b.size / 2;
     if (!this._isExplored(owner, cx, cz)) return false;
     const hb = b.size / 2;
@@ -1302,6 +1312,7 @@ export class Game {
       if (newRot !== (b.rot | 0)) { b.rot = newRot; this.events.emit('buildingRot', { e: b }); }
       return true;
     }
+    if (b.homeTx == null) { b.homeTx = b.tx; b.homeTz = b.tz; }
     const oldX = b.x, oldZ = b.z;
     if (b.type === 'dock') this._navBlockDock(b, 0); else this._block(b, 0);
     this._bAtSet(b, null);

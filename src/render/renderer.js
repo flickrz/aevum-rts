@@ -1449,7 +1449,9 @@ export class Renderer {
     this._ghostSpec = s;
     const ringy = (t) => { const d = t && BUILDINGS[t]; return !!(d && d.atk > 0 && t !== 'towncenter'); };
     const st = s && s.type, ot = o && o.type;
-    if (this.orderLines && (st !== ot || (ringy(st) && (o.tx !== s.tx || o.tz !== s.tz || o.size !== s.size)))) this.orderLines._t = 0;
+    const mh = s && s.moveHome, omh = o && o.moveHome;
+    const mhDiff = (!!mh !== !!omh) || (mh && omh && (mh[0] !== omh[0] || mh[1] !== omh[1]));
+    if (this.orderLines && (st !== ot || mhDiff || (ringy(st) && (o.tx !== s.tx || o.tz !== s.tz || o.size !== s.size)))) this.orderLines._t = 0;
     if (this.entityView && this.entityView.setGhost) { try { this.entityView.setGhost(spec); } catch (e) { /* ignore */ } }
   }
 

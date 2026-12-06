@@ -226,7 +226,9 @@ export class Input {
       if (!mv || !this.game.canMoveBuilding?.(this.me(), this.movingId)) { this.cancelPlacement(); return; }
       const { tx, tz } = this.tileFor(this.placing, g);
       const valid = !!this.game.canMoveBuildingTo?.(this.me(), this.movingId, tx, tz);
-      this.app.renderer.setGhost({ type: this.placing, tx, tz, valid, rot: this.placeRot | 0, size: mv.size });
+      const hx = (mv.homeTx != null ? mv.homeTx : mv.tx) + (mv.size || 1) / 2;
+      const hz = (mv.homeTz != null ? mv.homeTz : mv.tz) + (mv.size || 1) / 2;
+      this.app.renderer.setGhost({ type: this.placing, tx, tz, valid, rot: this.placeRot | 0, size: mv.size, moveHome: [hx, hz] });
       return;
     }
     const { tx, tz } = this.tileFor(this.placing, g);
@@ -263,7 +265,10 @@ export class Input {
         this.sfx('error');
         try {
           const ui = this.app.ui;
-          if (ui && ui.hint) {
+          if (this.game.moveInRange && !this.game.moveInRange(mv, end.tx, end.tz)) {
+            if (ui && ui.toast) ui.toast(tr('Bina bu kadar uzağa taşınamaz'), 'warn');
+            else if (ui && ui.hint) ui.hint('place', tr('Bina bu kadar uzağa taşınamaz'));
+          } else if (ui && ui.hint) {
             if (type === 'dock') ui.hint('place', tr('⛔ Kıyıya yerleştir: bir kısmı suda olmalı'));
             else ui.hint('place', tr('⛔ Buraya taşınamaz — boş bir alan seç'));
           }

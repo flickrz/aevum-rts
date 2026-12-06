@@ -359,18 +359,18 @@ export function disposeConstruction(v) {
  * this frame (the caller then skips its simple rising-block code).
  * ctx: { fx, color, time }
  */
-export function updateConstruction(v, e, p, dt, y, vis, ctx) {
+export function updateConstruction(v, e, p, dt, y, vis, ctx, forceActive = false) {
   if (SKIP[e.type]) return false;
   let rig = v.cons;
   if (rig && rig.root !== v.root) { disposeConstruction(v); rig = null; }
   if (!rig) {
-    if (p >= 1 || e.done) return false;
+    if (!forceActive && (p >= 1 || e.done)) return false;
     rig = v.cons = buildRig(v, e, ctx.color);
   }
   // (rig sizes - s, bTop, rMax, the frame offsets - are model units under v.root, which is scaled by v.k; particles
   //  and the clipping planes live in world space, so their offsets are scaled by vk)
   const U = v.root.userData, fx = vis ? ctx.fx : null, s = rig.s, hs = rig.hs, vk = v.k || 1;
-  const done = !!e.done || p >= 1;
+  const done = !forceActive && (!!e.done || p >= 1);
   if (done && rig.doneT < 0) {
     rig.doneT = 0;
     for (let i = 0; i < rig.scaf.length; i++) { const pc = rig.scaf[i]; if (pc.f == null) pc.f = -i * .025; }

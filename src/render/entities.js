@@ -2025,10 +2025,26 @@ export class EntityView {
         });
         on('remove', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
         on('death', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
-        on('buildingMoved', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
+        on('buildingMoved', (d) => {
+          const e = d && d.e;
+          if (isLinkB(e)) this._linksVer++;
+          if (e) this._onBuildingMoved(e);
+        });
         on('terrain', () => { this._terrainVer++; });
       }
     } catch (err) { /* no event bus: upgrades are instant */ }
+  }
+
+  // short visual-only construction animation after a building is moved to its new spot
+  _onBuildingMoved(e) {
+    const v = e && this.views.get(e.id);
+    if (!v || !e.done || e.dead) return;
+    if (this.game && !this.game.isEntityVisible(e)) return;
+    v.sleep = false;
+    if (v.cons) { try { disposeConstruction(v); } catch (err) { v.cons = null; } }
+    v.moveBuildT = 0;
+    v.moveBuildDur = 1.35;
+    v.prog = -1;
   }
 
   // age-up ripple: entities upgrade their look in a wave spreading from the town center
@@ -2462,11 +2478,18 @@ export class EntityView {
         }
       }
     }
+    let moveP = null, moveActive = false;
+    if (v.moveBuildT != null) {
+      v.moveBuildT += dt;
+      const dur = v.moveBuildDur || 1.35;
+      if (v.moveBuildT >= dur) { v.moveBuildT = null; moveP = 1; }
+      else { moveP = 0.15 + 0.85 * (v.moveBuildT / dur); moveActive = true; }
+    }
     if (e.type === 'farm') {
       U.fur.visible = U.fur.visible && true;
       // until it is built the farm is only its marked-out ground: the granary rises with the work (no ready-made
       // building before a farmer ever came), the plots get furrows and crops once it is done
-      const done = !!e.done, pr = done ? 1 : Math.max(0, Math.min(1, e.progress || 0));
+      const done = !!e.done, pr = moveP != null ? moveP : (done ? 1 : Math.max(0, Math.min(1, e.progress || 0)));
       if (U.plotted && v._granP !== pr) {
         v._granP = pr;
         const sy = Math.max(0.02, pr), show = pr > 0.02;
@@ -2476,11 +2499,11 @@ export class EntityView {
       if (done) this._farm(v, e); else { U.fur.visible = false; U.crops.count = 0; v.farmKey = -1; if (v._farmK && v._farmK.length) v._farmK[0] = -1; }
       return;
     }
-    const p = e.done ? 1 : Math.max(0, Math.min(1, e.progress || 0));
+    const p = moveP != null ? moveP : (e.done ? 1 : Math.max(0, Math.min(1, e.progress || 0)));
     let consOn = false;
-    if (!e.done || v.cons) {
+    if (!e.done || v.cons || moveActive) {
       const cc = this._consCtx; cc.fx = this.fx; cc.color = this._color(e.owner); cc.time = this.t;
-      try { consOn = updateConstruction(v, e, p, dt, y, vis, cc); }
+      try { consOn = updateConstruction(v, e, p, dt, y, vis, cc, moveActive); }
       catch (err) { if (!v.consErr) { v.consErr = 1; console.warn('[entities] construction rig failed:', e.type, err); } try { disposeConstruction(v); } catch (e2) { v.cons = null; } v.prog = -1; }
     }
     if (!consOn && e.done && !fogd && (e.hp !== v.lastHp || v.repT > 0 || v.repRig)) { try { updateRepair(v, e, dt); } catch (err) { /* visual only */ } }
@@ -2514,7 +2537,7 @@ export class EntityView {
 
   // a finished building that looks exactly like its static model this frame (may be merged into its chunk)
   _static(v, e, vis, fogd) {
-    if (!vis || !e.done || e.dead || v.cons || v.pop > 0 || v.damaged) return false;
+    if (!vis || !e.done || e.dead || v.cons || v.moveBuildT != null || v.pop > 0 || v.damaged) return false;
     const r = v.root, U = r.userData, k = v.k || 1;
     if (r.rotation.y !== bYaw(e.type, e.rot) && !fogd) return false;   // (still turning)
     if (!r.visible || r.scale.x !== k || r.scale.y !== k || r.scale.z !== k || (U.scaf && U.scaf.visible && U.scaf.children.length)) return false;   // (an empty scaffold group, e.g. a farm's, is no scaffold)
@@ -2858,7 +2881,7 @@ export class EntityView {
       const U = v.root.userData;
       const built = this._sb.isBuilt(v);
       this._syncRoot(v);
-      const freeze = !!((built || U.fishInst || (e.kind === 'building' && e.done && !v.cons && v.pop <= 0 && !batchOn)) && !(v.ring && v.ring.visible) && !(U.spin && U.spin.visible) && !U.live && !(v.repRig && v.repRig.visible));
+      const freeze = !!((built || U.fishInst || (e.kind === 'building' && e.done && !v.cons && v.moveBuildT == null && v.pop <= 0 && !batchOn)) && !(v.ring && v.ring.visible) && !(U.spin && U.spin.visible) && !U.live && !(v.repRig && v.repRig.visible));
       if (v.root.matrixWorldAutoUpdate === freeze) {
         if (freeze) v.root.updateMatrixWorld(true);
         v.root.matrixWorldAutoUpdate = !freeze;
@@ -2877,7 +2900,7 @@ export class EntityView {
           e.done && !e.dead &&
           (built || !vis || !batchOn) &&
           !sel && !(v.ring && v.ring.visible) &&
-          !v.cons && !(v.repRig && v.repRig.visible) && !(v.repT > 0) && !(v.pop > 0) &&
+          !v.cons && v.moveBuildT == null && !(v.repRig && v.repRig.visible) && !(v.repT > 0) && !(v.pop > 0) &&
           !v.damaged && e.hp === e.maxHp &&
           (e.type !== 'farm' || this._farmSame(v, e)) && !U.spin && (!U.live || v._liveOn) &&
           (fogd || v.ry === bYaw(e.type, e.rot)) &&
