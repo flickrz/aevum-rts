@@ -350,7 +350,7 @@ export class Input {
     if (t.kind === 'unload' && this.game.cmdUnload?.(t.id, g.x, g.z)) { this.app.renderer.addMarker(g.x, g.z, C_MOVE); this.sfx('command'); }
     // (the whole selection in one command: the sim gives villagers, carts, healers and unarmed ships a plain move in the same formation)
     else if ((t.kind === 'amove' || t.kind === 'patrol') && this.game[t.kind === 'patrol' ? 'cmdPatrol' : 'cmdAttackMove']?.(this.ownUnits(), g.x, g.z, !!e.shiftKey)) {
-      this.app.renderer.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', 'attack');
+      this.app.renderer.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', t.kind === 'patrol' ? 'move' : 'attack');
       // Shift held: stay armed for the next waypoint
       if (e.shiftKey) this.startTargeting(t, this.groundCmdLabel(t.kind));
     }
@@ -637,7 +637,7 @@ export class Input {
         }
         if (target.type === 'farm' || target.type === 'pasture') {
           game.cmdGather(villagers, target.id, queue);
-          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', 'gather:food');
+          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
           return;
         }
         // carrying villagers right-clicking a matching finished drop-off building (TC, storage, lumber/mine camp, mill): drop load there
