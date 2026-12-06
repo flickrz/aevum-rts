@@ -162,6 +162,7 @@ export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock
 // buildings that cannot be moved after construction (line / segment pieces and fortifications)
 export const NO_MOVE = new Set(['wall', 'gate', 'rail', 'tower', 'castle']);
 export const MOVE_RANGE = 12;
+export const LEFT_DEFEAT_S = 60;
 const MOVE_ENEMY_GAP = 14, MOVE_UNIT_GAP = 10, MOVE_HIT_T = 10;
 // peace time choices in minutes (0 = none; owner approved 2026-11-29)
 export const PEACE_OPTS = [0, 10, 20, 30, 45];
@@ -413,14 +414,14 @@ export class Game {
     }
     try { return this._sim(() => Game.prototype[method].apply(this, a)); } catch (err) { console.error('[execCommand ' + method + ']', err); return false; }
   }
-  // mark a disconnected human as gone (agreed turn, same on every client): units stay, they no longer block victory
-  markLeft(pid) { const p = this.players[pid]; if (!p || p.left) return false; p.left = true; return true; }
+  // mark a disconnected human as gone (agreed turn, same on every client): defeated after LEFT_DEFEAT_S so they do not block victory
+  markLeft(pid) { const p = this.players[pid]; if (!p || p.left) return false; p.left = true; p.leftT = this.time; return true; }
   // an AI takes over a human's civilization (continuing a saved match without that player); same on every client
   convertToAI(pid, difficulty = 'normal') {
     const p = this.players[pid];
     if (!p || p.isAI || p.spectator) return false;
     const d = ['easy', 'normal', 'hard'].includes(difficulty) ? difficulty : 'normal';
-    p.isAI = true; p.kind = 'ai'; p.left = false; p.difficulty = d;
+    p.isAI = true; p.kind = 'ai'; p.left = false; delete p.leftT; p.difficulty = d;
     const cp = this._cfgPlayers();
     if (cp && cp[pid]) { this.cfg.players = this.cfg.players.slice(); this.cfg.players[pid] = Object.assign({}, cp[pid], { kind: 'ai', difficulty: d }); }
     try { this.ais.push(new AIController(this, pid, d)); } catch (err) { console.error('AI init', err); return false; }
@@ -431,7 +432,7 @@ export class Game {
   // humans who came back play on, absent humans stay idle (marked left) or are taken over by an AI
   applyResume(r) {
     if (!r) return;
-    for (const i of r.humans || []) { const p = this.players[i]; if (p && !p.isAI) p.left = false; }
+    for (const i of r.humans || []) { const p = this.players[i]; if (p && !p.isAI) { p.left = false; delete p.leftT; } }
     for (const i of r.idle || []) this.markLeft(i);
     for (const e of r.ai || []) if (Array.isArray(e)) this.convertToAI(e[0] | 0, e[1]);
   }
@@ -3743,9 +3744,14 @@ export class Game {
       if (p.id === this.me && prod === 1 && (p.prodLeft | 0) > 1) this.events.emit('notify', { text: tr('Birim üreten son binan kaldı! O da yıkılırsa yenilirsin.'), type: 'warn' });
       p.prodLeft = prod;
       // (owner 2026-11-29, back to the 2026-11-20 rule) no villager exception: a hidden villager must not stall the match
-      if (!prod) {
+      // a disconnected human is defeated after LEFT_DEFEAT_S sim seconds so a leaver cannot stall victory or rank credit
+      const leftOut = !p.isAI && !!p.left && (p.leftT == null || this.time - p.leftT >= LEFT_DEFEAT_S);
+      if (!prod || leftOut) {
         p.defeated = true;
-        if (p.id !== this.me) this.events.emit('notify', meSpec ? { text: tr('{0} uygarlığı yıkıldı!', p.name), type: 'info' } : this.isAlly(p.id, this.me) ? { text: tr('Bir müttefik uygarlık yıkıldı!'), type: 'warn' } : { text: tr('Bir rakip uygarlık yıkıldı!'), type: 'good' });
+        if (p.id !== this.me) {
+          if (leftOut && prod) this.events.emit('notify', { text: tr('{0} oyundan ayrıldığı için yenik sayıldı.', p.name), type: meSpec ? 'info' : this.isAlly(p.id, this.me) ? 'warn' : 'good' });
+          else this.events.emit('notify', meSpec ? { text: tr('{0} uygarlığı yıkıldı!', p.name), type: 'info' } : this.isAlly(p.id, this.me) ? { text: tr('Bir müttefik uygarlık yıkıldı!'), type: 'warn' } : { text: tr('Bir rakip uygarlık yıkıldı!'), type: 'good' });
+        }
         if (p.id === this.me) this.reveal = true;
         this.events.emit('playerDefeated', { id: p.id, team: p.team });
       }

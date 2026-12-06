@@ -683,4 +683,5 @@ export default {
   'Son Şehir Merkezi silinemez': 'Cannot delete your last Town Center',
   'Binayı silmek için Delete tuşuna bas.': 'Press Delete to remove this building.',
   'Temeli kaldırmak için Delete tuşuna bas.': 'Press Delete to cancel this foundation.',
+  '{0} oyundan ayrıldığı için yenik sayıldı.': '{0} forfeited after leaving the match.',
 };
