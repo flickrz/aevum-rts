@@ -2550,7 +2550,13 @@ export class Game {
     if (target.kind === 'unit' && killer && !killer.dead && (!target.order || target.order.auto)) {
       const d = UNITS[target.type];
       if (d.cls === 'civil') { if (!target.order && !target.naval && !target.sheltered) { const tc = this._nearestB(target, b => b.type === 'towncenter'); if (tc && dhypot(tc.x - target.x, tc.z - target.z) > tc.size / 2 + 1) this.cmdMove([target.id], tc.x, tc.z + tc.size / 2 + 1); } }
-      else if (d.atk > 0 && !(target.type === 'ram' && killer.kind !== 'building') && !(killer.naval && !(d.range > 0)) && !target.order) this._engage(target, killer);
+      else if (d.atk > 0 && !(target.type === 'ram' && killer.kind !== 'building') && !(killer.naval && !(d.range > 0))) {
+        if (!target.order) this._engage(target, killer);
+        else if (target.order.auto && killer.kind === 'unit' && this._canEngage(target, killer)) {
+          const cur = target.order.targetId != null ? this.entities.get(target.order.targetId) : null;
+          if (!cur || cur.dead || cur.kind !== 'unit') this._engage(target, killer);
+        }
+      }
     } else if (target.kind === 'unit' && killer && !killer.dead && killer.id && target.order && target.order.type === 'move' && this._movFights(target, target.order) && this._canEngage(target, killer)) this._engage(target, killer);
   }
   // First free spot in a square spiral around (x, z): not taken by a friendly unit standing there or already walking there.
@@ -2569,11 +2575,21 @@ export class Game {
     }
     return this._freeOpenNear(x, z, self.owner);
   }
-  // At most HELP_N of the nearest idle soldiers answer; a foe marked out of reach for their side (_giveUp) is skipped.
+  // At most HELP_N of the nearest idle / attack-moving / auto-attacking-building soldiers answer; a foe marked out of reach (_giveUp) is skipped.
   _callHelp(victim, foe) {
-    const HELP_R = 16, HELP_N = 10, cand = [];
+    const HELP_R = 16, HELP_N = 20, cand = [];
     this._near(victim.x, victim.z, HELP_R, v => {
-      if (v.dead || v.kind !== 'unit' || v.aboard || v.garrisoned || v.order || (v.owner !== victim.owner && !this.isAlly(v.owner, victim.owner))) return;
+      if (v.dead || v.kind !== 'unit' || v.aboard || v.garrisoned || (v.owner !== victim.owner && !this.isAlly(v.owner, victim.owner))) return;
+      if (v.order) {
+        const o = v.order;
+        const okAm = o.type === 'move' && !!o.am;
+        let okAutoB = false;
+        if (o.auto && o.type === 'attack' && foe.kind === 'unit') {
+          const cur = o.targetId != null ? this.entities.get(o.targetId) : null;
+          if (!cur || cur.dead || cur.kind !== 'unit') okAutoB = true;
+        }
+        if (!okAm && !okAutoB) return;
+      }
       if (!this._canEngage(v, foe) || this.time < (foe['nh' + v.owner] || 0)) return;
       const d = dhypot(v.x - victim.x, v.z - victim.z); if (d <= HELP_R) cand.push([d, v.id, v]);
     });

@@ -168,4 +168,31 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(me.order.type === 'attack' && me.queue[0] && me.queue[0].type === 'move' && me.queue[0].ret === 1, 'a fight on the walk back resumes it as a walk back');
   ok(!g._movFights(me, { type: 'move', x: 1, z: 1 }), 'a human plain move still ignores enemies');
 }
+// 9) attack-move group hitting a building: enemy archer shoots one soldier -> it and its neighbours switch to the archer
+{
+  const g = mk();
+  const h = g._addBuilding('house', 1, 90, 74, true); h.hp = 600;
+  const us = [];
+  for (let i = 0; i < 6; i++) us.push(unit(g, 'swordsman', A.x - 1 + (i % 3), A.z + 8 - (i / 3 | 0)));
+  g.cmdAttackMove(us.map(u => u.id), B.x, B.z);
+  // wait until the group auto-engages the house
+  let engagedH = false;
+  for (let i = 0; i < 30 * 10; i++) {
+    g.update(1 / 30);
+    if (us.every(u => u.order && u.order.type === 'attack' && u.order.auto && u.order.targetId === h.id)) { engagedH = true; break; }
+  }
+  ok(engagedH, 'attack-move group auto-engaged the enemy house');
+  // spawn an enemy archer outside their melee reach shooting one of them
+  const arch = unit(g, 'archer', 84, 78, 1); arch.hp = 120; arch.stance = 'hold';
+  g.cmdAttack([arch.id], us[0].id);
+  let switched = new Set();
+  for (let i = 0; i < 30 * 8; i++) {
+    g.update(1 / 30);
+    for (const u of us) if (u.order && u.order.type === 'attack' && u.order.targetId === arch.id) switched.add(u.id);
+    if (switched.size === us.length) break;
+  }
+  ok(switched.has(us[0].id), 'soldier hit while auto-attacking building switches to the enemy archer');
+  ok(switched.size >= 4, 'nearby group members also switch to help against the archer (' + switched.size + '/' + us.length + ')');
+  ok(us[0].queue.some(q => q && q.type === 'move' && q.am === 1), 'paused attack-move order preserved in queue');
+}
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');
