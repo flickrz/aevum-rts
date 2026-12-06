@@ -9,7 +9,7 @@ const DRAG_PX = 5;
 // (players 2026-11-22..28: edge scrolling in windowed mode, Opera GX and Mac fullscreen)
 // ~24 px edge zone measured from the viewport/canvas inner edge (28 px at the top so Mac fullscreen scrolls
 // before hitting the OS menu bar reveal zone), ramping up toward the edge.
-const EDGE_PX = 24, EDGE_TOP_PX = 28, EDGE_MIN = 0.35;
+const EDGE_PX = 24, EDGE_TOP_PX = 28, EDGE_HUD_PX = 5, EDGE_MIN = 0.35;
 const TP_PAN = 0.0028;   // touchpad mode: world tiles per wheel pixel, per tile of camera distance
 const PAN_FAST = 2.5;   // camera pan speed multiplier while Shift is held
 const C_MOVE = 0x7dff7a, C_ATTACK = 0xff4a3d, C_GATHER = 0xffd84a, C_BUILD = 0x6ab8ff, C_RALLY = 0xffffff;
@@ -21,7 +21,7 @@ export class Input {
     this.placing = null;
     this.movingId = null;
     this.keys = new Set();
-    this.mouse = { x: 0, y: 0, inside: false };
+    this.mouse = { x: 0, y: 0, inside: false, overHud: false };
     this.drag = null;      // left button box select {x0,y0,active}
     this.rot = null;       // middle button rotate {x,y}
     this.mpan = null;      // middle button drag pan {x,y}
@@ -418,6 +418,7 @@ export class Input {
     const lx = e.clientX - cr.left, ly = e.clientY - cr.top;
     this.mouse.x = e.clientX; this.mouse.y = e.clientY;
     this.mouse.inside = !this.touchMode && lx >= 0 && ly >= 0 && lx <= cr.width && ly <= cr.height;
+    this.mouse.overHud = !!(e.target && e.target !== this.canvas && e.target !== document.body && e.target !== document.documentElement);
     this.shift = e.shiftKey;
     // (the placement ghost follows in update(), once per frame: it was computed here and there again, twice a frame)
     if (this.targeting && this.tgtLbl) { this.tgtLbl.style.left = (e.clientX + 16) + 'px'; this.tgtLbl.style.top = (e.clientY + 18) + 'px'; }
@@ -1027,9 +1028,16 @@ export class Input {
       const cr = this._viewRect(), m = this.mouse;
       const lx = m.x - cr.left, ly = m.y - cr.top, w = cr.width, h = cr.height;
       if (w > 0 && h > 0 && lx >= 0 && ly >= 0 && lx <= w && ly <= h) {
-        const ramp = (d, z = EDGE_PX) => EDGE_MIN + (1 - EDGE_MIN) * Math.min(1, Math.max(0, 1 - d / z));
-        if (lx <= EDGE_PX) mx -= ramp(lx); else if (lx >= w - EDGE_PX) mx += ramp(w - lx);
-        if (ly <= EDGE_TOP_PX) mz += ramp(ly, EDGE_TOP_PX); else if (ly >= h - EDGE_PX) mz -= ramp(h - ly);
+        let overHud = !!m.overHud;
+        if (!overHud && (lx <= EDGE_PX || lx >= w - EDGE_PX || ly <= EDGE_TOP_PX || ly >= h - EDGE_PX) && typeof document.elementFromPoint === 'function') {
+          const hit = document.elementFromPoint(m.x, m.y);
+          if (hit && hit !== this.canvas && hit !== document.body && hit !== document.documentElement) overHud = true;
+        }
+        const ex = overHud ? EDGE_HUD_PX : EDGE_PX;
+        const et = overHud ? EDGE_HUD_PX : EDGE_TOP_PX;
+        const ramp = (d, z = ex) => EDGE_MIN + (1 - EDGE_MIN) * Math.min(1, Math.max(0, 1 - d / z));
+        if (lx <= ex) mx -= ramp(lx, ex); else if (lx >= w - ex) mx += ramp(w - lx, ex);
+        if (ly <= et) mz += ramp(ly, et); else if (ly >= h - ex) mz -= ramp(h - ly, ex);
       } else {
         this.mouse.inside = false;
       }

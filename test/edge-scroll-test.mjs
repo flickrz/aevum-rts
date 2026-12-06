@@ -117,5 +117,22 @@ ok(inp.touchMode === true, 'touch pointermove keeps touchMode on');
 win.dispatch('pointermove', { pointerType: 'mouse' });
 ok(inp.touchMode === false, 'real mouse pointermove exits touchMode');
 
+// 6) Hovering over HUD elements suppresses edge scroll except at the very outer screen edge (~5px)
+const hudBtn = makeTarget();
+const probeTarget = (x, y, target) => {
+  pans.length = 0;
+  win.dispatch('mousemove', { clientX: x, clientY: y, shiftKey: false, target });
+  inp.update(0.1);
+  return pans[0] || null;
+};
+ok(!probeTarget(600, 20, hudBtn), 'hovering top HUD bar at y=20 does not trigger upward edge scroll');
+ok(!probeTarget(600, 800 - 12, hudBtn), 'hovering bottom HUD panel at 12px from bottom does not edge scroll');
+ok(!probeTarget(48 + 12, 400, hudBtn), 'hovering left HUD panel at 12px from left does not edge scroll');
+ok(!probeTarget(48 + 1200 - 12, 400, hudBtn), 'hovering right HUD panel at 12px from right does not edge scroll');
+const hudTopEdge = probeTarget(600, 3, hudBtn);
+ok(hudTopEdge && hudTopEdge.dz > 0, 'extreme top screen edge (y=3) still scrolls even over HUD');
+const canvasTop = probeTarget(600, 20, canvas);
+ok(canvasTop && canvasTop.dz > 0, 'moving back onto canvas near top (y=20) resumes edge scroll');
+
 if (fails.length) { console.log('FAIL', fails); process.exit(1); }
 console.log('ALL OK');
