@@ -4,12 +4,12 @@
 // center), villagers keep working, and a save taken while the walls go up must continue exactly like the original.
 import { Game } from '../src/sim/game.js';
 
-const MIN = +(process.argv[2] || 22);
+const MIN = +(process.argv[2] || 36);   // (36 min with a 45 min peace time since 2026-12-07: hard AI overran normal AI by minute 14 - issue #10)
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? '  ok   ' : '  FAIL ') + m); return !!c; };
 const DT = 1 / 30;
 
-const g = new Game({ mapSize: 256, enemies: 1, difficulty: 'normal', startRes: 'normal', startAge: 0, sandbox: false, seed: 3, mp: true });   // (mp: an all-AI match does not end at once)
+const g = new Game({ mapSize: 256, enemies: 1, difficulty: 'normal', startRes: 'normal', startAge: 0, sandbox: false, seed: 3, mp: true, peaceTime: 45 });   // (mp: an all-AI match does not end at once)
 g.convertToAI(0, 'hard');   // (an AI-run player 0 comes back from a save as an AI too)
 
 // tiles a player's town center reaches; units / buildings that are not next to one of them are shut in

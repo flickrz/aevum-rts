@@ -1,6 +1,6 @@
 // Gather work spots: villagers on a stone / gold deposit, a forest or a berry patch spread over the tiles
 // instead of stacking on one point. node test/gather-spots-test.mjs
-import { Game } from '../src/sim/game.js';
+import { Game, MINE_CAP } from '../src/sim/game.js';
 
 const fails = [];
 const ok = (c, m) => { if (!c) { fails.push(m); console.log('  FAIL', m); } else console.log('  ok ', m); return !!c; };
@@ -52,21 +52,23 @@ if (isMain) {
       // map seed 42 makes with the 9x9 town center has none by its start stone)
       const sc = scenario(Game, { type, n, camp, seed: 43 }); if (!ok(sc, `${type} x${n}: scenario set up`)) continue;
       const { g, vs } = sc; let mp = 1e9, lost = 0; const worked = new Set();
+      // (a stone / gold deposit takes MINE_CAP workers since 0.9.17: the rest wait, the player is told the mine is full)
+      const want = type === 'stone' || type === 'gold' ? Math.min(n, MINE_CAP) : n;
       step(g, 20);
       // sample over 40 s: whoever is working at that moment stands apart from every other worker
       for (let k = 0; k < 40; k++) {
         step(g, 1); const w = workers(vs); if (w.length >= 2) mp = Math.min(mp, minPair(w));
-        for (const v of vs) { const o = v.order; if (!o || !(o.type === 'gather' || (o.type === 'return' && o.resume)) || v.dead) lost++; if (v.state === 'gather') worked.add(v.id); }
+        for (const v of vs) { if (v.state === 'gather') worked.add(v.id); const o = v.order; if (worked.has(v.id) && (!o || !(o.type === 'gather' || (o.type === 'return' && o.resume)) || v.dead)) lost++; }
       }
       ok(mp > 0.45, `${type} x${n}: workers spread (min pairwise distance ${mp.toFixed(2)})`);
-      ok(!lost && worked.size === n, `${type} x${n}: all villagers keep gathering (${worked.size}/${n} seen working, ${lost} order losses)`);
+      ok(!lost && worked.size === want, `${type} x${n}: all villagers keep gathering (${worked.size}/${want} seen working, ${lost} order losses)`);
     }
   }
   // ---- a deposit wedged into a forest (fewer reachable spots than villagers): the overflow shares spots but nobody freezes
   {
     const { g, vs } = scenario(Game, { type: 'gold', n: 10, camp: 'minecamp', seed: 11 }); step(g, 20); const worked = new Set(); let lost = 0;
-    for (let k = 0; k < 60; k++) { step(g, 1); for (const v of vs) { const o = v.order; if (!o || !(o.type === 'gather' || (o.type === 'return' && o.resume))) lost++; if (v.state === 'gather') worked.add(v.id); } }
-    ok(!lost && worked.size === 10, `crowded gold x10: everyone keeps working (${worked.size}/10, ${vs.filter(v => v.order && v.order.so).length} sharing a spot)`);
+    for (let k = 0; k < 60; k++) { step(g, 1); for (const v of vs) { if (v.state === 'gather') worked.add(v.id); const o = v.order; if (worked.has(v.id) && (!o || !(o.type === 'gather' || (o.type === 'return' && o.resume)))) lost++; } }
+    ok(!lost && worked.size === Math.min(10, MINE_CAP), `crowded gold x10: everyone keeps working (${worked.size}/${Math.min(10, MINE_CAP)}, ${vs.filter(v => v.order && v.order.so).length} sharing a spot)`);
   }
   // ---- same seed, same result; save/load mid-gather continues bit-identically
   for (const type of ['stone', 'tree']) {
