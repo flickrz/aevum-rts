@@ -195,4 +195,21 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(switched.size >= 4, 'nearby group members also switch to help against the archer (' + switched.size + '/' + us.length + ')');
   ok(us[0].queue.some(q => q && q.type === 'move' && q.am === 1), 'paused attack-move order preserved in queue');
 }
+// 10) auto-targeting ignores walls for ranged non-siege, prefers real buildings over walls for melee, keeps siege targeting walls
+{
+  const g = mk();
+  const w = g._addBuilding('wall', 1, 88, 70, true);
+  const h = g._addBuilding('house', 1, 88, 74, true);
+  const sw = unit(g, 'swordsman', 88, 67);
+  const ar = unit(g, 'archer', 86, 67);
+  const rm = unit(g, 'ram', 90, 67);
+  ok(g._acquire(sw, 12) === h, 'melee prefers real building over nearer wall');
+  ok(g._acquire(ar, 12) === h, 'archer picks real building over wall');
+  ok(g._acquire(rm, 12, false, true) === w, 'ram still picks nearest wall');
+  // with only a wall in range: archer ignores it, melee falls back to it, explicit cmdAttack still works
+  g._kill(h, null);
+  ok(g._acquire(ar, 12) === null, 'ranged non-siege ignores lone enemy wall on auto-acquire');
+  ok(g._acquire(sw, 12) === w, 'melee falls back to wall when no other building is in range');
+  ok(g.cmdAttack([ar.id], w.id) && ar.order && ar.order.targetId === w.id, 'explicit cmdAttack on wall still works for archer');
+}
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');

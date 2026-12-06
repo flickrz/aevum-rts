@@ -2720,13 +2720,28 @@ export class Game {
     if (near) return near;
     if (far && far.length) { far.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id); for (let i = 0; i < far.length && i < WALL_TRY; i++) if (!this._walled(src.x, src.z, far[i][1].x, far[i][1].z, null)) { best = far[i][1]; break; } }
     if (best || unitsOnly || peace) return best;
-    let be = r + 1e-6;
+    let be = r + 1e-6, wallBest = null, wallBe = r + 1e-6;
+    const uDef = src.kind === 'unit' ? UNITS[src.type] : null;
+    const isSiege = !!(uDef && uDef.cls === 'siege');
+    const skipWalls = !!(uDef && uDef.range > 0 && !isSiege && !(src.naval && uDef.proj === 'cannonball'));
     // (2026-12-01, lag with many buildings: every idle soldier scanned every building of the map twice a second. Only
     // the buildings of the grid cells around it are visited now, in this.buildings order like before, with the same tests:
     // one outside these cells could not pass the distance test, so the chosen target and its tie-breaking are unchanged.)
     const bs = this.buildings, cand = this._bCand(src.x, src.z, r + 2);
-    for (let k = 0; k < cand.length; k++) { const b = bs[cand[k]]; if (!this.isEnemy(src.owner, b.owner) || b.dead) continue; const bh = b.size / 2; if (Math.abs(b.x - src.x) > r + bh + 1 || Math.abs(b.z - src.z) > r + bh + 1) continue; const d = this._edge(src, b); if (nk && this.time < (b[nk] || 0) && !(wr && d <= wr)) continue; if (d < be && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { be = d; best = b; } }
-    return best;
+    for (let k = 0; k < cand.length; k++) {
+      const b = bs[cand[k]];
+      if (!this.isEnemy(src.owner, b.owner) || b.dead) continue;
+      const bh = b.size / 2;
+      if (Math.abs(b.x - src.x) > r + bh + 1 || Math.abs(b.z - src.z) > r + bh + 1) continue;
+      const isWall = b.type === 'wall' || b.type === 'gate' || b.type === 'rail';
+      if (isWall && skipWalls) continue;
+      const d = this._edge(src, b);
+      if (nk && this.time < (b[nk] || 0) && !(wr && d <= wr)) continue;
+      if (isWall && !isSiege) {
+        if (d < wallBe && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { wallBe = d; wallBest = b; }
+      } else if (d < be && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { be = d; best = b; }
+    }
+    return best || wallBest;
   }
   // indices into this.buildings (ascending, each once) of every building whose footprint may reach the square of
   // half-width r around (x, z): a BG_CELL grid of the buildings by footprint, rebuilt when the array changes (a building
