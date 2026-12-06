@@ -2953,19 +2953,33 @@ export class Game {
     if (L > 0.1) { dx /= L; dz /= L; } else { dx = 0; dz = 1; }
     const p = this.players[u.owner], R = healerStats(p ? p.age : 0).r;
     const BACK = 3.5;
+    // when an escorted fighter is wounded and would fall outside heal range from the army centroid,
+    // anchor behind the most-wounded fighter so front-line melee units stay within R - 1 during the fight
+    let hurt = null;
+    for (let i = 0; i < live.length; i++) {
+      const f = live[i];
+      if (!this._healable(u, f)) continue;
+      if (!hurt || f.hp * hurt.maxHp < hurt.hp * f.maxHp || (f.hp * hurt.maxHp === hurt.hp * f.maxHp && f.id < hurt.id)) hurt = f;
+    }
     let rx = fx - dx * BACK, rz = fz - dz * BACK;
+    const useHurt = !!(hurt && dhypot(rx - hurt.x, rz - hurt.z) > R - 1.0);
+    if (useHurt) {
+      const hBack = Math.min(BACK, Math.max(2.0, R - 1.5));
+      rx = hurt.x - dx * hBack; rz = hurt.z - dz * hBack;
+    }
     if (tx != null && tz != null) {
-      const minD = Math.max(4.5, (tHalf || 0) + 4.5);
+      const minD = useHurt && !(tHalf > 0) ? 2.8 : Math.max(4.5, (tHalf || 0) + 4.5);
+      const ax = useHurt ? hurt.x : fx, az = useHurt ? hurt.z : fz;
       const td = dhypot(rx - tx, rz - tz);
       if (td < minD) {
-        const push = Math.min(minD - td, Math.max(0, R - 1.0 - BACK));
+        const push = Math.min(minD - td, Math.max(0, R - 1.0 - dhypot(rx - ax, rz - az)));
         rx -= dx * push; rz -= dz * push;
       }
       // Only hold position instead of stepping back to the rear spot when already behind/even with the
-      // escort centroid, within heal range R of it, and at a safe distance (>= minD) from the target.
+      // anchor, within heal range R of it, and at a safe distance (>= minD) from the target.
       const toRear = (rx - u.x) * dx + (rz - u.z) * dz;
-      const ahead = (u.x - fx) * dx + (u.z - fz) * dz;
-      if (toRear < 0 && ahead <= 0 && dhypot(u.x - fx, u.z - fz) <= R && dhypot(u.x - tx, u.z - tz) >= minD) {
+      const ahead = (u.x - ax) * dx + (u.z - az) * dz;
+      if (toRear < 0 && ahead <= 0 && dhypot(u.x - ax, u.z - az) <= R - 0.3 && dhypot(u.x - tx, u.z - tz) >= minD) {
         rx -= dx * toRear; rz -= dz * toRear;
       }
     }

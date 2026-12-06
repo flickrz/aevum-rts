@@ -104,5 +104,24 @@ const mk = (seed = 17) => {
   ok(!h.order && h.state === 'idle', 'attack-move healer finished her move order and stopped cleanly (order=' + (h.order ? h.order.type : 'null') + ', state=' + h.state + ')');
 }
 
+// 5) Spread army (8 swordsmen + 4 archers behind + 1 healer) attacks an enemy group in Stone and Bronze Age:
+//    healer moves up to keep wounded front-line fighters in range and heals > 0 HP during the fight
+for (const age of [0, 1]) {
+  const g = mk(31 + age);
+  g.players[0].age = age; g.players[1].age = age;
+  const soldiers = [];
+  for (let i = 0; i < 8; i++) soldiers.push(g._addUnit('swordsman', 0, CX - 2 + (i % 2), CZ - 4 + (i >> 1) * 2));
+  for (let i = 0; i < 4; i++) soldiers.push(g._addUnit('archer', 0, CX - 10, CZ - 3 + i * 2));
+  const h = g._addUnit('healer', 0, CX - 13, CZ);
+  const foes = [];
+  for (let i = 0; i < 8; i++) { const f = g._addUnit('swordsman', 1, CX + 8 + (i % 2), CZ - 4 + (i >> 1) * 2); f.hp = f.maxHp = 120; foes.push(f); }
+  let healTicks = 0, healedTargets = 0;
+  g.events.on('heal', (ev) => { if (ev.e === h && ev.targets && ev.targets.length) { healTicks++; healedTargets += ev.targets.length; } });
+  g.cmdAttack(soldiers.map(u => u.id).concat([h.id]), foes[0].id);
+  step(g, 18);
+  ok(!h.dead, `age ${age}: healer survived army fight`);
+  ok(healTicks > 0 && healedTargets > 0, `age ${age}: healer actively healed front-line soldiers during fight (ticks=${healTicks}, targets=${healedTargets})`);
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);
