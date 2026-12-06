@@ -2046,7 +2046,13 @@ export class Game {
     if (best && !aliveRes) ra.tid = best.id;
     return best;
   }
-  deleteEntity(id) { const e = this.entities.get(id); if (!e || e.dead || e.owner < 0) return false; if (e.kind === 'building') for (const q of e.queue.slice()) this._refundQ(e.owner, q); this._kill(e, null); return true; }
+  isLastTownCenter(e) {
+    if (!e || e.dead || e.kind !== 'building' || e.type !== 'towncenter') return false;
+    let tcs = 0;
+    for (const b of this.buildings) if (!b.dead && b.owner === e.owner && b.type === 'towncenter') tcs++;
+    return tcs <= 1;
+  }
+  deleteEntity(id) { const e = this.entities.get(id); if (!e || e.dead || e.owner < 0 || this.isLastTownCenter(e)) return false; if (e.kind === 'building') for (const q of e.queue.slice()) this._refundQ(e.owner, q); this._kill(e, null); return true; }
 
   // ---------- pathfinding ----------
   _findPath(sx, sz, gx, gz, half, owner) {

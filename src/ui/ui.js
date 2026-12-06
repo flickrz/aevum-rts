@@ -303,19 +303,39 @@ export class UI {
     if (!g || g.over || this._delAsk || askOpen()) return false;
     const own = (ids || []).map((id) => safe(() => g.getEntity(id), null)).filter((e) => e && !e.dead && e.owner === me);
     if (!own.length) return false;
+    if (own.length === 1 && safe(() => g.isLastTownCenter?.(own[0]), false)) {
+      this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+      safe(() => this.app.audio?.sfx?.('error'));
+      return false;
+    }
+    const runDel = (list) => {
+      let tcs = 0;
+      for (const b of safe(() => g.buildingsOf(me), []) || []) if (!b.dead && b.type === 'towncenter') tcs++;
+      let blockedTc = false;
+      for (const id of list) {
+        const cur = safe(() => g.getEntity(id), null);
+        if (!cur || cur.dead || cur.owner !== me) continue;
+        if (cur.kind === 'building' && cur.type === 'towncenter') {
+          if (tcs <= 1) { blockedTc = true; continue; }
+          tcs--;
+        }
+        safe(() => g.deleteEntity(id));
+      }
+      if (blockedTc) {
+        this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+        safe(() => this.app.audio?.sfx?.('error'));
+      }
+    };
     const text = deleteConfirmText(own);
     const ownIds = own.map((e) => e.id);
     if (!text) {
-      for (const id of ownIds) safe(() => g.deleteEntity(id));
+      runDel(ownIds);
       return true;
     }
     this._delAsk = true;
     ask({ title: tr('Emin misin?'), text, ok: tr('Sil'), cancel: tr('Vazgeç'), danger: true, focusOk: true }).then((yes) => {
       if (!yes || this.game !== g || g.over) return;
-      for (const id of ownIds) {
-        const cur = safe(() => g.getEntity(id), null);
-        if (cur && !cur.dead && cur.owner === me) safe(() => g.deleteEntity(id));
-      }
+      runDel(ownIds);
       this.cardSig = null; this.selSig = null;
       safe(() => { this._refreshSel(); this._refreshCard(); });
     }).finally(() => { this._delAsk = false; });
@@ -1873,6 +1893,15 @@ export class UI {
       icon: ico('x-delete'), name: tr('Sil'), desc: tr('Seçili birimleri / binayı yok et.'),
       run: () => this.confirmDelete(ids),
     };
+    // buildings are deleted only via the Delete key so players do not click Sil by mistake (owner 2026-12-07)
+    const delBld = {
+      icon: ico('x-delete'), name: tr('Sil'), desc: tr('Binayı silmek için Delete tuşuna bas.'),
+      run: () => {
+        if (ents.length === 1 && safe(() => g.isLastTownCenter?.(ents[0]), false)) this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+        else this.toast(tr('Silmek için Delete tuşuna bas'), 'info');
+        return false;
+      },
+    };
     if (ents.every((e) => e.kind === 'unit')) {
       const hasVil = ents.some((e) => e.type === 'villager');
       if (this.page !== 'root' && hasVil && BUILD_CATS[this.page]) {
@@ -1935,7 +1964,7 @@ export class UI {
     }
     if (first.kind !== 'building') return slots;
     // several own buildings: same type -> one shared card (train runs in EACH), mixed types -> no train buttons
-    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) { put(del, 14); return slots; }
+    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) { put(delBld, 14); return slots; }
     const pool = ents.length > 1 ? ents.filter((x) => x.done) : [first];
     const e = pool[0] || first, bd = BUILDINGS[e.type] || {};
     const many = () => (this.app.input?.shift ? 5 : 1); // Shift+click / Shift+hotkey: 5 per building
@@ -1944,7 +1973,7 @@ export class UI {
       if (ents.length !== 1 || e.owner !== this._me()) return;
       if (!NO_ROTATE.has(e.type) && slots[12] == null) put({ icon: ico('c-rotate'), name: tr('Döndür'), desc: tr('Binayı çeyrek tur çevirir. Sadece görünüşü değişir. Yerleştirirken R tuşu da çevirir.'), run: () => safe(() => g.cmdRotateBuilding(this._me(), e.id), false) !== false }, 12);
     };
-    if (!e.done) { turnBtn(); put({ ...del, name: tr('İnşaatı İptal Et'), desc: tr('Temeli kaldır.') }, 14); return slots; }
+    if (!e.done) { turnBtn(); put({ ...delBld, name: tr('İnşaatı İptal Et'), desc: tr('Temeli kaldırmak için Delete tuşuna bas.') }, 14); return slots; }
     if (e.type === 'market' && this.page === 'barter') {
       // one row per resource given: food, wood, stone -> the other two (Shift: 5 times)
       for (const a of BARTER_RES) {
@@ -2067,7 +2096,7 @@ export class UI {
         run: () => !!safe(() => this.app.startMoveBuilding?.(e.id), false),
       }, 13);
     }
-    put(del, 14);
+    put(delBld, 14);
     return slots;
   }
   // (Geri / a build page swaps the whole card under the cursor: Geri sits in slot 14, where the root card has "Sil".

@@ -679,4 +679,8 @@ export default {
   'Kasım': 'November',
   'Aralık': 'December',
   'Bina bu kadar uzağa taşınamaz': 'Too far to move this building',
+  'Silmek için Delete tuşuna bas': 'Press Delete to remove',
+  'Son Şehir Merkezi silinemez': 'Cannot delete your last Town Center',
+  'Binayı silmek için Delete tuşuna bas.': 'Press Delete to remove this building.',
+  'Temeli kaldırmak için Delete tuşuna bas.': 'Press Delete to cancel this foundation.',
 };
