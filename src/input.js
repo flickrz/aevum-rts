@@ -393,6 +393,10 @@ export class Input {
       e.preventDefault();
       if (this.placing) { this.cancelPlacement(); return; }
       this._lastMove = null; this.fdrag = null; this.fline.style.display = 'none';
+      if (!this.ownUnits().length && !this.ownBuildings().some(id => this._trains(id))) {
+        this.mpan = { x: e.clientX, y: e.clientY, right: true };
+        return;
+      }
       this.contextCommand(e);
       // a plain ground move: holding the button and dragging then sets the formation's facing (on release)
       const lm = this._lastMove; this._lastMove = null;
@@ -423,12 +427,16 @@ export class Input {
     // (the placement ghost follows in update(), once per frame: it was computed here and there again, twice a frame)
     if (this.targeting && this.tgtLbl) { this.tgtLbl.style.left = (e.clientX + 16) + 'px'; this.tgtLbl.style.top = (e.clientY + 18) + 'px'; }
     if (this.mpan) {
-      if (this.active) {
-        const cam = this.app.renderer.cam;
-        this.pan(-(e.clientX - this.mpan.x), e.clientY - this.mpan.y, Math.max(10, cam.dist) * TP_PAN * 1.15);
+      if (this.mpan.right && e.buttons != null && !(e.buttons & 2)) {
+        this.mpan = null;
+      } else {
+        if (this.active) {
+          const cam = this.app.renderer.cam;
+          this.pan(-(e.clientX - this.mpan.x), e.clientY - this.mpan.y, Math.max(10, cam.dist) * TP_PAN * 1.15);
+        }
+        this.mpan.x = e.clientX; this.mpan.y = e.clientY;
+        return;
       }
-      this.mpan.x = e.clientX; this.mpan.y = e.clientY;
-      return;
     }
     if (this.rot) {
       const cam = this.app.renderer.cam;
@@ -496,6 +504,7 @@ export class Input {
 
   onUp(e) {
     if (e.button === 1) { if (!(this.rot && this.rot.space)) this.rot = null; this.mpan = null; return; }
+    if (e.button === 2 && this.mpan && this.mpan.right) { this.mpan = null; return; }
     if (e.button === 2 && this.fdrag) {
       const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none';
       if (!f.active || !this.active) return;

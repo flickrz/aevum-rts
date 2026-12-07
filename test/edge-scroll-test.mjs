@@ -134,5 +134,14 @@ ok(hudTopEdge && hudTopEdge.dz > 0, 'extreme top screen edge (y=3) still scrolls
 const canvasTop = probeTarget(600, 20, canvas);
 ok(canvasTop && canvasTop.dz > 0, 'moving back onto canvas near top (y=20) resumes edge scroll');
 
+// 7) Right-drag pans camera when nothing is selected, stops on right release
+pans.length = 0;
+canvas.dispatch('mousedown', { button: 2, clientX: 500, clientY: 400, shiftKey: false, preventDefault() {} });
+ok(!!(inp.mpan && inp.mpan.right), 'right-down with empty selection starts right-pan');
+win.dispatch('mousemove', { clientX: 540, clientY: 420, buttons: 2, shiftKey: false, target: canvas });
+ok(pans.length === 1 && pans[0].dx < 0 && pans[0].dz > 0, 'right-drag pans the camera');
+win.dispatch('mouseup', { button: 2, clientX: 540, clientY: 420 });
+ok(!inp.mpan, 'right-up ends right-pan');
+
 if (fails.length) { console.log('FAIL', fails); process.exit(1); }
 console.log('ALL OK');
