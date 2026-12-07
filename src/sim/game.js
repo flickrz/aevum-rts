@@ -795,6 +795,7 @@ export class Game {
   _ensureOpenExits(starts) {
     const m = this.map, N = m.size, V = N + 1, T = m.tiles, H = m.heights, B = m.blocked;
     if (!starts || starts.length < 2) return 0;
+    const isRiver = this.cfg.mapType === 'river';
     const R = 32;
     const ring = (x, z) => x < 1 || z < 1 || x >= N - 1 || z >= N - 1;
     const walk = (i) => { const t = T[i]; return t !== 4 && t !== 5 && B[i] === 0; };
@@ -888,7 +889,7 @@ export class Game {
             const j = i + d, X = j % N, Z = (j / N) | 0;
             if (j < 0 || j >= N * N || Math.abs(X - x) + Math.abs(Z - z) !== 1 || ring(X, Z) || done[j]) continue;
             const t = T[j];
-            let w = t === 4 || t === 5 ? 9 : B[j] ? (mine(j) ? 400 : 4) : 1;
+            let w = t === 4 ? (isRiver ? 200 : 9) : t === 5 ? 9 : B[j] ? (mine(j) ? 400 : 4) : 1;
             if (nearOld[j]) w += 25;
             const nc = c + w;
             if (nc < cost[j]) { cost[j] = nc; from[j] = i; push(nc, j); }
@@ -901,8 +902,12 @@ export class Game {
             const X = x + dx, Z = z + dz; if (ring(X, Z)) continue;
             const j = Z * N + X;
             if (B[j] === 1) removeRes(j);
-            if (T[j] === 5 || T[j] === 4) {
+            if (T[j] === 5 || (!isRiver && T[j] === 4)) {
               const wasMtn = T[j] === 5; T[j] = wasMtn ? 0 : 3;
+              if (!wasMtn) {
+                const fid = this.resAt[j];
+                if (fid) { const fe = this.entities.get(fid); if (fe && fe.type === 'fish') { this.entities.delete(fid); this.resAt[j] = 0; this._navFishC = null; } }
+              }
               for (const v of [Z * V + X, Z * V + X + 1, (Z + 1) * V + X, (Z + 1) * V + X + 1]) H[v] = wasMtn ? Math.min(H[v], 2.2) : Math.max(H[v], -0.3);
             }
             carved++;
