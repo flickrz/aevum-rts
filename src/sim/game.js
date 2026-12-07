@@ -1751,7 +1751,8 @@ export class Game {
         if (!po.wp) {
           if (po === u.order) {
             if (po.px == null) { po.px = u.x; po.pz = u.z; }
-            po.wp = [[po.px, po.pz], [po.x, po.z]]; po.wi = 1;
+            if (po.fl) { po.wp = [[po.x, po.z], [po.px, po.pz]]; po.wi = 0; }
+            else { po.wp = [[po.px, po.pz], [po.x, po.z]]; po.wi = 1; }
           } else {
             po.wp = po.px != null ? [[po.px, po.pz], [po.x, po.z]] : [[po.x, po.z]];
             po.wi = po.px != null ? 1 : 0;
@@ -3171,7 +3172,7 @@ export class Game {
     if (u.stance === 'hold' && this._edge(u, t) > (UNITS[u.type].range > 0 ? this._wRange(u) : 1.0)) return;
     if (u.stance === 'defensive' && dhypot(u.x - t.x, u.z - t.z) > Math.max(DEF_LEASH + 3, UNITS[u.type].range > 0 ? this._wRange(u) : 0)) return;
     const o = u.order;
-    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; if (o.wp) { m.wp = o.wp.map(p => [p[0], p[1]]); m.wi = o.wi | 0; } } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; if (o.fr != null) m.fr = o.fr; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
+    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; if (o.fl) m.fl = o.fl; if (o.wp) { m.wp = o.wp.map(p => [p[0], p[1]]); m.wi = o.wi | 0; } } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; if (o.fr != null) m.fr = o.fr; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
     const tr = (t.kind === 'unit' || t.kind === 'building') ? effectiveRange(t.kind, t.type, this.players[t.owner]) : 0;
     u.order = { type: 'attack', targetId: t.id, auto: true, ox: u.x, oz: u.z, lr: Math.max(this._uLos(u), tr + 4, reach || 0) }; u.targetId = t.id; u.path = null; u.pk = null;
   }
@@ -3447,7 +3448,7 @@ export class Game {
               }
               if (pick) { o.wi = ni; o.x = pick[0]; o.z = pick[1]; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break; }
             } else if (sq(o.px - o.x) + sq(o.pz - o.z) > 1.6 * 1.6) {
-              const x = o.x, z = o.z; o.x = o.px; o.z = o.pz; o.px = x; o.pz = z; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break;
+              const x = o.x, z = o.z; o.x = o.px; o.z = o.pz; o.px = x; o.pz = z; o.fl = o.fl ? 0 : 1; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break;
             }
           }
           if (o.fr != null) u.rot = o.fr;

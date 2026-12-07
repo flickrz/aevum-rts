@@ -231,6 +231,17 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(foe.dead, 'multi-waypoint patrol killed enemy along the route');
   ok(seen.every(Boolean), 'unit visited all 4 patrol waypoints and looped back (' + seen.join(',') + ')');
   ok(u.order && u.order.pat && u.order.wp && u.order.wp.length === 4, 'patrol waypoints preserved after combat');
+
+  // F7: shift-patrol appended during return leg keeps [origin, far, new] loop order
+  const g2 = mk();
+  const k = unit(g2, 'knight', 80.5, 70.5);
+  g2.cmdPatrol([k.id], 90.5, 70.5, false);
+  for (let i = 0; i < 200 && !(k.order && k.order.fl); i++) g2.update(0.05);
+  ok(k.order && k.order.fl === 1, 'patrol reached far end and flipped to return leg');
+  g2.cmdPatrol([k.id], 90.5, 80.5, true);
+  const wp = k.order && k.order.wp;
+  ok(wp && wp.length === 3 && Math.abs(wp[0][0] - 80.5) < 0.5 && Math.abs(wp[1][0] - 90.5) < 0.5 && Math.abs(wp[2][1] - 80.5) < 0.5 && k.order.wi === 0,
+    'shift-patrol during return leg keeps [A, B, C] order with wi=0 (' + JSON.stringify(wp) + ', wi=' + (k.order && k.order.wi) + ')');
 }
 // 12) auto-targeting priority: enemy soldiers > villagers > active defensive buildings (tower/castle) > other buildings (incl. TC) > walls
 {
