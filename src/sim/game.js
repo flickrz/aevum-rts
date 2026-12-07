@@ -1271,6 +1271,43 @@ export class Game {
     }
     return this._freeNear(x, z, owner);
   }
+  // true when (tx, tz) is passable for owner, sits in a tiny (< 12 tile) enclosed pocket with no route out,
+  // and is not enclosed by enemy walls/buildings
+  _pocketTrapped(tx, tz, owner) {
+    if (!this._pass(tx, tz, owner)) return false;
+    const R = 5, W = R * 2 + 1, vis = this._openVis || (this._openVis = new Uint8Array(W * W)), q = this._openQ || (this._openQ = new Int16Array(W * W));
+    vis.fill(0);
+    const ox = tx - R, oz = tz - R, s0 = R * W + R;
+    vis[s0] = 1; q[0] = s0;
+    let h = 0, t = 1, enemyBlk = false;
+    while (h < t) {
+      const c = q[h++], cx = c % W, cz = (c / W) | 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= W || nz >= W) return false;
+        const ni = nz * W + nx; if (vis[ni]) continue;
+        const wx = ox + nx, wz = oz + nz;
+        if (!this._pass(wx, wz, owner)) {
+          if (!dx || !dz) { const b = this.buildingAt(wx, wz); if (b && this.isEnemy(owner, b.owner)) enemyBlk = true; }
+          continue;
+        }
+        if (dx && dz && (!this._pass(ox + cx + dx, oz + cz, owner) || !this._pass(ox + cx, oz + cz + dz, owner))) continue;
+        vis[ni] = 1; q[t++] = ni;
+        if (t >= 12) return false;
+      }
+    }
+    return !enemyBlk;
+  }
+  _rescuePocket(u) {
+    if (!u || u.dead || u.naval || u.aboard || u.garrisoned || u.train) return false;
+    const ux = u.x | 0, uz = u.z | 0;
+    if (!this._pocketTrapped(ux, uz, u.owner)) return false;
+    const f = this._freeOpenNear(u.x, u.z, u.owner);
+    if (!this._isOpen(f.x | 0, f.z | 0, u.owner)) return false;
+    u.x = f.x; u.z = f.z; u.path = null; u.pk = null;
+    return true;
+  }
   _popCap(p) { let c = 0; for (const b of this.buildings) if (b.owner === p.id && b.done) c += BUILDINGS[b.type].popCap; p.popCap = 1000; } // owner request: fixed 1000 cap, houses not needed
 
   // ---------- public queries ----------
@@ -1434,8 +1471,11 @@ export class Game {
     for (const u of this.units) {
       if (u.dead || u.naval || u.aboard || u.garrisoned || u.train) continue;
       const ux = u.x | 0, uz = u.z | 0;
-      if (ux < b.tx || ux >= b.tx + s || uz < b.tz || uz >= b.tz + s || this._pass(ux, uz, u.owner)) continue;
-      const f = this._freeOpenNear(u.x, u.z, u.owner); u.x = f.x; u.z = f.z; u.path = null; u.pk = null;
+      if (ux >= b.tx && ux < b.tx + s && uz >= b.tz && uz < b.tz + s && !this._pass(ux, uz, u.owner)) {
+        const f = this._freeOpenNear(u.x, u.z, u.owner); u.x = f.x; u.z = f.z; u.path = null; u.pk = null;
+      } else if (u.owner === b.owner && ux >= b.tx - 6 && ux < b.tx + s + 6 && uz >= b.tz - 6 && uz < b.tz + s + 6) {
+        this._rescuePocket(u);
+      }
     }
     // animals too: since hunting (a carcass never moves) a deer / wolf / bear left inside a finished footprint could
     // never be reached again, and gatherers sent to it stood idle forever (sim-smoke 2026-11-23)
@@ -2755,7 +2795,10 @@ export class Game {
     if (!u.path || (u.pk !== key && this.time >= u.rpT)) {
       const o = u.order;
       const p = this._reqPath(u, t.x, t.z, half, !!(o && (o.st || 0) >= 0.3));
-      if (p) { u.path = p; u.pi = 0; u.pk = key; u.pbv = bv; u.rpT = this.time + 0.6; if (o) { if (o.st) o.st = 0; if (p.length && o.apE != null) delete o.apE; } }
+      if (p) {
+        if (!p.length && this._rescuePocket(u)) return false;
+        u.path = p; u.pi = 0; u.pk = key; u.pbv = bv; u.rpT = this.time + 0.6; if (o) { if (o.st) o.st = 0; if (p.length && o.apE != null) delete o.apE; }
+      }
       else if (!u.path) {
         // no path this tick (search budget spent, or none): steer; give up if unable to get a path for too long
         if (o) { o.st = (o.st || 0) + dt; if (o.st > (o.auto ? 6 : 10)) { this._giveUp(u); return false; } }
@@ -3132,6 +3175,7 @@ export class Game {
           // no path this tick (search budget spent): wait, unless the way ahead is clear (walking straight into trees wedges units)
           if (!p) { o.st = (o.st || 0) + dt; if (o.st > 10) { this._next(u); break; } if (this._los(u.x, u.z, o.x, o.z, u.owner)) this._steer(u, o.x, o.z, dt); break; }
           if (o.st) o.st = 0;
+          if (!p.length && dhypot(u.x - o.x, u.z - o.z) > 1.6 && this._rescuePocket(u)) break;
           u.path = p; u.pi = 0; u.pbv = bv;
         }
         if (this._step(u, dt)) {

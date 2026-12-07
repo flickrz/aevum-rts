@@ -207,5 +207,30 @@ function runDenseBase() {
   ok(dist < 1.5 && !u.order, `unit dropped long detour and walked through opened wall (dist ${dist.toFixed(2)})`);
 }
 
+// 9. Own unit trapped in a tiny enclosed pocket is rescued when the closing building completes or on failed path
+{
+  const g = makeGame(11, 160, 'continent');
+  clearArea(g, 60, 60, 100, 100);
+  // Build a 2x1 pocket with 3 sides walled, place an own villager inside, then complete the closing wall
+  const coords = [[79, 79], [80, 79], [81, 79], [82, 79], [79, 80], [79, 81], [80, 81], [81, 81], [82, 81]];
+  for (const [x, z] of coords) g._complete(g._addBuilding('wall', 0, x, z, true));
+  const v = g._addUnit('villager', 0, 80.5, 80.5);
+  const closer = g._addBuilding('wall', 0, 82, 80, false);
+  g._complete(closer);
+  ok(g._isOpen(v.x | 0, v.z | 0, 0), `own unit rescued from enclosed pocket on building completion (pos ${v.x.toFixed(1)},${v.z.toFixed(1)})`);
+
+  // Already-trapped own unit (e.g. spawned/saved in pocket) is rescued when ordered to move outside
+  const v2 = g._addUnit('villager', 0, 80.5, 80.5);
+  g.cmdMove([v2.id], 88.5, 80.5);
+  run(g, 6);
+  ok(Math.hypot(v2.x - 88.5, v2.z - 80.5) < 1.5, `own unit in pocket rescued on failed path (dist ${Math.hypot(v2.x - 88.5, v2.z - 80.5).toFixed(2)})`);
+
+  // Enemy unit inside player 0's wall box is NOT teleported out
+  const en = g._addUnit('spearman', 1, 80.5, 80.5);
+  g.cmdMove([en.id], 88.5, 80.5);
+  run(g, 3);
+  ok(en.x >= 80 && en.x <= 82 && en.z >= 80 && en.z <= 81, `enemy unit stays trapped in opponent wall box (pos ${en.x.toFixed(1)},${en.z.toFixed(1)})`);
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);
