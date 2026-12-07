@@ -2648,7 +2648,12 @@ export class Game {
   // budgeted path request: null when this tick's A* budget is spent (caller steers straight and retries);
   // force grants a starved waiter at most one turn per tick so late-game units never walk in place forever
   _reqPath(u, gx, gz, half, force = false) {
-    if (this._navMode && half >= 0 && this._pass(u.x | 0, u.z | 0, u.owner) && this._los(u.x, u.z, gx, gz, u.owner)) return [gx, gz];
+    if (this._navMode && half >= 0 && Math.abs(gx - u.x) + Math.abs(gz - u.z) < 24) {
+      const N = this.map.size, cl = v => Math.min(N - 1, Math.max(0, v | 0));
+      const ux = cl(u.x), uz = cl(u.z), tx = cl(gx), tz = cl(gz);
+      const D = this._navCoastDist();
+      if (D[uz * N + ux] >= 2 && D[tz * N + tx] >= 2 && this._pass(ux, uz, u.owner) && this._los(u.x, u.z, gx, gz, u.owner)) return [gx, gz];
+    }
     if ((this._pn || 0) > 5000) {
       if (!force || (this._pnS || 0) >= 1) return null;
       this._pnS = (this._pnS || 0) + 1;
