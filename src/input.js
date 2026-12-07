@@ -58,6 +58,7 @@ export class Input {
     c.addEventListener('dblclick', e => this.onDbl(e));
     c.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     c.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('contextmenu', e => { if (this._eatCtx) { e.preventDefault(); this._eatCtx = false; } }, true);
     c.addEventListener('auxclick', e => e.preventDefault());
     window.addEventListener('keydown', e => this.onKeyDown(e));
     window.addEventListener('keyup', e => {
@@ -72,7 +73,7 @@ export class Input {
       if (e.key === 'Shift' && this.shiftPlaced) this.shiftPlaced = false;
     });
     this._bindTouch(c);
-    const clearActive = () => { this.keys.clear(); this.shift = false; this.mouse.inside = false; this.endDrag(); this.rot = null; this.mpan = null; };
+    const clearActive = () => { this.keys.clear(); this.shift = false; this.mouse.inside = false; this.endDrag(); this.rot = null; this.mpan = null; this._eatCtx = false; };
     window.addEventListener('blur', clearActive);
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearActive(); });
     document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
@@ -395,12 +396,13 @@ export class Input {
       this._lastMove = null; this.fdrag = null; this.fline.style.display = 'none';
       if (!this.ownUnits().length && !this.ownBuildings().some(id => this._trains(id))) {
         this.mpan = { x: e.clientX, y: e.clientY, right: true };
+        this._eatCtx = true;
         return;
       }
       this.contextCommand(e);
       // a plain ground move: holding the button and dragging then sets the formation's facing (on release)
       const lm = this._lastMove; this._lastMove = null;
-      if (lm) this.fdrag = { x0: e.clientX, y0: e.clientY, ...lm, active: false };
+      if (lm) { this.fdrag = { x0: e.clientX, y0: e.clientY, ...lm, active: false }; this._eatCtx = true; }
     }
   }
 
@@ -504,9 +506,10 @@ export class Input {
 
   onUp(e) {
     if (e.button === 1) { if (!(this.rot && this.rot.space)) this.rot = null; this.mpan = null; return; }
-    if (e.button === 2 && this.mpan && this.mpan.right) { this.mpan = null; return; }
+    if (e.button === 2 && this.mpan && this.mpan.right) { this.mpan = null; setTimeout(() => { this._eatCtx = false; }, 0); return; }
     if (e.button === 2 && this.fdrag) {
       const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none';
+      setTimeout(() => { this._eatCtx = false; }, 0);
       if (!f.active || !this.active) return;
       const g = this.app.renderer.screenToGround(e.clientX, e.clientY);
       if (!g) return;
