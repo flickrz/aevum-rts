@@ -482,7 +482,7 @@ export class Input {
         const sel = { villagers: false, military: false };
         for (const id of this.ownUnits()) { if (this.ent(id).type === 'villager') sel.villagers = true; else sel.military = true; }
         if (sel.villagers || sel.military) {
-          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY));
+          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY, { preferBehind: false }));
           if (t && !this.game.isEntityVisible(t)) t = null;
           name = pickCursor(sel, t, this.me(), o => this.isEnemyOwner(o));
         }
@@ -591,7 +591,7 @@ export class Input {
     const queue = e.shiftKey;
     let units = this.ownUnits();
     const g = r.screenToGround(e.clientX, e.clientY);
-    let target = this.ent(r.pick(e.clientX, e.clientY));
+    let target = this.ent(r.pick(e.clientX, e.clientY, { preferBehind: false }));
     if (target && (target.dead || !game.isEntityVisible(target))) target = null;
 
     if (!units.length) {
@@ -1219,7 +1219,7 @@ export class Input {
     if (!this.active) return;
     if (this.placing || this.targeting || this.flareArmed) { this.onDown(fake(x, y, 0)); this.onUp(fake(x, y, 0)); return; }
     const app = this.app, own = this.ownUnits();
-    const target = this.ent(app.renderer.pick(x, y));
+    const target = this.ent(app.renderer.pick(x, y, { preferBehind: false }));
     const isOwnUnit = target && !target.dead && target.owner === this.me() && target.kind === 'unit';
     // own units selected and the tap is not on another own unit: that is an order (the desktop right click)
     if (own.length && !isOwnUnit) { this.contextCommand(fake(x, y, 2)); return; }

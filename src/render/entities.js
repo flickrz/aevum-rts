@@ -3068,7 +3068,7 @@ export class EntityView {
     } else if (this.flag.visible) this.flag.visible = false;
   }
 
-  pick(raycaster) {
+  pick(raycaster, opts = null) {
     // instanced units skip updating their invisible pick proxy during _emit: refresh them on demand here
     for (let i = 0; i < this.proxies.length; i++) {
       const p = this.proxies[i], v = p.userData.view;
@@ -3078,9 +3078,10 @@ export class EntityView {
     raycaster.intersectObjects(this.proxies, false, _hits);
     // Walkable flat/pen plots (farm, pasture, rail) hold working villagers inside their proxy footprint: never let
     // the plot's proxy box steal clicks from a unit hit along the same ray (unless a solid obstacle sits in front).
-    // Enemy units behind an own/allied building (and own units behind thin fortifications) also stay clickable.
+    // Enemy units behind an own/allied building (and own units behind thin fortifications) stay selectable only when
+    // preferBehind is enabled and the unit's screen position is right under the cursor.
     const g = this.game, me = g ? (g.me ?? 0) : -1;
-    let unitId = null, unitD = 1e18, enemyUnitId = null, enemyUnitD = 1e18;
+    let unitId = null, unitD = 1e18, unitView = null, enemyUnitId = null, enemyUnitD = 1e18, enemyUnitView = null;
     let solidId = null, solidD = 1e18, solidView = null, flatId = null, flatD = 1e18;
     for (let i = 0; i < _hits.length; i++) {
       const h = _hits[i], v = h.object.userData.view;
@@ -3097,8 +3098,8 @@ export class EntityView {
         continue;
       }
       if (v.kind === 'unit') {
-        if (h.distance < unitD) { unitD = h.distance; unitId = v.id; }
-        if (g && g.isEnemy && g.isEnemy(me, v.e.owner) && h.distance < enemyUnitD) { enemyUnitD = h.distance; enemyUnitId = v.id; }
+        if (h.distance < unitD) { unitD = h.distance; unitId = v.id; unitView = v; }
+        if (g && g.isEnemy && g.isEnemy(me, v.e.owner) && h.distance < enemyUnitD) { enemyUnitD = h.distance; enemyUnitId = v.id; enemyUnitView = v; }
       } else if (v.kind === 'building' && (v.e.type === 'farm' || v.e.type === 'pasture' || v.e.type === 'rail')) {
         if (h.distance < flatD) { flatD = h.distance; flatId = v.id; }
       } else if (h.distance < solidD) {
@@ -3107,9 +3108,11 @@ export class EntityView {
     }
     _hits.length = 0;
     if (unitId != null && unitD <= solidD) return unitId;
-    if (solidView && solidView.kind === 'building' && g && solidView.e && (solidView.e.owner === me || (g.isAlly && g.isAlly(solidView.e.owner, me)))) {
-      if (enemyUnitId != null) return enemyUnitId;
-      if (unitId != null && (solidView.e.type === 'wall' || solidView.e.type === 'gate' || solidView.e.type === 'tower')) return unitId;
+    const preferBehind = !opts || opts.preferBehind !== false;
+    const near = (v) => !opts || !opts.nearScreen || !v || !v.e || opts.nearScreen(v.e);
+    if (preferBehind && solidView && solidView.kind === 'building' && g && solidView.e && (solidView.e.owner === me || (g.isAlly && g.isAlly(solidView.e.owner, me)))) {
+      if (enemyUnitId != null && near(enemyUnitView)) return enemyUnitId;
+      if (unitId != null && (solidView.e.type === 'wall' || solidView.e.type === 'gate' || solidView.e.type === 'tower') && near(unitView)) return unitId;
     }
     return solidD <= flatD ? solidId : flatId;
   }

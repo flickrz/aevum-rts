@@ -1390,12 +1390,28 @@ export class Renderer {
     return null;
   }
 
-  pick(clientX, clientY) {
+  pick(clientX, clientY, opts = null) {
     if (!this.game) return null;
     this._ray.setFromCamera(this._ndc(clientX, clientY), this.camera);
     if (this.entityView && this.entityView.pick) {
       try {
-        const id = this.entityView.pick(this._ray);
+        const preferBehind = !opts || opts.preferBehind !== false;
+        let evOpts = null;
+        if (!preferBehind) evOpts = { preferBehind: false };
+        else if (this.canvas && this._v && this.groundY) {
+          const rect = this.canvas.getBoundingClientRect();
+          evOpts = {
+            preferBehind: true,
+            nearScreen: (e) => {
+              const v = this._v.set(e.x, this.groundY(e.x, e.z) + 0.5, e.z).project(this.camera);
+              if (!(v.z > -1 && v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1)) return false;
+              const sx = (v.x * 0.5 + 0.5) * rect.width + rect.left, sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
+              const dx = sx - clientX, dy = sy - clientY;
+              return dx * dx + dy * dy <= 14 * 14;
+            },
+          };
+        }
+        const id = this.entityView.pick(this._ray, evOpts);
         if (id != null) return id;
       } catch (err) { /* ignore */ }
     }

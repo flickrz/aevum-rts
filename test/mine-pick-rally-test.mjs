@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Game } from '../src/sim/game.js';
 
 const rSrc = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const start = rSrc.indexOf('  pick(clientX, clientY) {');
+const start = rSrc.indexOf('  pick(clientX, clientY');
 const end = rSrc.indexOf('\n  worldToScreen(', start);
 if (start < 0 || end < 0) throw new Error('could not locate pick(clientX, clientY) in src/render/renderer.js');
 const pick = new Function('return ({' + rSrc.slice(start, end) + '}).pick;')();
