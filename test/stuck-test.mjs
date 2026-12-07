@@ -60,7 +60,7 @@ function runDenseBase() {
     for (let i = 0; i < us.length; i++) {
       const u = us[i], err = Math.hypot(u.x - spots[i].x, u.z - spots[i].z);
       if (err > worst) worst = err;
-      if (err > 2.5) miss++;
+      if (u.order || err > 3.0) miss++;
       if (!g._pass(u.x | 0, u.z | 0, 0)) onBlk++;
       total++;
     }

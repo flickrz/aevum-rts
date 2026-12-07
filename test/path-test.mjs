@@ -65,5 +65,28 @@ for (const [seed, size] of [[11, 320], [7, 320], [42, 384]]) {
   console.log(`  (worst tick ${worst.toFixed(1)} ms)`);
 }
 
+// Straight diagonal descent check: group flow-field path across open ground must not hockey-stick/zig-zag
+{
+  const g = new Game({ mapSize: 160, enemies: 1, difficulty: 'easy', seed: 11, startRes: 'normal', startAge: 0 });
+  g.ais.length = 0;
+  const N = g.map.size;
+  for (let z = 40; z <= 110; z++) for (let x = 40; x <= 110; x++) {
+    const i = z * N + x; g.map.tiles[i] = 0; g.map.blocked[i] = 0;
+    const rid = g.resAt[i]; if (rid) { const r = g.entities.get(rid); if (r) g._kill(r); }
+  }
+  g._blkMark(40, 40, 71, 71);
+  const us = [];
+  for (let i = 0; i < 8; i++) us.push(g._addUnit('spearman', 0, 45 + (i % 4) * 0.5, 50 + ((i / 4) | 0) * 0.5));
+  g.cmdMove(us.map(u => u.id), 95, 66);
+  g.update(DT);
+  const u = us[0], sx = u.x, sz = u.z, gx = u.order.x, gz = u.order.z, L = Math.hypot(gx - sx, gz - sz);
+  let maxDev = 0;
+  for (let i = 0; i < (u.path || []).length; i += 2) {
+    const dev = Math.abs((u.path[i] - sx) * (gz - sz) - (u.path[i + 1] - sz) * (gx - sx)) / L;
+    if (dev > maxDev) maxDev = dev;
+  }
+  ok(u.path && u.path.length > 0 && maxDev < 1.5, `flow-field diagonal stays straight (max cross-track ${maxDev.toFixed(2)} tiles, ${u.path ? u.path.length / 2 : 0} pts)`);
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);

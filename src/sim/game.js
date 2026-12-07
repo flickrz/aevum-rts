@@ -2697,18 +2697,22 @@ export class Game {
       if (bk < 0) return null;
       c = bk;
     }
-    const p = [(c % N) + 0.5, ((c / N) | 0) + 0.5];
+    const sx0 = u.x, sz0 = u.z, gx0 = o.x, gz0 = o.z, vx0 = gx0 - sx0, vz0 = gz0 - sz0;
+    const p = [sx0, sz0];
     let part = false;
     for (let guard = 0; d[c] > 0; guard++) {
       if (guard >= FF_SEG) { part = true; break; }
-      const cx = c % N, cz = (c / N) | 0; let bn = -1, bd = d[c];
+      const cx = c % N, cz = (c / N) | 0; let bn = -1, bd = d[c], bc = 1e18, be = 1e18;
       if (Math.abs(cx + 0.5 - o.x) + Math.abs(cz + 0.5 - o.z) < 12 && this._los(cx + 0.5, cz + 0.5, o.x, o.z, u.owner)) break;   // own spot in sight
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dz) continue; const nx = cx + dx, nz = cz + dz;
         if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-        const k = nz * N + nx; if (d[k] < 0 || d[k] >= bd) continue;
+        const k = nz * N + nx, dk = d[k]; if (dk < 0 || dk >= d[c] || dk > bd) continue;
         if (dx && dz && (!this._pass(cx + dx, cz, u.owner) || !this._pass(cx, cz + dz, u.owner))) continue;
-        bd = d[k]; bn = k;
+        const wx = nx + 0.5, wz = nz + 0.5;
+        const ct = Math.abs((wx - sx0) * vz0 - (wz - sz0) * vx0);
+        const ed = sq(wx - gx0) + sq(wz - gz0);
+        if (dk < bd || ct < bc - 1e-6 || (Math.abs(ct - bc) <= 1e-6 && ed < be - 1e-6)) { bd = dk; bc = ct; be = ed; bn = k; }
       }
       if (bn < 0) break;
       c = bn; p.push((c % N) + 0.5, ((c / N) | 0) + 0.5);
@@ -2725,15 +2729,19 @@ export class Game {
         const ox = Math.min(N - 1, Math.max(0, o.x | 0)), oz = Math.min(N - 1, Math.max(0, o.z | 0)), oc = oz * N + ox;
         if (d[oc] > 0) {
           const tail = []; let tc = oc;
+          const tsx = ox + 0.5, tsz = oz + 0.5, tgx = o.grp.sx + 0.5, tgz = o.grp.sz + 0.5, tvx = tgx - tsx, tvz = tgz - tsz;
           for (let g2 = 0; d[tc] > 0 && g2 < 128; g2++) {
             tail.push((tc % N) + 0.5, ((tc / N) | 0) + 0.5);
-            const tcx = tc % N, tcz = (tc / N) | 0; let bn = -1, bd = d[tc];
+            const tcx = tc % N, tcz = (tc / N) | 0; let bn = -1, bd = d[tc], bc = 1e18, be = 1e18;
             for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
               if (!dx && !dz) continue; const nx = tcx + dx, nz = tcz + dz;
               if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
-              const k = nz * N + nx; if (d[k] < 0 || d[k] >= bd) continue;
+              const k = nz * N + nx, dk = d[k]; if (dk < 0 || dk >= d[tc] || dk > bd) continue;
               if (dx && dz && (!this._pass(tcx + dx, tcz, u.owner) || !this._pass(tcx, tcz + dz, u.owner))) continue;
-              bd = d[k]; bn = k;
+              const wx = nx + 0.5, wz = nz + 0.5;
+              const ct = Math.abs((wx - tsx) * tvz - (wz - tsz) * tvx);
+              const ed = sq(wx - tgx) + sq(wz - tgz);
+              if (dk < bd || ct < bc - 1e-6 || (Math.abs(ct - bc) <= 1e-6 && ed < be - 1e-6)) { bd = dk; bc = ct; be = ed; bn = k; }
             }
             if (bn < 0) break;
             tc = bn;
