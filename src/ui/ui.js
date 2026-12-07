@@ -1620,7 +1620,10 @@ export class UI {
   }
   _refreshSel() {
     const ents = this._ents();
-    const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? (ents[0].queue?.map((q) => q.kind + q.id).join(';') ?? '') + (ents[0].done ? 'd' : 'u') : ents.map((x) => (x.kind === 'building' ? (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u') : '')).join(','));
+    const qSig = (x) => x.kind === 'unit'
+      ? (x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '')
+      : (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u');
+    const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? qSig(ents[0]) : ents.map((x) => (x.kind === 'building' ? qSig(x) : '')).join(','));
     if (sig !== this.selSig) { this.selSig = sig; if (!(this._pruned && this._pruneSel(ents))) this._buildSel(ents); }
     if (!ents.length) return;
     if (ents.length === 1) {
@@ -1729,6 +1732,26 @@ export class UI {
     }
     return out;
   }
+  _unitTaskLabel(o) {
+    if (!o) return '';
+    const t = o.targetId != null ? safe(() => this.game?.getEntity(o.targetId), null) : null;
+    if (o.type === 'build') {
+      const nm = t && BUILDINGS[t.type] ? tr(BUILDINGS[t.type].name) : tr('Bina');
+      return t && t.done ? tr('Onar: {0}', nm) : tr('İnşa et: {0}', nm);
+    }
+    if (o.type === 'repair') return tr('Onar: {0}', t && UNITS[t.type] ? tr(UNITS[t.type].name) : tr('Kuşatma'));
+    if (o.type === 'gather') {
+      if (o.res === 'wood') return tr('Odun topla');
+      if (o.res === 'stone') return tr('Taş topla');
+      if (o.res === 'gold') return tr('Altın topla');
+      return tr('Yiyecek topla');
+    }
+    if (o.type === 'return') return tr('Kaynak teslim et');
+    if (o.type === 'move') return tr('Yürü');
+    if (o.type === 'attack') return tr('Saldır');
+    if (o.type === 'garrison') return tr('Sığın');
+    return String(o.type || '');
+  }
   _buildSel(ents) {
     const p = this.selEl;
     const prevScroll = p.querySelector('.multi')?.scrollTop || 0;
@@ -1774,6 +1797,29 @@ export class UI {
         });
         if (runs.length > 8) q.append(el('div', 'qi qmore', `+${runs.slice(8).reduce((n, r) => n + r.count, 0)}`));   // (the rest of a long queue)
         info.append(q);
+      } else if (e.kind === 'unit' && e.type === 'villager' && e.owner === this._me() && e.queue?.length) {
+        const list = el('div', 'vq-list');
+        e.queue.slice(0, 6).forEach((ord, idx) => {
+          const row = el('div', 'vq-row');
+          row.append(el('span', 'vq-txt', `${idx + 1}. ${this._unitTaskLabel(ord)}`));
+          if (idx > 0) {
+            const up = el('button', 'vq-btn', '↑'); up.type = 'button'; up.title = tr('Öne al');
+            up.onclick = () => {
+              if (safe(() => this.game.cmdUnitQueue(e.id, 'front', idx), false)) this._click(); else this._error();
+              this.selSig = null;
+            };
+            row.append(up);
+          }
+          const del = el('button', 'vq-btn vq-del', '✕'); del.type = 'button'; del.title = tr('Sıradan çıkar');
+          del.onclick = () => {
+            if (safe(() => this.game.cmdUnitQueue(e.id, 'cancel', idx), false)) this._click(); else this._error();
+            this.selSig = null;
+          };
+          row.append(del);
+          list.append(row);
+        });
+        if (e.queue.length > 6) list.append(el('div', 'vq-more', `+${e.queue.length - 6}`));
+        info.append(list);
       }
       p.append(info);
       this._selBar = p.querySelector('.hpbar');

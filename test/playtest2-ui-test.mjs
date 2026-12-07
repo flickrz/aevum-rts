@@ -205,5 +205,29 @@ console.log('Second town center');
   ok(A4.hash() === B4.hash(), 'both clients stay in sync after second town center trains villager');
 }
 
+// ---- 7) villager shift-queue reorder & cancel (cmdUnitQueue, MP lockstep)
+console.log('Villager queue reorder / cancel');
+{
+  ok(CMD_METHODS.includes('cmdUnitQueue'), 'cmdUnitQueue is a network command');
+  const A5 = new Game(cfg(0)), B5 = new Game(cfg(1));
+  const both5 = (pid, m, a) => { const ra = A5.execCommand(pid, m, JSON.parse(JSON.stringify(a))), rb = B5.execCommand(pid, m, JSON.parse(JSON.stringify(a))); if (ra !== rb) fails.push('clients disagree on ' + m); return ra; };
+  const v = A5.unitsOf(0).find(u => u.type === 'villager');
+  const px = A5.players[0].startX, pz = A5.players[0].startZ;
+  both5(0, 'cmdMove', [[v.id], px + 4, pz, false]);
+  both5(0, 'cmdMove', [[v.id], px + 8, pz, true]);
+  both5(0, 'cmdMove', [[v.id], px + 12, pz, true]);
+  both5(0, 'cmdMove', [[v.id], px + 16, pz, true]);
+  ok(v.queue.length === 3, `villager has 3 queued tasks (${v.queue.length})`);
+  // enemy cannot reorder/cancel my villager's queue
+  ok(!both5(1, 'cmdUnitQueue', [v.id, 'cancel', 0]), 'opponent cannot cancel my villager queue');
+  const thirdX = v.queue[2].x;
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'front', 2]) === true, 'cmdUnitQueue front moves 3rd queued task to index 0');
+  ok(v.queue[0].x === thirdX && v.queue.length === 3, 'task moved to front of queue');
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 1]) === true, 'cmdUnitQueue cancel removes queued task at index 1');
+  ok(v.queue.length === 2, `queue shrunk to 2 (${v.queue.length})`);
+  run(A5, 2); run(B5, 2);
+  ok(A5.hash() === B5.hash(), 'both clients stay in sync after cmdUnitQueue');
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);
