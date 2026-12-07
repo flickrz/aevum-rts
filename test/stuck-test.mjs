@@ -205,6 +205,19 @@ function runDenseBase() {
   run(g, 8);
   const dist = Math.hypot(u.x - 88.5, u.z - 82.5);
   ok(dist < 1.5 && !u.order, `unit dropped long detour and walked through opened wall (dist ${dist.toFixed(2)})`);
+
+  // F6: removing a far-away building does NOT force unrelated walking units to re-run A*
+  const uFar = g._addUnit('spearman', 0, 56.5, 56.5);
+  const farHouse = g._addBuilding('house', 1, 114, 114, true); g._complete(farHouse);
+  g.cmdMove([uFar.id], 70.5, 56.5);
+  run(g, 0.2);
+  let farRe = 0;
+  const origFP = g._findPath.bind(g);
+  g._findPath = function (...a) { farRe++; return origFP(...a); };
+  g.deleteEntity(farHouse.id);
+  run(g, 2);
+  g._findPath = origFP;
+  ok(farRe === 0, `far-away building removal triggered 0 extra _findPath calls for unrelated mover (${farRe})`);
 }
 
 // 9. Own unit trapped in a tiny enclosed pocket is rescued when the closing building completes or on failed path

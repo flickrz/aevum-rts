@@ -1201,7 +1201,47 @@ export class Game {
   }
   // what a finished building writes into map.blocked
   _solidV(b) { const t = b.type; return t === 'farm' || t === 'pasture' || t === 'rail' ? 3 : t === 'gate' ? 10 + b.owner : 1; }
-  _block(b, v, quiet) { const N = this.map.size; for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) this.map.blocked[(b.tz + j) * N + b.tx + i] = v; if (!quiet) { this._blkMark(b.tx, b.tz, b.size, b.size); if (v === 0) this._bRemV = (this._bRemV || 0) + 1; } }
+  _block(b, v, quiet) {
+    const N = this.map.size;
+    for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) this.map.blocked[(b.tz + j) * N + b.tx + i] = v;
+    if (!quiet) {
+      this._blkMark(b.tx, b.tz, b.size, b.size);
+      if (v === 0) {
+        const rv = (this._bRemV || 0) + 1; this._bRemV = rv;
+        const log = this._bRemLog || (this._bRemLog = []);
+        log.push({ v: rv, x0: b.tx, z0: b.tz, x1: b.tx + b.size, z1: b.tz + b.size });
+        if (log.length > 16) log.shift();
+      }
+    }
+  }
+  // true when a building removed since u.pbv overlaps the padded bounding box of u's remaining path + goal
+  _pathRemHit(u, gx, gz) {
+    const bv = this._bRemV || 0;
+    if (!u.path || !u.path.length || u.pbv === bv) return false;
+    const log = this._bRemLog;
+    const pad = 4;
+    let x0 = Math.min(u.x, gx), x1 = Math.max(u.x, gx), z0 = Math.min(u.z, gz), z1 = Math.max(u.z, gz);
+    for (let i = u.pi || 0; i < u.path.length; i += 2) {
+      const px = u.path[i], pz = u.path[i + 1];
+      if (px < x0) x0 = px; if (px > x1) x1 = px;
+      if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+    }
+    x0 -= pad; z0 -= pad; x1 += pad; z1 += pad;
+    const pv = u.pbv || 0;
+    if (!log || !log.length || log[0].v > pv + 1) {
+      let rem = 0, ax = u.x, az = u.z;
+      for (let i = u.pi || 0; i < u.path.length; i += 2) { rem += dhypot(u.path[i] - ax, u.path[i + 1] - az); ax = u.path[i]; az = u.path[i + 1]; }
+      if (rem > dhypot(gx - u.x, gz - u.z) * 1.25 + 1) return true;
+      u.pbv = bv; return false;
+    }
+    for (let i = 0; i < log.length; i++) {
+      const r = log[i];
+      if (r.v <= pv) continue;
+      if (r.x1 >= x0 && r.x0 <= x1 && r.z1 >= z0 && r.z0 <= z1) return true;
+    }
+    u.pbv = bv;
+    return false;
+  }
   _addRes(type, tx, tz, amount) {
     if (type === 'tree') amount = TREE_WOOD;   // (every tree, whatever the map generator asked for)
     const N = this.map.size;
@@ -2982,8 +3022,9 @@ export class Game {
     const half = t.kind === 'building' ? t.size / 2 : (t.kind === 'resource' && !PREY[t.type]) ? 0.5 : 0;
     const key = t.id + ':' + (t.x | 0) + ':' + (t.z | 0);
     const bv = this._bRemV || 0;
-    if (u.path && u.pbv !== bv && this.time >= (u.pbT || 0)) { u.path = null; u.pk = null; u.pbT = this.time + 1; }
-    if (!u.path || (u.pk !== key && this.time >= u.rpT)) {
+    const wantRem = u.path && this.time >= (u.pbT || 0) && this._pathRemHit(u, t.x, t.z);
+    if (!u.path || wantRem || (u.pk !== key && this.time >= u.rpT)) {
+      if (wantRem) u.pbT = this.time + 1;
       const o = u.order;
       const p = this._reqPath(u, t.x, t.z, half, !!(o && (o.st || 0) >= 0.3));
       if (p) {
@@ -3375,7 +3416,11 @@ export class Game {
           if (u.scanT <= 0) { u.scanT = 0.5; const t = this._acquire(u, Math.min(this._uLos(u), (UNITS[u.type].range > 0 ? this._wRange(u) : 1) + MOVE_REACH), true); if (t && this._canEngage(u, t)) { this._engage(u, t); if (u.order && u.order.auto) u.order.mv = true; break; } }
         }
         const bv = this._bRemV || 0;
-        if (u.path && !o.grp && u.pbv !== bv && this.time >= (u.pbT || 0)) { u.path = null; u.pk = null; u.pbT = this.time + 1; }
+        if (u.path && !o.grp && this.time >= (u.pbT || 0) && this._pathRemHit(u, o.x, o.z)) {
+          u.pbT = this.time + 1;
+          const np = this._reqPath(u, o.x, o.z, -1, false);
+          if (np) { u.path = np; u.pi = 0; u.pbv = bv; }
+        }
         if (!u.path) {
           let p = o.grp ? this._fieldPath(u, o) : null;
           if (p === false) break;   // the group's field is being rebuilt (see _flowField): wait a moment
@@ -4921,7 +4966,7 @@ export class Game {
       map: { size: this.map.size, h16: packHeights(this.map.heights), tilesR: rleEncode(this.map.tiles), blockedR: rleEncode(this.map.blocked) },
       quests, ais, hist: this.history || [],
       // sim-side timers / state that is not on an entity (needed for an exact multiplayer continue)
-      sim: { blkV: this._blkV || 0, bRemV: this._bRemV || 0, navBlkV: this._navBlkV || 0, fogT: this._fogT, winT: this._winT, expT: this._expT, bankT: this._bankT, lineId: this._lineId, railT: this._railT, railDirty: this._railDirty, railP: this._railP || null, navT: this._navT, healT: this._healT },
+      sim: { blkV: this._blkV || 0, bRemV: this._bRemV || 0, bRemLog: this._bRemLog && this._bRemLog.length ? this._bRemLog.map(r => [r.v, r.x0, r.z0, r.x1, r.z1]) : null, navBlkV: this._navBlkV || 0, fogT: this._fogT, winT: this._winT, expT: this._expT, bankT: this._bankT, lineId: this._lineId, railT: this._railT, railDirty: this._railDirty, railP: this._railP || null, navT: this._navT, healT: this._healT },
       tv: this._tv ? [...this._tv].map(([team, g]) => [team, rleEncode(g)]) : null,
     };
   }
@@ -5006,7 +5051,7 @@ export class Game {
       const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
       if (num(sim.fogT) != null) this._fogT = sim.fogT;
       if (num(sim.winT) != null) this._winT = sim.winT;
-      this._blkV = num(sim.blkV) || 0; this._bRemV = num(sim.bRemV) || 0; this._navBlkV = num(sim.navBlkV) || 0; this._expT = num(sim.expT); this._bankT = num(sim.bankT); this._lineId = num(sim.lineId); this._railT = num(sim.railT); this._navT = num(sim.navT); this._healT = num(sim.healT);
+      this._blkV = num(sim.blkV) || 0; this._bRemV = num(sim.bRemV) || 0; this._bRemLog = Array.isArray(sim.bRemLog) ? sim.bRemLog.map(r => ({ v: r[0] | 0, x0: r[1] | 0, z0: r[2] | 0, x1: r[3] | 0, z1: r[4] | 0 })) : []; this._navBlkV = num(sim.navBlkV) || 0; this._expT = num(sim.expT); this._bankT = num(sim.bankT); this._lineId = num(sim.lineId); this._railT = num(sim.railT); this._navT = num(sim.navT); this._healT = num(sim.healT);
       if (Array.isArray(sim.railP)) { this._railP = sim.railP; this._railDirty = sim.railDirty === false ? false : true; }
     }
     if (Array.isArray(s.tv)) {
