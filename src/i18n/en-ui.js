@@ -208,6 +208,8 @@ export default {
   "Grafik Kalitesi": "Graphics Quality",
   "Touchpad modu": "Touchpad mode",
   "İzliyor": "Spectating",
+  "Kontroller": "Controls",
+  "Kontroller / Nasıl Oynanır": "Controls / How to Play",
   "Kapalı": "Off",
   "Açık": "On",
   "Açık: iki parmakla kaydırınca kamera kayar, parmakları açıp kapatınca yakınlaşır.": "On: two-finger scrolling pans the camera, pinching zooms.",

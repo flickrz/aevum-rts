@@ -836,8 +836,8 @@ export class UI {
     }).catch(() => { list.textContent = tr('Kayıtlar okunamadı.'); });
     this._mbtn(box, tr('Geri'), () => this._menuMain());
   }
-  _menuHowto() {
-    const box = this._menuBox(`<h2>${tr('Nasıl Oynanır')}</h2><div class="howto">` + [
+  _howtoHtml() {
+    return `<div class="howto">` + [
       tr('<b>Seçim:</b> Sol tık ile seç, sürükleyerek çoklu seç. <kbd>Ctrl</kbd>+<kbd>A</kbd> tüm birliklerini, seçim boşken <kbd>Q</kbd> tüm askerî birliklerini, <kbd>E</kbd> tüm köylülerini seçer. Çoklu seçimde alt paneldeki tür düğmeleri: tık = yalnızca o türü seç, <kbd>Shift</kbd>+tık = o türü çıkar, <kbd>Ctrl</kbd>+tık = ekrandaki o türün hepsini seç.'),
       tr('<b>Komut:</b> Sağ tık — yürü, topla, saldır, inşa et / onar. <kbd>Shift</kbd> basılıyken verilen emirler sıraya eklenir (köylü önce mevcut işini bitirir). Düz sağ tıkla yürüyen birlikler yoldaki düşmanlara aldırmaz; yolda savaşmaları için <kbd>K</kbd> (Saldırarak Yürü) ya da <kbd>V</kbd> (Devriye) tuşuna basıp yere sol tıkla. Kendi oduncu ya da maden kampına sağ tık, köylüleri en yakın kaynağa gönderir.'),
       tr('<b>Kamera:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / ok tuşları, ekran kenarı veya seçim boşken sağ tuşla sürükleyerek kaydır (WASD yalnızca kamerayı oynatır), tekerlek ile yakınlaş, orta tuş ya da <kbd>Boşluk</kbd> basılıyken fareyle döndür, <kbd>Home</kbd> / <kbd>Backspace</kbd> Şehir Merkezine dön. Touchpad ile mi oynuyorsun? Ayarlar → <b>Touchpad modu</b>: iki parmakla kaydır, parmakları açıp kapatarak yakınlaş.'),
@@ -849,7 +849,10 @@ export class UI {
       tr('<b>Çağ atlama:</b> Şehir Merkezinden yeterli kaynak ve bina ile sonraki çağa geç; yeni birimler ve binalar açılır.'),
       tr('<b>Zafer:</b> Rakiplerin birim üreten bütün binalarını yık: şehir merkezi, kışla, okçuluk alanı, ahır, kuşatma atölyesi, fabrika ve liman (inşaatına başlanmış temeller de sayılır). Geriye kalan askerler ve köylüler oyunu sürdürmez. Daha fazla binası olan bir rakibin elinde bunlardan 1-2 tane kalınca mini haritada yanıp söner.'),
       tr('<b>Diğer:</b> <kbd>Esc</kbd> iptal / duraklat, mini haritaya tıklayarak kamerayı taşı, sağ tıkla birimleri gönder.'),
-    ].join('<br>\n') + '</div>', 't3-howto');
+    ].join('<br>\n') + '</div>';
+  }
+  _menuHowto() {
+    const box = this._menuBox(`<h2>${tr('Nasıl Oynanır')}</h2>${this._howtoHtml()}`, 't3-howto');
     // the tutorial battle (sim/tutorial.js): a story with Bilge Ayaz that teaches the mechanics step by step
     const tutBtn = this._mbtn(box, tr('Öğretici Savaşı Başlat'), () => withBusy(tutBtn, () => { try { this.app.newGame({ ...TUT_CFG }); } catch (err) { console.error(err); } }, { paint: true }), 'primary');
     this._mbtn(box, tr('Geri'), () => this._menuMain());
@@ -2540,6 +2543,7 @@ export class UI {
     }
     if (!isSpec && !over) btn(tr('Kaydet'), () => this._save());
     btn(tr('İstatistik'), () => this.showStats());
+    btn(tr('Kontroller'), () => this.showHowto());
     const sbox = el('div', 't3-set'); sbox.style.margin = '14px 0';
     this._settingsBody(sbox); m.append(sbox);
     if (this._canSurrender()) btn(tr('Teslim Ol'), () => { this._askSurrender(); });
@@ -2710,6 +2714,14 @@ export class UI {
     const close = el('button', 'mbtn small', tr('Kapat')); close.onclick = () => { this._click(); this._tribOpen = false; this._closeModal(); };
     m.append(close);
     this.modalEl.append(m);
+  }
+  showHowto() {
+    this.modalLocked = false; this.techTiles = null;
+    this.modalEl.innerHTML = '';
+    const m = el('div', 'modal panel t3-howto', `<h2>${tr('Kontroller / Nasıl Oynanır')}</h2>${this._howtoHtml()}`);
+    m.style.width = 'min(640px, calc(92vw / var(--zv, 1)))';
+    const b = el('button', 'mbtn small', tr('Kapat')); b.onclick = () => { this._click(); this._closeModal(); };
+    m.append(b); this.modalEl.append(m); this.modalEl.classList.remove('hidden');
   }
   showStats() {
     if (!this.game) return;
