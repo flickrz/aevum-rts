@@ -2422,8 +2422,14 @@ export class Game {
       ck = owner + ',' + s0x + ',' + s0z + ',' + (escPt ? 1 : 0) + ',' + gx + ',' + gz + ',' + half;
       const hit = pc.get(ck);
       if (hit) { this._pn = (this._pn || 0) + hit.n; return hit.p.slice(); }
+    } else {
+      const V = this._navBlkV || 0, pc = this._nfpc || (this._nfpc = new Map());
+      if (this._nfpcV !== V || pc.size > 512) { this._nfpcV = V; pc.clear(); }
+      ck = 'n,' + s0x + ',' + s0z + ',' + (escPt ? 1 : 0) + ',' + gx + ',' + gz + ',' + half;
+      const hit = pc.get(ck);
+      if (hit) { this._pn = (this._pn || 0) + hit.n; return hit.p.slice(); }
     }
-    const keep = (path, n) => { if (ck !== null && n > FP_KEEP) this._fpc.set(ck, { p: path.slice(), n }); return path; };
+    const keep = (path, n) => { if (ck !== null && n > FP_KEEP) (this._navMode ? this._nfpc : this._fpc).set(ck, { p: path.slice(), n }); return path; };
     const gtx = gx | 0, gtz = gz | 0, reach = half + 0.75;
     const isGoal = half < 0 ? ((x, z) => x === gtx && z === gtz) : ((x, z) => Math.abs(x + 0.5 - gx) <= reach && Math.abs(z + 0.5 - gz) <= reach);
     const hh = (x, z) => { const dx = Math.abs(x + 0.5 - gx), dz = Math.abs(z + 0.5 - gz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
@@ -2538,6 +2544,7 @@ export class Game {
   // budgeted path request: null when this tick's A* budget is spent (caller steers straight and retries);
   // force grants a starved waiter at most one turn per tick so late-game units never walk in place forever
   _reqPath(u, gx, gz, half, force = false) {
+    if (this._navMode && half >= 0 && this._pass(u.x | 0, u.z | 0, u.owner) && this._los(u.x, u.z, gx, gz, u.owner)) return [gx, gz];
     if ((this._pn || 0) > 5000) {
       if (!force || (this._pnS || 0) >= 1) return null;
       this._pnS = (this._pnS || 0) + 1;
@@ -2554,9 +2561,9 @@ export class Game {
   // FF_GAP ticks (grp.fb = build tick, saved); in between the unit waits (null = wait). The sweep stops FF_MARGIN
   // steps past the group's furthest unit (grp.fd = that depth, saved, -1 = whole map): a short move costs a small patch.
   _flowField(grp, owner, from, units) {
-    const V = this._blkV || 0;
-    if (grp.ff && grp.fv === V && !(grp.fd >= 0 && from)) return grp.ff;
     const nm = this._navMode, nav = !!(grp.nav || nm);
+    const V = nav ? (this._navBlkV || 0) : (this._blkV || 0);
+    if (grp.ff && grp.fv === V && !(grp.fd >= 0 && from)) return grp.ff;
     this._navMode = nav;
     try {
       const N = this.map.size, cl = v => Math.min(N - (nav ? 1 : 2), Math.max(nav ? 0 : 1, v | 0));
@@ -2566,6 +2573,14 @@ export class Game {
       if (grp.sx !== undefined && grp.fv !== V && this.tick - (grp.fb | 0) < FF_GAP) return null;
       if (grp.fv !== V) grp.fb = this.tick;
       grp.fv = V;
+      const navCache = nav ? (this._navFFCache && this._navFFCacheV === V && this._navFFCacheM === this.map ? this._navFFCache : (this._navFFCacheV = V, this._navFFCacheM = this.map, this._navFFCache = new Map())) : null;
+      const navPut = (sx, sz, fd, d) => {
+        if (!navCache) return;
+        const k = sx + ',' + sz + ':' + fd;
+        if (navCache.has(k)) navCache.delete(k);
+        else if (navCache.size >= 16) navCache.delete(navCache.keys().next().value);
+        navCache.set(k, d);
+      };
       if (grp.sx === undefined) {   // first build: seed at the click, or, if no unit can get there, at the nearest point the leader can reach
         const gx = grp.tx !== undefined ? grp.tx : from.x, gz = grp.tz !== undefined ? grp.tz : from.z, f = nav ? this._navOpenNear(gx, gz) : this._freeNear(gx, gz, owner);
         grp.sx = cl(f.x); grp.sz = cl(f.z);
@@ -2583,13 +2598,25 @@ export class Game {
             if (bk >= 0) { grp.sx = bk % N; grp.sz = (bk / N) | 0; d0 = this._ffSweep(grp.sx, grp.sz, owner, d0, Infinity, want); }
           }
           if (this._ffLim !== Infinity) grp.fd = this._ffLim;
+          if (nav) navPut(grp.sx, grp.sz, grp.fd, d0);
           return this._ffKeep(grp, d0);
         }
       }
-      let d = this._ffSweep(grp.sx, grp.sz, owner, grp.ff && grp.ff.length === N * N ? grp.ff : null, grp.fd >= 0 ? grp.fd : Infinity);
+      const nKey = nav ? grp.sx + ',' + grp.sz + ':' + (grp.fd >= 0 ? grp.fd : -1) : null;
+      let d = navCache ? navCache.get(nKey) : null;
+      if (!d) {
+        const reuse = !nav && grp.ff && grp.ff.length === N * N ? grp.ff : null;
+        d = this._ffSweep(grp.sx, grp.sz, owner, reuse, grp.fd >= 0 ? grp.fd : Infinity);
+        if (nav) navPut(grp.sx, grp.sz, grp.fd >= 0 ? grp.fd : -1, d);
+      }
       if (grp.fd >= 0 && from) {
         const fc = cl(from.z) * N + cl(from.x);
-        if (d[fc] < 0 && this._passMap(owner)[fc]) { grp.fd = -1; d = this._ffSweep(grp.sx, grp.sz, owner, d, Infinity); }
+        if (d[fc] < 0 && this._passMap(owner)[fc]) {
+          grp.fd = -1;
+          const fk = nav ? grp.sx + ',' + grp.sz + ':-1' : null;
+          d = (navCache && navCache.get(fk)) || this._ffSweep(grp.sx, grp.sz, owner, nav ? null : d, Infinity);
+          if (nav) navPut(grp.sx, grp.sz, -1, d);
+        }
       }
       return this._ffKeep(grp, d);
     } finally { this._navMode = nm; }
@@ -2611,9 +2638,17 @@ export class Game {
   // something blocking changed in a w x h box: bump the version (flow fields go stale) and refresh the cached pass maps
   _blkMark(x0, z0, w, h) {
     this._blkV = (this._blkV || 0) + 1;
+    const N = this.map.size, T = this.map.tiles;
+    let navHit = false;
+    for (let j = 0; j < h && !navHit; j++) for (let i = 0; i < w; i++) {
+      const x = x0 + i, z = z0 + j; if (x < 0 || z < 0 || x >= N || z >= N) continue;
+      const t = T[z * N + x]; if (t === 3 || t === 4) { navHit = true; break; }
+    }
+    if (navHit) this._navBlkV = (this._navBlkV || 0) + 1;
     if (!this._pmc || !this._pmc.size) return;
-    const N = this.map.size, nm = this._navMode;
+    const nm = this._navMode;
     for (const [owner, e] of this._pmc) {
+      if (owner === -2 && !navHit) continue;
       this._navMode = owner === -2;
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const x = x0 + i, z = z0 + j; if (x < 0 || z < 0 || x >= N || z >= N) continue;
@@ -2632,14 +2667,21 @@ export class Game {
     let lim = maxD, need = ws ? ws.size : 0;
     if (this._navMode) {
       // naval sweep: bucketed Dijkstra with shore proximity weights so ships keep open-sea clearance (3x drawn hulls)
-      const D = this._navCoastDist(), B = 9, bk = Array.from({ length: B }, () => []);
+      const D = this._navCoastDist(), B = 9;
+      let bk = this._nbk, bl = this._nbl;
+      if (!bk) {
+        bk = this._nbk = Array.from({ length: B }, () => new Int32Array(2048));
+        bl = this._nbl = new Int32Array(B);
+      } else bl.fill(0);
       let curD = 0, rem = 1, cut = false;
-      d[s0] = 0; bk[0].push(s0);
+      d[s0] = 0; bk[0][0] = s0; bl[0] = 1;
       while (rem > 0) {
-        let arr = bk[curD % B];
-        while (!arr.length) { curD++; arr = bk[curD % B]; }
+        let bidx = curD % B;
+        while (!bl[bidx]) { curD++; bidx = curD % B; }
         if (curD >= lim) { cut = true; break; }
-        for (let bi = 0; bi < arr.length; bi++) {
+        const arr = bk[bidx], len = bl[bidx];
+        bl[bidx] = 0;
+        for (let bi = 0; bi < len; bi++) {
           const c = arr[bi]; rem--;
           if (d[c] !== curD) continue;
           if (need > 0 && ws.has(c) && --need === 0) lim = Math.min(lim, curD + FF_MARGIN);
@@ -2652,10 +2694,13 @@ export class Game {
             const cd = D[k], w = cd >= 4 ? 1 : cd === 3 ? 2 : cd === 2 ? 4 : 8;
             const nd = curD + w;
             if (d[k] >= 0 && d[k] <= nd) continue;
-            d[k] = nd; bk[nd % B].push(k); rem++;
+            d[k] = nd;
+            const nb = nd % B, nl = bl[nb];
+            let dst = bk[nb];
+            if (nl >= dst.length) { const g2 = new Int32Array(dst.length * 2); g2.set(dst); dst = bk[nb] = g2; }
+            dst[nl] = k; bl[nb] = nl + 1; rem++;
           }
         }
-        arr.length = 0;
       }
       this._ffLim = cut ? lim : Infinity;
       return d;
@@ -4721,7 +4766,7 @@ export class Game {
       map: { size: this.map.size, h16: packHeights(this.map.heights), tilesR: rleEncode(this.map.tiles), blockedR: rleEncode(this.map.blocked) },
       quests, ais, hist: this.history || [],
       // sim-side timers / state that is not on an entity (needed for an exact multiplayer continue)
-      sim: { blkV: this._blkV || 0, bRemV: this._bRemV || 0, fogT: this._fogT, winT: this._winT, expT: this._expT, bankT: this._bankT, lineId: this._lineId, railT: this._railT, railDirty: this._railDirty, railP: this._railP || null, navT: this._navT, healT: this._healT },
+      sim: { blkV: this._blkV || 0, bRemV: this._bRemV || 0, navBlkV: this._navBlkV || 0, fogT: this._fogT, winT: this._winT, expT: this._expT, bankT: this._bankT, lineId: this._lineId, railT: this._railT, railDirty: this._railDirty, railP: this._railP || null, navT: this._navT, healT: this._healT },
       tv: this._tv ? [...this._tv].map(([team, g]) => [team, rleEncode(g)]) : null,
     };
   }
@@ -4806,7 +4851,7 @@ export class Game {
       const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
       if (num(sim.fogT) != null) this._fogT = sim.fogT;
       if (num(sim.winT) != null) this._winT = sim.winT;
-      this._blkV = num(sim.blkV) || 0; this._bRemV = num(sim.bRemV) || 0; this._expT = num(sim.expT); this._bankT = num(sim.bankT); this._lineId = num(sim.lineId); this._railT = num(sim.railT); this._navT = num(sim.navT); this._healT = num(sim.healT);
+      this._blkV = num(sim.blkV) || 0; this._bRemV = num(sim.bRemV) || 0; this._navBlkV = num(sim.navBlkV) || 0; this._expT = num(sim.expT); this._bankT = num(sim.bankT); this._lineId = num(sim.lineId); this._railT = num(sim.railT); this._navT = num(sim.navT); this._healT = num(sim.healT);
       if (Array.isArray(sim.railP)) { this._railP = sim.railP; this._railDirty = sim.railDirty === false ? false : true; }
     }
     if (Array.isArray(s.tv)) {
