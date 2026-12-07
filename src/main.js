@@ -808,7 +808,7 @@ function frame(now) {
         const alive = app.selection.filter(id => { const e = game.getEntity(id); return e && !e.dead; });
         if (alive.length !== app.selection.length) app.select(alive, true, true);
       }
-      if (app.demo) app.renderer.cam.yaw += dt * 0.04;
+      if (app.demo && app.ui?.settings?.menuSpin !== false) app.renderer.cam.yaw += dt * 0.04;
     }
     app.input.update(dt);
     app.renderer.render(dt);

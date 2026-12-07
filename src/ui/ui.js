@@ -913,6 +913,16 @@ export class UI {
       eseg.append(b);
     }
     erow.append(eseg); parent.append(erow);
+    // rotating main-menu background camera (src/main.js frame loop)
+    const mrow = el('div', 'frow', `<label>${tr('Menü kamerasını döndür')}</label>`);
+    const mseg = el('div', 'seg');
+    for (const [v, t] of [[false, tr('Kapalı')], [true, tr('Açık')]]) {
+      const b = el('button', (this.settings.menuSpin !== false) === v ? 'on' : '', t);
+      b.title = tr('Açık: ana menüdeki arka plan kamerası yavaşça döner.');
+      b.onclick = () => { this._click(); this.settings.menuSpin = v; mseg.querySelectorAll('button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); this._saveSettings(); };
+      mseg.append(b);
+    }
+    mrow.append(mseg); parent.append(mrow);
     // block incoming game invites silently (friends list keeps working)
     const irow = el('div', 'frow', `<label>${tr('Oyun davetlerini kapat')}</label>`);
     const iseg = el('div', 'seg');
@@ -966,7 +976,7 @@ export class UI {
     return b;
   }
   _loadSettings() {
-    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, blockInvites: false, uiScale: 1 };
+    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
     try { const o = JSON.parse(localStorage.getItem('aevum.settings')); if (o && o.vol) return { ...def, ...o, vol: { ...def.vol, ...o.vol } }; } catch (e) { /* ignore */ }
     return def;
   }

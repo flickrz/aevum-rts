@@ -210,6 +210,8 @@ export default {
   "İzliyor": "Spectating",
   "Kontroller": "Controls",
   "Kontroller / Nasıl Oynanır": "Controls / How to Play",
+  "Menü kamerasını döndür": "Rotate menu camera",
+  "Açık: ana menüdeki arka plan kamerası yavaşça döner.": "On: the main menu background camera slowly rotates.",
   "<b>Bina kurma:</b> Bir köylü seç, sağ alttaki komut kartından <b>Ekonomi</b>, <b>Askeri</b> ya da <b>Savunma</b> sekmesine bas, kuracağın binaya tıklayıp haritaya yerleştir.": "<b>Building:</b> Select a villager, pick the <b>Economy</b>, <b>Military</b>, or <b>Defense</b> tab on the bottom-right command card, click a building, and place it on the map.",
   "Kapalı": "Off",
   "Açık": "On",
