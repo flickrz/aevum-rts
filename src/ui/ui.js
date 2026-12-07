@@ -303,10 +303,16 @@ export class UI {
     if (!g || g.over || this._delAsk || askOpen()) return false;
     const own = (ids || []).map((id) => safe(() => g.getEntity(id), null)).filter((e) => e && !e.dead && e.owner === me);
     if (!own.length) return false;
-    if (own.length === 1 && safe(() => g.isLastTownCenter?.(own[0]), false)) {
+    let liveTcs = 0;
+    for (const b of safe(() => g.buildingsOf(me), []) || []) if (!b.dead && b.type === 'towncenter') liveTcs++;
+    const selTcs = own.filter((e) => e.kind === 'building' && e.type === 'towncenter');
+    if (liveTcs > 0 && selTcs.length >= liveTcs) {
+      const keep = [...selTcs].reverse().find((e) => e.done) || selTcs[selTcs.length - 1];
+      const ki = own.indexOf(keep);
+      if (ki >= 0) own.splice(ki, 1);
       this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
       safe(() => this.app.audio?.sfx?.('error'));
-      return false;
+      if (!own.length) return false;
     }
     const runDel = (list) => {
       let tcs = 0;
