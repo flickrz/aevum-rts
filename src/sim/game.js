@@ -3240,14 +3240,14 @@ export class Game {
       if (isWall && skipWalls) continue;
       const d = this._edge(src, b);
       if (nk && this.time < (b[nk] || 0) && !(wr && d <= wr)) continue;
-      const isDef = !isSiege && b.done && BUILDINGS[b.type] && BUILDINGS[b.type].atk > 0;
+      const isDef = !isSiege && b.done && b.type !== 'towncenter' && BUILDINGS[b.type] && BUILDINGS[b.type].atk > 0;
       if (isDef) {
         if ((d < defBe || (d === defBe && defBest && b.id < defBest.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { defBe = d; defBest = b; }
       } else if (isWall && !isSiege) {
         if ((d < wallBe || (d === wallBe && wallBest && b.id < wallBest.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { wallBe = d; wallBest = b; }
       } else if ((d < be || (d === be && best && b.id < best.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { be = d; best = b; }
     }
-    return defBest || civPick || best || wallBest;
+    return civPick || defBest || best || wallBest;
   }
   // indices into this.buildings (ascending, each once) of every building whose footprint may reach the square of
   // half-width r around (x, z): a BG_CELL grid of the buildings by footprint, rebuilt when the array changes (a building
