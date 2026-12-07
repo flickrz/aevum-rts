@@ -632,6 +632,14 @@ export class Input {
       if (game.cmdBoard?.(units, target.id)) { r.addMarker(target.x, target.z, C_GATHER); this.sfx('command'); }
       return;
     }
+    if (target && target.kind === 'unit' && target.owner === this.me() && !target.dead && target.hp < target.maxHp && UNITS[target.type]?.cls === 'siege' && villagers.length) {
+      if (game.cmdRepair?.(villagers, target.id, queue)) {
+        const rest = units.filter(id => !villagers.includes(id));
+        if (rest.length) game.cmdMove(rest, target.x, target.z, queue);
+        r.addMarker(target.x, target.z, C_BUILD); this.flash(target.id, C_BUILD); this.sfx('command', 'build');
+        return;
+      }
+    }
     if (target) {
       if (target.owner >= 0 && target.owner !== this.me() && this.isEnemyOwner(target.owner)) {
         if (game.isPeace?.()) { this.sfx('error'); app.ui?.hint?.('peace', tr('🕊 Barış süresi devam ediyor — düşmana saldırılamaz.'), 'warn', 3); return; }

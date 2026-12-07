@@ -1,5 +1,6 @@
 // Context-sensitive mouse cursor (view only, never read by src/sim).
 import { assetUrls } from './cdn.js';
+import { UNITS } from './data.js';
 // pickCursor(sel, target, me, isEnemy) -> 'axe' | 'pickaxe' | 'food' | 'hammer' | 'sword' | ''
 //   sel: { villagers: bool, military: bool }  (own selection kinds)
 //   target: the hovered entity (or null), isEnemy(owner) -> bool
@@ -18,6 +19,7 @@ export function pickCursor(sel, t, me, isEnemy) {
     if (!t.done || t.hp < t.maxHp) return 'hammer';
     if (t.type === 'farm' || t.type === 'pasture') return 'food';
   }
+  if (t.kind === 'unit' && t.owner === me && sel.villagers && t.hp < t.maxHp && UNITS[t.type]?.cls === 'siege') return 'hammer';
   return '';
 }
 

@@ -155,7 +155,7 @@ export function effectiveRange(kind, type, p) {
   return d.range + mod;
 }
 // commands a client may send over the network (Game.execCommand); the app may wrap these on the instance
-export const CMD_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload', 'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell', 'cmdSurrender'];
+export const CMD_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdRepair', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload', 'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell', 'cmdSurrender'];
 const CMD_SET = new Set(CMD_METHODS);
 // buildings turn in quarter turns (b.rot 0..3, view only: footprints are square), except these
 export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock']);   // (the renderer never turns a tower or a dock)
@@ -395,7 +395,7 @@ export class Game {
         if (method === 'cmdMove' && Array.isArray(a[5]) && fin(a[5][0]) && fin(a[5][1])) { a[4] = null; a[5] = [a[5][0], a[5][1]]; a.length = 6; } else if (a.length > 4) a.length = 4; break;
       case 'cmdStance': a[0] = ids(a[0]); if (!a[0].length || !STANCES.includes(a[1])) return false; break;
       case 'cmdFormation': a[0] = ids(a[0]); if (!a[0].length || !FORMATIONS.includes(a[1])) return false; break;
-      case 'cmdAttack': case 'cmdGather': case 'cmdBuild': case 'cmdStop': case 'cmdExplore': case 'cmdBoard': case 'cmdReturn':
+      case 'cmdAttack': case 'cmdGather': case 'cmdBuild': case 'cmdRepair': case 'cmdStop': case 'cmdExplore': case 'cmdBoard': case 'cmdReturn':
         a[0] = ids(a[0]); if (!a[0].length) return false; break;
       case 'cmdUnload': if (!own(a[0]) || !fin(a[1]) || !fin(a[2])) return false; break;
       case 'train': if (!own(a[0]) || !key(UNITS, a[1])) return false; break;
@@ -1892,6 +1892,15 @@ export class Game {
     }
     return true;
   }
+  cmdRepair(ids, targetId, queue = false) {
+    const t = this.entities.get(targetId);
+    if (!t || t.dead || t.kind !== 'unit' || t.naval || t.aboard || t.garrisoned || t.hp >= t.maxHp) return false;
+    const d = UNITS[t.type]; if (!d || d.cls !== 'siege') return false;
+    const us = this._live(ids).filter(u => u.type === 'villager' && u.owner === t.owner);
+    if (!us.length) return false;
+    for (const u of us) this._setOrder(u, { type: 'repair', targetId, hitT: t.hitT || 0, cw: 0, cs: 0 }, queue);
+    return true;
+  }
   cmdFormation(ids, form) {
     if (!FORMATIONS.includes(form)) return false;
     let n = 0; for (const u of this._live(ids)) { const d = UNITS[u.type]; if (d.cls === 'civil' || !(d.atk > 0) || u.naval) continue; u.form = form === 'line' ? undefined : form; n++; }
@@ -3284,6 +3293,7 @@ export class Game {
       case 'gather': this._uGather(u, o, dt); break;
       case 'return': this._uReturn(u, o, dt); break;
       case 'build': this._uBuild(u, o, dt); break;
+      case 'repair': this._uRepair(u, o, dt); break;
       case 'trade': this._uTrade(u, o, dt); break;
       case 'garrison': this._uGarrison(u, o, dt); break;
       default: this._next(u);
@@ -3751,6 +3761,29 @@ export class Game {
       const dp = dt / (d.time * BUILD_TIME_MUL) * c * (this.cfg.sandbox && b.owner === 0 ? 2 : 1) * this.eco(); b.progress += dp; b.hp = Math.min(b.maxHp, b.hp + b.maxHp * dp);
       if (b.progress >= 1) this._complete(b);
     } else b.hp = Math.min(b.maxHp, b.hp + b.maxHp * dt / d.time * 0.6 * c);
+  }
+  _uRepair(u, o, dt) {
+    const t = this.entities.get(o.targetId);
+    if (!t || t.dead || t.aboard || t.garrisoned || t.owner !== u.owner || t.hp >= t.maxHp) return this._next(u);
+    if (t.hitT != null && t.hitT > (o.hitT || 0)) return this._next(u);
+    if (o.rep && sq(t.x - o.rx) + sq(t.z - o.rz) > 0.35 * 0.35) return this._next(u);
+    if (!this._approach(u, t, dt, 1.5)) return;
+    if (!o.rep) { o.rep = 1; o.rx = t.x; o.rz = t.z; }
+    const d = UNITS[t.type], p = this.players[u.owner];
+    if (!d || !p) return this._next(u);
+    const dh = Math.min(t.maxHp - t.hp, t.maxHp * dt / Math.max(10, d.time || 35) * 0.6);
+    const frac = dh / Math.max(1, t.maxHp);
+    const nw = (o.cw || 0) + (d.cost.wood || 0) * 0.25 * frac;
+    const ns = (o.cs || 0) + (d.cost.stone || 0) * 0.25 * frac;
+    const pw = Math.floor(nw), ps = Math.floor(ns);
+    if ((pw > 0 && (p.res.wood || 0) < pw) || (ps > 0 && (p.res.stone || 0) < ps)) return this._next(u);
+    if (pw > 0) p.res.wood -= pw;
+    if (ps > 0) p.res.stone -= ps;
+    o.cw = nw - pw; o.cs = ns - ps;
+    u.state = 'build'; u.anim = 'build'; u.rot = datan2(t.x - u.x, t.z - u.z);
+    o.tick = (o.tick || 0) + dt; if (o.tick >= 1) { o.tick = 0; this.events.emit('buildTick', { unit: u, building: t }); }
+    t.hp = Math.min(t.maxHp, t.hp + dh);
+    if (t.hp >= t.maxHp) this._next(u);
   }
   _complete(b) {
     b.progress = 1; b.done = true; this._bFogVer++; const p = this.players[b.owner];
