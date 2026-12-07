@@ -1892,7 +1892,7 @@ function groupMaxY(grp) {
   return my;
 }
 const _hits = [];
-const _fm = new THREE.Matrix4(), _fs = new THREE.Sphere(new THREE.Vector3(), 2.5), _ps = new THREE.Sphere(new THREE.Vector3(), 6);
+const _fm = new THREE.Matrix4(), _fs = new THREE.Sphere(new THREE.Vector3(), 2.5), _ss = new THREE.Sphere(new THREE.Vector3(), 6.5), _ps = new THREE.Sphere(new THREE.Vector3(), 6);
 const _bcBox = new THREE.Box3(), _bcPt = new THREE.Vector3();
 const B_MACRO = 64;   // spatial chunk size (tiles) for direct-rendered (unbatched) buildings
 function updVisMat(o, pmw) {
@@ -1992,8 +1992,9 @@ export class EntityView {
     this._hpF = new IBatch(scene, HPQ, HPQM, 21, false, false, true);
     this._hpB.keep = this._hpF.keep = true;   // fixed batches: never idle-dispose (nothing would recreate them)
     this._shb = new Map();  // pasture sheep parts: one instanced batch per (geometry, material) for every pasture
+    this._glbB = new Map(); // instanced GLB ship meshes & ship wake rings, keyed by (geometry, material)
     // (after _shb: built before it, the sheep entry was undefined and every frame's flush threw)
-    this._batchMaps = [this._ib, this._rb, this._shb, this._cb, this._pb, this._fb];
+    this._batchMaps = [this._ib, this._rb, this._shb, this._glbB, this._cb, this._pb, this._fb];
     this._bChunks = new Map();   // spatial macro-chunks (64x64) for direct-rendered (unbatched) building roots
     this._sb = new StaticBatches(scene, (v) => { v.sleep = false; this._syncRoot(v); });   // finished, static-looking buildings merged/instanced per chunk (static-batch.js)
     this.batching = true;   // debug A/B switch (false: every building and sheep drawn on its own, as before)
@@ -2163,6 +2164,31 @@ export class EntityView {
       let hasDirect = false;
       u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
       v.noScene = !hasDirect;
+    } else if (INSTANCED && u.P && u.P.glb) {
+      // GLB ships & their wake rings share one (geometry, material) per ship type and player colour: instance them
+      const ms = [];
+      u.root.traverse(o => { if (o.isMesh && o.userData && o.userData.glb) ms.push(o); });
+      const wakeSet = new Set(u.P.wakeR || []);
+      for (const w of wakeSet) if (w && w.isMesh) ms.push(w);
+      if (ms.length) {
+        v.slots = [];
+        for (const o of ms) {
+          const par = o.parent;
+          if (!par) continue;
+          const p = new THREE.Object3D();
+          p.position.copy(o.position); p.rotation.copy(o.rotation); p.scale.copy(o.scale); p.visible = o.visible;
+          par.remove(o); par.add(p);
+          if (wakeSet.has(o)) {
+            const wi = u.P.wakeR.indexOf(o);
+            if (wi >= 0) u.P.wakeR[wi] = p;
+          }
+          v.slots.push({ p, g: o.geometry, m: o.material, k: o.geometry.uuid + '|' + o.material.uuid, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder || 0 });
+        }
+        u.root.matrixWorldAutoUpdate = false;
+        let hasDirect = false;
+        u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
+        v.noScene = !hasDirect;
+      }
     }
     this._proxy(v, u.pw, Math.max(u.h, .75), u.pd);
     v.root.visible = v.vis !== false;
@@ -2735,8 +2761,13 @@ export class EntityView {
       for (let o = s.p; o && o !== root; o = o.parent) if (!o.visible) continue outer;
       let b = s.b;
       if (!b || b.disposed) {
-        b = this._ib.get(s.g);
-        if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
+        if (s.m) {
+          b = this._glbB.get(s.k);
+          if (!b) { b = new IBatch(this.scene, s.g, s.m, s.order || 0, s.cast, s.recv); b._k = s.k; this._glbB.set(s.k, b); }
+        } else {
+          b = this._ib.get(s.g);
+          if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
+        }
         s.b = b;
       }
       b.push(s.p.matrixWorld.elements);
@@ -2844,11 +2875,13 @@ export class EntityView {
     } else if (v.rig) {
       if (!vis && !e.dead) { v.x = e.x; v.z = e.z; v.rot = e.rot || 0; return; }
       // off-screen (with a margin for shadows): no animation and no matrix updates; every pose is a function of
-      // time, so it snaps to the right one on the first frame back in view (ships / trains keep their trail state)
-      if (fr && v.rig !== 'ship' && v.rig !== 'train') {
-        _fs.center.set(e.x, map.heightAt(e.x, e.z) + .5, e.z);
-        if (!fr.intersectsSphere(_fs)) {
+      // time, so it snaps to the right one on the first frame back in view (trains keep their trail state)
+      if (fr && v.rig !== 'train') {
+        const sp = v.rig === 'ship' ? _ss : _fs;
+        sp.center.set(e.x, v.rig === 'ship' ? .5 : map.heightAt(e.x, e.z) + .5, e.z);
+        if (!fr.intersectsSphere(sp)) {
           v.x = e.x; v.z = e.z; v.rot = e.rot || 0;
+          if (v.P && v.rig === 'ship') { v.P.lx = e.x; v.P.lz = e.z; }
           if (!v.culled) { v.culled = true; v.root.matrixWorldAutoUpdate = false; }   // (instanced units: always off)
           v.root.visible = false;
           return;
