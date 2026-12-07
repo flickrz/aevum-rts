@@ -178,7 +178,7 @@ export class OrderLines {
     return o.x != null && o.z != null ? [o.x, o.z] : null;
   }
 
-  update(dt, game, selected, hf, colorOf, ghost = null) {
+  update(dt, game, selected, hf, colorOf, ghost = null, preview = null) {
     // the healer halo runs every frame (smooth follow / fade); the rest below is rebuilt every REFRESH
     {
       let he = null;
@@ -196,7 +196,8 @@ export class OrderLines {
     const gDef = ghost && ghost.type ? BUILDINGS[ghost.type] : null;
     const hasGhost = !!(gDef && gDef.atk > 0 && ghost.type !== 'towncenter' && Number.isFinite(ghost.tx) && Number.isFinite(ghost.tz));
     const hasMove = !!(ghost && Array.isArray(ghost.moveHome) && Number.isFinite(ghost.moveHome[0]) && Number.isFinite(ghost.moveHome[1]));
-    if (!game || (!hasSel && !hasGhost && !hasMove)) { if (this.rally.mesh.visible || this.way.mesh.visible || this.marks.visible || this.rAtk.mesh.visible || this.rHeal.mesh.visible || this.rMove.mesh.visible) this.clear(); return; }
+    const hasPrev = !!(Array.isArray(preview) && preview.length >= 4);
+    if (!game || (!hasSel && !hasGhost && !hasMove && !hasPrev)) { if (this.rally.mesh.visible || this.way.mesh.visible || this.marks.visible || this.rAtk.mesh.visible || this.rHeal.mesh.visible || this.rMove.mesh.visible) this.clear(); return; }
     const me = game.me;
     this.rally.begin(); this.way.begin(); this.rAtk.begin(); this.rHeal.begin(); this.rMove.begin();
     let nb = 0, nu = 0, nm = 0, rc = null, nr = 0;
@@ -245,6 +246,13 @@ export class OrderLines {
         for (const p of pts) { if (!p) continue; this.way.seg(px, pz, p[0], p[1], 0.045, hf, null); mark(p[0], p[1]); px = p[0]; pz = p[1]; any = true; }
         if (any) nu++;
       }
+    }
+    if (hasPrev) {
+      let ph = 0;
+      for (let i = 0; i < preview.length - 2; i += 2) {
+        ph = this.way.seg(preview[i], preview[i + 1], preview[i + 2], preview[i + 3], 0.045, hf, [0.55, 0.35], ph);
+      }
+      mark(preview[preview.length - 2], preview[preview.length - 1]);
     }
     if (rc != null) this.rally.mat.color.setHex(rc).lerp(_white, 0.45);
     this.rally.end(); this.way.end(); this.rAtk.end(); this.rHeal.end(); this.rMove.end();

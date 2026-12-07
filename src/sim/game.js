@@ -2574,6 +2574,57 @@ export class Game {
     }
     return this._smooth(this._findPath(u.x, u.z, gx, gz, half, u.owner), u.x, u.z, u.owner);
   }
+  // view-only route preview (zero sim state mutation: uses its own scratch buffers, never touches _pn/_stamp/_fpc)
+  previewPath(unitId, gx, gz) {
+    const u = this.entities.get(unitId);
+    if (!u || u.dead || u.kind !== 'unit' || u.aboard || u.garrisoned || u.train) return null;
+    const N = this.map.size, cl = v => Math.min(N - 1, Math.max(0, v | 0));
+    let sx = u.x, sz = u.z;
+    const last = (u.queue && u.queue.length) ? u.queue[u.queue.length - 1] : u.order;
+    if (last && last.x != null && last.z != null) { sx = last.x; sz = last.z; }
+    else if (last && last.targetId != null) { const t = this.entities.get(last.targetId); if (t && !t.dead) { sx = t.x; sz = t.z; } }
+    const nm = this._navMode;
+    this._navMode = !!u.naval;
+    try {
+      const gtx = cl(gx), gtz = cl(gz), s0x = cl(sx), s0z = cl(sz);
+      if (dhypot(gx - sx, gz - sz) < 0.8) return null;
+      if (this._los(sx, sz, gx, gz, u.owner)) return [sx, sz, gx, gz];
+      const sz2 = N * N;
+      if (!this._pvg || this._pvg.length !== sz2) { this._pvg = new Float32Array(sz2); this._pvst = new Uint32Array(sz2); this._pvpar = new Int32Array(sz2); this._pvstamp = 0; this._pvhn = []; this._pvhf = []; }
+      const g = this._pvg, st = this._pvst, par = this._pvpar, hn = this._pvhn, hf = this._pvhf;
+      const stamp = ++this._pvstamp; hn.length = 0; hf.length = 0;
+      const hh = (x, z) => { const dx = Math.abs(x + 0.5 - gx), dz = Math.abs(z + 0.5 - gz); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+      const push = (n, f) => { let i = hn.length; hn.push(n); hf.push(f); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hn[i] = hn[p]; hf[i] = hf[p]; i = p; } hn[i] = n; hf[i] = f; };
+      const pop = () => { const top = hn[0], n = hn.pop(), f = hf.pop(), len = hn.length; if (len > 0) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= len) break; if (c + 1 < len && hf[c + 1] < hf[c]) c++; if (hf[c] >= f) break; hn[i] = hn[c]; hf[i] = hf[c]; i = c; } hn[i] = n; hf[i] = f; } return top; };
+      const start = s0z * N + s0x; g[start] = 0; st[start] = stamp; par[start] = -1; push(start, hh(s0x, s0z));
+      let best = start, bestH = hh(s0x, s0z), found = -1, count = 0;
+      while (hn.length) {
+        const cur = pop(), cx = cur % N, cz = (cur / N) | 0;
+        if (cx === gtx && cz === gtz) { found = cur; break; }
+        if (++count > 2500) break;
+        const cg = g[cur];
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dz) continue; const nx = cx + dx, nz = cz + dz;
+          if (!this._pass(nx, nz, u.owner)) continue;
+          if (dx && dz && (!this._pass(cx + dx, cz, u.owner) || !this._pass(cx, cz + dz, u.owner))) continue;
+          const ni = nz * N + nx, ng = cg + (dx && dz ? 1.414 : 1);
+          if (st[ni] === stamp && g[ni] <= ng) continue;
+          st[ni] = stamp; g[ni] = ng; par[ni] = cur; const h = hh(nx, nz);
+          if (h < bestH) { bestH = h; best = ni; }
+          push(ni, ng + h);
+        }
+      }
+      const end = found >= 0 ? found : best;
+      if (end === start) return [sx, sz, gx, gz];
+      const rev = [];
+      for (let c = end; c >= 0 && c !== start; c = par[c]) rev.push((c % N) + 0.5, ((c / N) | 0) + 0.5);
+      const p = [];
+      for (let i = rev.length - 2; i >= 0; i -= 2) p.push(rev[i], rev[i + 1]);
+      if (found >= 0) { p[p.length - 2] = gx; p[p.length - 1] = gz; }
+      const sm = this._smooth(p, sx, sz, u.owner);
+      return [sx, sz, ...sm];
+    } finally { this._navMode = nm; }
+  }
   // ---- flow field for move orders (2026-11-14: 300 soldiers stalled mid-route). A* stops after a node cap and then
   // returns a part route to the point nearest the goal, often a dead end in a forest, where units dropped their order.
   // One breadth-first sweep from the goal over the whole map gives every cell its step count to the goal; each unit of

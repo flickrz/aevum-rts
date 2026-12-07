@@ -1074,6 +1074,26 @@ export class Input {
     // Shift held: pan PAN_FAST times faster (keys and screen edge); a diagonal is no faster than a straight pan
     if (mx || mz) this.pan(mx, mz, Math.max(10, cam.dist * 0.9) * (this.shift ? PAN_FAST : 1) * dt / Math.max(1, Math.hypot(mx, mz)));
     if (this.placing) this.updateGhost(true);
+    this._updateRoutePreview(r, modalOpen);
+  }
+  _updateRoutePreview(r, modalOpen) {
+    if (!r || typeof r.setRoutePreview !== 'function') return;
+    const want = this.active && !this.placing && !this.mpan && !this.rot && !modalOpen && !this.touchMode && this.mouse.inside && !this.mouse.overHud && (this.shift || (this.fdrag && !this.fdrag.active));
+    const units = want ? this.ownUnits() : null;
+    if (!units || !units.length || !this.game || typeof this.game.previewPath !== 'function') {
+      if (this._rpKey) { this._rpKey = null; r.setRoutePreview(null); }
+      return;
+    }
+    const now = performance.now();
+    if (now - (this._rpT || 0) < 120) return;
+    this._rpT = now;
+    const g = r.screenToGround(this.mouse.x, this.mouse.y);
+    if (!g) { if (this._rpKey) { this._rpKey = null; r.setRoutePreview(null); } return; }
+    const lead = units[0];
+    const key = lead + ':' + (g.x | 0) + ',' + (g.z | 0);
+    if (key === this._rpKey) return;
+    this._rpKey = key;
+    r.setRoutePreview(this.game.previewPath(lead, g.x, g.z));
   }
   // ---------- touch (phones / tablets; owner 2026-11-23: players want to play on the phone) ----------
   // One finger drags the map, two fingers pinch-zoom (and pan), a tap selects, a tap with own units selected gives the

@@ -372,6 +372,7 @@ export class Renderer {
     this._disposeWorld();
     this.game = game;
     this._ghostSpec = null;
+    this._routePreview = null;
     this._warnedEV = false; this._warnedOL = false;
     if (this.orderLines) this.orderLines.clear();
     this._atmoAge = -1; this._sunBoost = 0; this._celebrate = [];
@@ -1474,6 +1475,13 @@ export class Renderer {
     if (this.entityView && this.entityView.setGhost) { try { this.entityView.setGhost(spec); } catch (e) { /* ignore */ } }
   }
 
+  setRoutePreview(pts) {
+    const next = Array.isArray(pts) && pts.length >= 4 ? pts : null;
+    if (this._routePreview === next) return;
+    this._routePreview = next;
+    if (this.orderLines) this.orderLines._t = 0;
+  }
+
   // placement ghost turn in quarter turns (0..3), kept until changed; a spec's own .rot wins over it
   setGhostRot(rot) {
     if (this.entityView && this.entityView.setGhostRot) { try { this.entityView.setGhostRot(rot); } catch (e) { /* ignore */ } }
@@ -1648,7 +1656,7 @@ export class Renderer {
         catch (err) { if (!this._warnedEV) { this._warnedEV = true; console.error('[Renderer] entityView.update', err); } }
       }
       // rally flag line / shift waypoint line / range outline of the selection or placement ghost (view only)
-      try { this.orderLines.update(dt, this.game, this.entityView && this.entityView.selected, this._olH, this._olC, this._ghostSpec); }
+      try { this.orderLines.update(dt, this.game, this.entityView && this.entityView.selected, this._olH, this._olC, this._ghostSpec, this._routePreview); }
       catch (err) { if (!this._warnedOL) { this._warnedOL = true; console.error('[Renderer] orderLines', err); } }
     }
     this._updateMarkers(dt);
