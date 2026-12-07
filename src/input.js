@@ -597,6 +597,18 @@ export class Input {
       return;
     }
 
+    if (target) {
+      this._lastGroundR = null;
+    } else if (g) {
+      const now = performance.now(), lr = this._lastGroundR;
+      const hasMil = units.some(id => { const u = this.ent(id), d = u && UNITS[u.type]; return !!(d && d.cls !== 'civil' && d.atk > 0); });
+      if (!queue && hasMil && lr && now - lr.t <= 350 && Math.hypot(e.clientX - lr.x, e.clientY - lr.y) <= 20) {
+        this._lastGroundR = null;
+        if (game.cmdAttackMove?.(units, g.x, g.z, false)) { r.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', 'attack'); return; }
+      }
+      this._lastGroundR = !queue ? { t: now, x: e.clientX, y: e.clientY } : null;
+    }
+
     const villagers = this.ownVillagers();
     // ships: their own commands; land units of a mixed selection continue below
     const isShip = (id) => { const u = this.ent(id); return !!(u && (u.naval || UNITS[u.type]?.naval)); };
