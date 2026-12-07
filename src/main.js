@@ -80,6 +80,7 @@ const app = {
       const e = g && g.getEntity(id);
       return e && !e.dead;
     });
+    if (!pruned && app.input) app.input._lastGroundR = null;
     try { app.renderer.setSelection(app.selection); } catch (err) { console.warn(err); }
     try { app.ui.onSelectionChanged(app.selection, pruned); } catch (err) { console.warn(err); }
     if (!silent && app.selection.length) { app.audio?.ui('select'); app.audio?.voice?.(app.selection, 'select'); }
