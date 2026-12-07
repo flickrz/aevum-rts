@@ -222,6 +222,36 @@ function prepShape(geo, piece, key) {
   geo.computeVertexNormals();   // non-indexed: flat normals per face
   geo.computeBoundingBox();
 }
+function detectChimneys(geo) {
+  const p = geo && geo.attributes && geo.attributes.position && geo.attributes.position.array;
+  const H = geo && geo.boundingBox ? geo.boundingBox.max.y : 0;
+  if (!p || !(H > .15)) return null;
+  const cut = H * .86, cl = [];
+  for (let i = 0; i < p.length; i += 3) {
+    const y = p[i + 1]; if (y < cut) continue;
+    const x = p[i], z = p[i + 2];
+    let hit = null;
+    for (let j = 0; j < cl.length; j++) {
+      const c = cl[j], dx = x - c.sx / c.n, dz = z - c.sz / c.n;
+      if (dx * dx + dz * dz < .14 * .14) { hit = c; break; }
+    }
+    if (hit) { hit.sx += x; hit.sz += z; hit.n++; if (y > hit.my) hit.my = y; }
+    else if (cl.length < 16) cl.push({ sx: x, sz: z, n: 1, my: y });
+  }
+  cl.sort((a, b) => b.my - a.my || b.n - a.n);
+  const out = [];
+  for (const c of cl) {
+    if (c.n < 4) continue;
+    const cx = c.sx / c.n, cz = c.sz / c.n;
+    let dup = false;
+    for (let i = 0; i < out.length; i += 3) if ((cx - out[i]) ** 2 + (cz - out[i + 2]) ** 2 < .12 * .12) { dup = true; break; }
+    if (dup) continue;
+    out.push(cx, c.my + .03, cz);
+    if (out.length >= 6) break;
+  }
+  if (!out.length && cl.length) out.push(cl[0].sx / cl[0].n, H + .03, cl[0].sz / cl[0].n);
+  return out.length ? out : null;
+}
 function prepMask(geo, map) {
   const r = { geo, img: null, blue: null, map: null };
   if (map && map.image) {
@@ -340,7 +370,14 @@ export function loadEra(era, pre) {
   };
   for (const type of FILES[era]) {
     loadGlb(era + '/' + type + '.glb', (gltf) => prepLater(() => {
-      const fin = (r) => { if (r) { const key = era + '|' + type; GEO.set(key, r); version++; queueWarm(key, r); } settle(); };
+      const fin = (r) => {
+        if (r) {
+          const key = era + '|' + type;
+          if (type === 'factory' || type === 'blacksmith' || (type === 'house' && era >= 4)) r.chim = detectChimneys(r.geo);
+          GEO.set(key, r); version++; queueWarm(key, r);
+        }
+        settle();
+      };
       try { prepare(gltf.scene, PIECE[type], era + '|' + type, fin); }
       catch (err) { console.warn('[glb] prepare failed', era, type, err); settle(); }
     }), (err) => { console.warn('[glb] load failed', era, type, err && err.message); settle(); });
@@ -442,6 +479,13 @@ export function addGlbBuilding(body, type, era, size, color, fit = .96, height =
   m.castShadow = true; m.receiveShadow = true; m.userData.glb = true;   // (shared geometry: bake() keeps it as is)
   body.add(m);
   return Math.max(mh, height);
+}
+export function glbChimneys(type, era, size, fit = .96) {
+  const r = GEO.get((era | 0) + '|' + type);
+  if (!r || !r.chim || !r.chim.length) return null;
+  const k = size * fit, out = [];
+  for (let i = 0; i < r.chim.length; i += 3) out.push(r.chim[i] * k, r.chim[i + 1] * k - .02, r.chim[i + 2] * k);
+  return out;
 }
 
 // one wall piece (unit box from prepare) stretched to w (along the line) x h x d, centred at (x, z), turned by rot
