@@ -479,10 +479,14 @@ function recordGame(game, final) {
           const poll = (tries, delay) => {
             setTimeout(() => {
               if (!cloud || !cloud.loggedIn) return;
-              cloud.tpRankCheck(mt, rec.result).then((rk) => {
+              cloud.tpRankCheck(mt, rec.result).then((res) => {
+                if (!res) return;
+                const gCur = app.game || game;
+                if (res.gained) notifyTp(gCur, tr('🏅 +{0} TP (toplam {1} TP)', res.gained, res.tp), 'good');
+                const rk = res.rank;
                 if (!rk) return;
                 if (rk.pending) { if (tries > 1) poll(tries - 1, Math.max(5000, Math.min(70000, (rk.retryIn | 0) || 65000))); return; }
-                showRank(app.game || game, rk);
+                showRank(gCur, rk);
               }).catch(() => {});
             }, delay);
           };
