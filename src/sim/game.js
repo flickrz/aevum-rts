@@ -1671,7 +1671,31 @@ export class Game {
   // Shift-queue (playtest 2026-11-14): an open-ended order (gathering: trees, farms, endless mines...; trade runs;
   // fishing; patrols) never finishes on its own, so nothing queued behind it would ever run. Queuing behind one ends it now
   // (queued open-ended orders are dropped the same way); a villager walking to drop off a load delivers it first.
-  _setOrder(u, o, queue) { u.explore = false; if (u.hsId) u.hsId = 0; if (u.sheltered && !(o && o.bell)) { u.sheltered = 0; delete u.bellTask; } if (queue && u.order && !u.order.auto) { const open = q => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat)); for (let i = u.queue.length - 1; i >= 0; i--) if (open(u.queue[i])) u.queue.splice(i, 1); u.queue.push(o); if (open(u.order)) this._next(u); else if (u.order.type === 'return') u.order.resume = null; return; } if (u.order && u.order.type === 'gather') this._unhunt(u.order); u.queue.length = 0; u.order = o; u.targetId = o.targetId || null; u.path = null; u.pk = null; u.rpT = 0; }
+  _setOrder(u, o, queue) {
+    u.explore = false; if (u.hsId) u.hsId = 0; if (u.sheltered && !(o && o.bell)) { u.sheltered = 0; delete u.bellTask; }
+    if (queue && o && o.type === 'move' && o.pat) {
+      let po = null;
+      for (let i = u.queue.length - 1; i >= 0; i--) { const q = u.queue[i]; if (q && q.type === 'move' && q.pat) { po = q; break; } }
+      if (!po && u.order && u.order.type === 'move' && u.order.pat) po = u.order;
+      if (po) {
+        if (!po.wp) {
+          if (po === u.order) {
+            if (po.px == null) { po.px = u.x; po.pz = u.z; }
+            po.wp = [[po.px, po.pz], [po.x, po.z]]; po.wi = 1;
+          } else {
+            po.wp = po.px != null ? [[po.px, po.pz], [po.x, po.z]] : [[po.x, po.z]];
+            po.wi = po.px != null ? 1 : 0;
+          }
+        }
+        const last = po.wp[po.wp.length - 1];
+        if (po.wp.length < 32 && (!last || sq(last[0] - o.x) + sq(last[1] - o.z) > 0.25)) po.wp.push([o.x, o.z]);
+        return;
+      }
+    }
+    if (queue && u.order && !u.order.auto) { const open = q => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat)); for (let i = u.queue.length - 1; i >= 0; i--) if (open(u.queue[i])) u.queue.splice(i, 1); u.queue.push(o); if (open(u.order)) this._next(u); else if (u.order.type === 'return') u.order.resume = null; return; }
+    if (u.order && u.order.type === 'gather') this._unhunt(u.order);
+    u.queue.length = 0; u.order = o; u.targetId = o.targetId || null; u.path = null; u.pk = null; u.rpT = 0;
+  }
   _unhunt(o) { const t = this.entities.get(o.targetId); if (t && PREY[t.type] && !t.live && t.anim !== 'die') t.hunted = false; }
   // mode 'am' (attack-move) / 'pat' (patrol): only units that can fight get the marks (see the move case); villagers,
   // carts, healers and unarmed ships of the selection walk there as on a plain move, in the same formation
@@ -2940,7 +2964,7 @@ export class Game {
     if (u.stance === 'hold' && this._edge(u, t) > (UNITS[u.type].range > 0 ? this._wRange(u) : 1.0)) return;
     if (u.stance === 'defensive' && dhypot(u.x - t.x, u.z - t.z) > Math.max(DEF_LEASH + 3, UNITS[u.type].range > 0 ? this._wRange(u) : 0)) return;
     const o = u.order;
-    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; if (o.fr != null) m.fr = o.fr; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
+    if (o && o.type === 'move') { const m = o.grp ? { type: 'move', x: o.x, z: o.z, grp: o.grp } : { type: 'move', x: o.x, z: o.z }; if (o.am) { m.am = 1; if (o.pat) { m.pat = 1; m.px = o.px; m.pz = o.pz; if (o.wp) { m.wp = o.wp.map(p => [p[0], p[1]]); m.wi = o.wi | 0; } } } if (o.ret) m.ret = 1; if (o.vmax) m.vmax = o.vmax; if (o.fr != null) m.fr = o.fr; u.queue.unshift(m); }   // (an attack-move / patrol / walk back goes on as one)
     const tr = (t.kind === 'unit' || t.kind === 'building') ? effectiveRange(t.kind, t.type, this.players[t.owner]) : 0;
     u.order = { type: 'attack', targetId: t.id, auto: true, ox: u.x, oz: u.z, lr: Math.max(this._uLos(u), tr + 4, reach || 0) }; u.targetId = t.id; u.path = null; u.pk = null;
   }
@@ -3157,7 +3181,7 @@ export class Game {
           // attack-move / patrol: the idle soldier's scan (buildings too, rams and warships as well), fought through
           // _engage so the stance limits apply and the walk resumes afterwards; a patrol's far end is where it starts.
           // A building given up as out of reach (_giveUp) is passed by: _acquire would offer it again at every scan.
-          if (o.pat && o.px == null) { o.px = u.x; o.pz = u.z; }
+          if (o.pat && o.px == null) { o.px = u.x; o.pz = u.z; if (o.wp) { o.wp.unshift([u.x, u.z]); o.wi = 1; } }
           const d = UNITS[u.type]; u.scanT -= dt;
           if (u.scanT <= 0) { u.scanT = 0.5; const t = this._acquire(u, u.stance === 'hold' ? (d.range > 0 ? this._wRange(u) : 1.6) : this._uLos(u), false, u.type === 'ram'); if (t && !(t.kind === 'building' && this.time < (t['nh' + u.owner] || 0))) { this._engage(u, t); if (u.order !== o) break; } }
         } else if (!u.naval && UNITS[u.type].atk > 0 && UNITS[u.type].cls !== 'civil' && u.type !== 'ram' && this._movFights(u, o)) {
@@ -3183,9 +3207,20 @@ export class Game {
           // a route that ends short of the goal (a partial search, or something built across it): plan again from here
           // (skip retrying when the search already returned an empty path, i.e. no reachable step gets closer, to avoid burning A* budget)
           if (u.path && u.path.length > 0 && dhypot(u.x - o.x, u.z - o.z) > 1.6 && (o.rp = (o.rp || 0) + 1) <= 3) { u.path = null; break; }
-          // patrol: turn round (each unit on its own path back: the group's field leads to the old end only); one
-          // whose two ends are a step apart just stops there (it would turn and ask for a path every tick)
-          if (o.pat && sq(o.px - o.x) + sq(o.pz - o.z) > 1.6 * 1.6) { const x = o.x, z = o.z; o.x = o.px; o.z = o.pz; o.px = x; o.pz = z; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break; }
+          // patrol: advance to next waypoint (multi-waypoint loop or 2-point back-and-forth)
+          if (o.pat) {
+            if (o.wp && o.wp.length >= 2) {
+              const n = o.wp.length; let ni = ((o.wi | 0) + 1) % n, pick = null;
+              for (let k = 0; k < n; k++) {
+                const pt = o.wp[ni];
+                if (sq(pt[0] - o.x) + sq(pt[1] - o.z) > 1.6 * 1.6) { pick = pt; break; }
+                ni = (ni + 1) % n;
+              }
+              if (pick) { o.wi = ni; o.x = pick[0]; o.z = pick[1]; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break; }
+            } else if (sq(o.px - o.x) + sq(o.pz - o.z) > 1.6 * 1.6) {
+              const x = o.x, z = o.z; o.x = o.px; o.z = o.pz; o.px = x; o.pz = z; o.rp = 0; delete o.grp; u.path = null; u.pk = null; break;
+            }
+          }
           if (o.fr != null) u.rot = o.fr;
           this._next(u);
         }

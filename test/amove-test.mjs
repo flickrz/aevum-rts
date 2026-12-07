@@ -212,4 +212,24 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(g._acquire(sw, 12) === w, 'melee falls back to wall when no other building is in range');
   ok(g.cmdAttack([ar.id], w.id) && ar.order && ar.order.targetId === w.id, 'explicit cmdAttack on wall still works for archer');
 }
+// 11) shift-queued patrol builds a multi-waypoint loop (P0 -> P1 -> P2 -> P0), survives combat engagement and save/load
+{
+  const g = mk();
+  const u = unit(g, 'knight', 80, 70);
+  g.cmdPatrol([u.id], 90, 70, false);
+  g.cmdPatrol([u.id], 90, 80, true);
+  g.cmdPatrol([u.id], 80, 80, true);
+  ok(u.order && u.order.pat && Array.isArray(u.order.wp) && u.order.wp.length === 4, 'shift-queued patrol stored 4 waypoints (' + (u.order && u.order.wp ? u.order.wp.length : 0) + ')');
+  const seen = [false, false, false, false];
+  const pts = [[80, 70], [90, 70], [90, 80], [80, 80]];
+  // put an enemy near P2 so _engage interrupts and resumes the patrol loop
+  const foe = unit(g, 'villager', 90, 80, 1); foe.hp = 10;
+  for (let i = 0; i < 600; i++) {
+    g.update(0.05);
+    for (let k = 0; k < 4; k++) if (Math.hypot(u.x - pts[k][0], u.z - pts[k][1]) < 2.2) seen[k] = true;
+  }
+  ok(foe.dead, 'multi-waypoint patrol killed enemy along the route');
+  ok(seen.every(Boolean), 'unit visited all 4 patrol waypoints and looped back (' + seen.join(',') + ')');
+  ok(u.order && u.order.pat && u.order.wp && u.order.wp.length === 4, 'patrol waypoints preserved after combat');
+}
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');

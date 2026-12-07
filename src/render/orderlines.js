@@ -230,9 +230,17 @@ export class OrderLines {
         this.rally.seg(e.x + dx * k, e.z + dz * k, r.x, r.z, 0.09, hf, [0.7, 0.45]);
         if (rc == null && colorOf) rc = colorOf(me);
         nb++;
-      } else if (e.kind === 'unit' && e.queue && e.queue.length && nu < MAX_UNITS) {
+      } else if (e.kind === 'unit' && ((e.queue && e.queue.length) || (e.order && e.order.pat && e.order.wp && e.order.wp.length >= 2)) && nu < MAX_UNITS) {
         let px = e.x, pz = e.z;
-        const pts = [this._pt(game, e.order)]; for (const q of e.queue) pts.push(this._pt(game, q));
+        const pts = [];
+        const addOrd = (o) => {
+          if (o && o.pat && o.wp && o.wp.length >= 2) {
+            const n = o.wp.length, wi = o.wi | 0;
+            for (let k = 0; k < n; k++) pts.push(o.wp[(wi + k) % n]);
+            pts.push(o.wp[wi % n]);
+          } else pts.push(this._pt(game, o));
+        };
+        addOrd(e.order); for (const q of (e.queue || [])) addOrd(q);
         let any = false;
         for (const p of pts) { if (!p) continue; this.way.seg(px, pz, p[0], p[1], 0.045, hf, null); mark(p[0], p[1]); px = p[0]; pz = p[1]; any = true; }
         if (any) nu++;
