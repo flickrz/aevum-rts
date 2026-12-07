@@ -746,6 +746,21 @@ export class CloudSync {
       return { ok: !!r.ok, gained: r.gained | 0, tp: r.tp | 0, reason: srvTr(r.reason || ''), rank: (r.rank && typeof r.rank === 'object') ? r.rank : null };
     } catch (e) { console.warn('[tp] claim', e && e.message); return { ok: false, gained: 0, tp: this.tp.tp, reason: tr('TP şu an hesaplanamadı ({0}).', (e && e.message) || e), rank: null }; }
   }
+  // follow-up rank verdict check after an interim pending result (e.g. waiting for a leaver to time out)
+  async tpRankCheck(mt, result, team) {
+    if (!mt || !this.loggedIn || (result !== 'won' && result !== 'lost')) return null;
+    try {
+      const r = await this._withTicket((t) => this._relay('/mp/tp/claim', { mt, result, team: Number.isInteger(team) ? team : null, ledger: this._st().tp || '' }, t.ticket));
+      if (r && r.rank && typeof r.rank === 'object') {
+        if (typeof r.rank.reason === 'string') r.rank.reason = srvTr(r.rank.reason);
+        this._rank = r.rank;
+        this._rankTop = null;
+        this._emit();
+        return r.rank;
+      }
+      return null;
+    } catch (e) { console.warn('[tp] rank check', e && e.message); return null; }
+  }
   get rank() { return this._rank; }
   // own server-verified skill rating summary -> {r, n, w, l, mp, mpNeed, placed, tier, ageOk, daysLeft} | null
   async myRank() {

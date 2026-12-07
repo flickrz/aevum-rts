@@ -454,18 +454,39 @@ function recordGame(game, final) {
       const r = mt ? await cloud.tpClaim(mt, rec.result) : null;
       if (r && r.gained) notifyTp(game, tr('🏅 +{0} TP (toplam {1} TP)', r.gained, r.tp), 'good');
       else if (r && r.reason) notifyTp(game, '🏅 ' + r.reason, 'info');
-      if (r && r.rank && r.rank.rated) {
-        const sign = r.rank.delta > 0 ? '+' : '';
-        notifyTp(game, tr('🏆 Rank puanı: {0} ({1}{2})', r.rank.r, sign, r.rank.delta), r.rank.delta >= 0 ? 'good' : 'info');
-      } else if (r && r.rank && r.rank.placement && !r.rank.placed) {
-        const need = (r.rank.mpNeed | 0) || 10;
-        // (10/10 matches but the account is younger than 3 days: say what it still waits for)
-        const age = r.rank.ageOk === false ? ' · ' + tr('en az 3 günlük hesap gerekli') + ((r.rank.daysLeft | 0) > 0 ? ' (' + tr('{0} gün kaldı', r.rank.daysLeft | 0) + ')' : '') : '';
-        notifyTp(game, '🏆 ' + tr('Yerleştirme: {0}/{1} maç', Math.min(need, r.rank.mp | 0), need) + age, 'info');
-      } else if (r && r.rank && r.rank.reason) {
-        // why the match was not rated (under 5 minutes, AI, same network / device, missing or conflicting reports,
-        // the daily cap against one opponent): already in English via srvTr (cloud.tpClaim)
-        notifyTp(game, '🏆 ' + r.rank.reason, 'info');
+      const showRank = (g, rk) => {
+        if (!rk) return;
+        if (rk.rated) {
+          const sign = rk.delta > 0 ? '+' : '';
+          notifyTp(g, tr('🏆 Rank puanı: {0} ({1}{2})', rk.r, sign, rk.delta), rk.delta >= 0 ? 'good' : 'info');
+        } else if (rk.placement && !rk.placed) {
+          const need = (rk.mpNeed | 0) || 10;
+          // (10/10 matches but the account is younger than 3 days: say what it still waits for)
+          const age = rk.ageOk === false ? ' · ' + tr('en az 3 günlük hesap gerekli') + ((rk.daysLeft | 0) > 0 ? ' (' + tr('{0} gün kaldı', rk.daysLeft | 0) + ')' : '') : '';
+          notifyTp(g, '🏆 ' + tr('Yerleştirme: {0}/{1} maç', Math.min(need, rk.mp | 0), need) + age, 'info');
+        } else if (rk.pending) {
+          notifyTp(g, '🏆 ' + tr('Rakip ayrıldı, sonuç doğrulanıyor…'), 'info');
+        } else if (rk.reason) {
+          // why the match was not rated (under 5 minutes, AI, same network / device, missing or conflicting reports,
+          // the daily cap against one opponent): already in English via srvTr (cloud.tpClaim)
+          notifyTp(g, '🏆 ' + rk.reason, 'info');
+        }
+      };
+      if (r && r.rank) {
+        showRank(game, r.rank);
+        if (r.rank.pending && cloud && cloud.tpRankCheck) {
+          const poll = (tries, delay) => {
+            setTimeout(() => {
+              if (!cloud || !cloud.loggedIn) return;
+              cloud.tpRankCheck(mt, rec.result).then((rk) => {
+                if (!rk) return;
+                if (rk.pending) { if (tries > 1) poll(tries - 1, Math.max(5000, Math.min(70000, (rk.retryIn | 0) || 65000))); return; }
+                showRank(app.game || game, rk);
+              }).catch(() => {});
+            }, delay);
+          };
+          poll(2, Math.max(5000, Math.min(70000, (r.rank.retryIn | 0) || 65000)));
+        }
       }
     }
     return rec;

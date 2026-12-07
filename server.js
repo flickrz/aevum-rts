@@ -1534,6 +1534,10 @@
                     if (rankRes) {
                       const mine = rankRes.changes && rankRes.changes.get(me.fb);
                       r.rank = mine ? Object.assign({}, mine) : Object.assign(RANKS.summary(me.fb, me.cr), { delta: 0, rated: false, placement: false, reason: rankRes.reason || '' });
+                      if (rankRes.final === false) {
+                        r.rank.pending = true;
+                        r.rank.retryIn = Math.max(5000, Math.min(70000, RANK_LEAVE_MS + 5000));
+                      }
                     }
                   }
                 }
