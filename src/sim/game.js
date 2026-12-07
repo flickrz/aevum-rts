@@ -2885,6 +2885,7 @@ export class Game {
     if ((this._fpn || 0) > FF_WALK) return false;   // this tick's budget is spent: wait (deterministic, like _pn)
     const N = this.map.size, d = this._flowField(o.grp, u.owner, u); if (!d) return false;
     let c = Math.min(N - 1, Math.max(0, u.z | 0)) * N + Math.min(N - 1, Math.max(0, u.x | 0));
+    let esc = false;
     if (d[c] < 0) {   // a cell joined to the rest only through a diagonal squeeze or blocked tile: step to an adjacent reachable cell without hopping across walls
       const cx = c % N, cz = (c / N) | 0, blocked = !this._pass(cx, cz, u.owner); let bk = -1;
       for (let j = -1; j <= 1 && bk < 0; j++) for (let i = -1; i <= 1; i++) {
@@ -2895,10 +2896,11 @@ export class Game {
         bk = k; break;
       }
       if (bk < 0) return null;
-      c = bk;
+      c = bk; esc = true;
     }
     const sx0 = u.x, sz0 = u.z, gx0 = o.x, gz0 = o.z, vx0 = gx0 - sx0, vz0 = gz0 - sz0;
     const p = [sx0, sz0];
+    if (esc) p.push((c % N) + 0.5, ((c / N) | 0) + 0.5);
     let part = false;
     for (let guard = 0; d[c] > 0; guard++) {
       if (guard >= FF_SEG) { part = true; break; }
