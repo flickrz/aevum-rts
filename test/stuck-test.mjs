@@ -191,5 +191,21 @@ function runDenseBase() {
   ok(!uBad.order && searches <= 2, `unreachable move stopped cleanly (${searches} searches, order=${!!uBad.order})`);
 }
 
+// 8. Removing a blocking wall invalidates a single unit's long detour so it takes the new shortcut
+{
+  const g = makeGame(11, 160, 'continent');
+  clearArea(g, 50, 50, 120, 120);
+  const walls = [];
+  for (let z = 60; z <= 105; z++) { const w = g._addBuilding('wall', 0, 82, z, true); g._complete(w); walls.push(w); }
+  const u = g._addUnit('spearman', 0, 76.5, 82.5);
+  g.cmdMove([u.id], 88.5, 82.5);
+  run(g, 1.5);   // unit has started detouring north or south around the 45-tile wall
+  const midWalls = walls.filter(w => w.tz >= 80 && w.tz <= 85);
+  for (const w of midWalls) g.deleteEntity(w.id);
+  run(g, 8);
+  const dist = Math.hypot(u.x - 88.5, u.z - 82.5);
+  ok(dist < 1.5 && !u.order, `unit dropped long detour and walked through opened wall (dist ${dist.toFixed(2)})`);
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);
