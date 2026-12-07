@@ -191,5 +191,24 @@ console.log('Opponent left the match');
   ok(P.buildRecord(g2, ctx).result === 'abandoned', 'opponent only defeated without game over: still abandoned (the sim decides)');
 }
 
+console.log('Recent win rate window');
+{
+  const now = Date.UTC(2026, 11, 7);
+  const old = now - 250 * 86400000;
+  const recent = now - 10 * 86400000;
+  // 400 old losses + 300 recent wins -> last 300 window (larger than 6m=300) gives 100%, all-time is 300/700
+  const recs = [];
+  for (let i = 0; i < 400; i++) recs.push({ id: 'o' + i, result: 'lost', endedAt: old - i * 1000 });
+  for (let i = 0; i < 300; i++) recs.push({ id: 'r' + i, result: 'won', endedAt: recent - i * 1000 });
+  const rw1 = P.recentWinRate(recs, now);
+  ok(rw1.decided === 300 && rw1.wins === 300 && rw1.rate === 1 && rw1.basis === 'n', 'recentWinRate picks last 300 when older games are beyond 6 months');
+  // 350 games within 6 months -> 6-month window (350 > 300) is used
+  const recs2 = [];
+  for (let i = 0; i < 350; i++) recs2.push({ id: 'm' + i, result: i < 200 ? 'won' : 'lost', endedAt: recent - i * 1000 });
+  for (let i = 0; i < 100; i++) recs2.push({ id: 'x' + i, result: 'lost', endedAt: old - i * 1000 });
+  const rw2 = P.recentWinRate(recs2, now);
+  ok(rw2.decided === 350 && rw2.wins === 200 && rw2.basis === '6m', 'recentWinRate uses 6-month window when it has more than 300 games');
+}
+
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nALL OK');
 process.exit(failed ? 1 : 0);

@@ -7,6 +7,8 @@ import { tr } from './i18n.js';
 export const PROFILE_KEY = 'aevum.profile';
 export const MPNAME_KEY = 'aevum.mpName';     // legacy multiplayer name; kept in sync with the profile name
 export const HISTORY_CAP = 500;
+export const RECENT_WIN_N = 300;
+export const RECENT_WIN_MS = 180 * 24 * 3600 * 1000;   // ~6 months
 export const LAST_AGE = 4;   // Sanayi Çağı (AGES[4]); matches that reached it count toward the Çağlar Fatihi achievement
 export const NAME_MIN = 2, NAME_MAX = 20;
 export const UID_RE = /^[0-9a-f]{32}$/;
@@ -161,8 +163,20 @@ export const mpRecordId = (match, uid) => 'mp-' + String(match || 'MP').replace(
 
 // ---------- aggregation ----------
 const byNewest = (a, b) => (b.endedAt || 0) - (a.endedAt || 0);
-export function summarize(records) {
-  const t = { games: 0, wins: 0, losses: 0, abandoned: 0, winRate: 0, totalTime: 0, stats: copyStats(null), maxAge: 0, lastAge: 0, mapCounts: Object.create(null), topMap: null, sp: 0, mp: 0 };
+// recent win rate: larger window of (last RECENT_WIN_N decided matches) vs (last 6 months of decided matches)
+export function recentWinRate(records, now = Date.now()) {
+  const decided = (records || []).filter((r) => r && (r.result === 'won' || r.result === 'lost')).sort(byNewest);
+  const lastN = decided.slice(0, RECENT_WIN_N);
+  const cut = now - RECENT_WIN_MS;
+  const in6m = decided.filter((r) => (r.endedAt || 0) >= cut);
+  const use6m = in6m.length > lastN.length;
+  const win = use6m ? in6m : lastN;
+  let wins = 0, losses = 0;
+  for (const r of win) { if (r.result === 'won') wins++; else losses++; }
+  return { rate: win.length ? wins / win.length : 0, wins, losses, decided: win.length, totalDecided: decided.length, basis: use6m ? '6m' : 'n' };
+}
+export function summarize(records, now = Date.now()) {
+  const t = { games: 0, wins: 0, losses: 0, abandoned: 0, winRate: 0, recentWin: null, totalTime: 0, stats: copyStats(null), maxAge: 0, lastAge: 0, mapCounts: Object.create(null), topMap: null, sp: 0, mp: 0 };
   for (const r of records || []) {
     t.games++;
     if (r.result === 'won') t.wins++; else if (r.result === 'lost') t.losses++; else t.abandoned++;
@@ -177,6 +191,7 @@ export function summarize(records) {
   }
   const decided = t.wins + t.losses;
   t.winRate = decided ? t.wins / decided : 0;
+  t.recentWin = recentWinRate(records, now);
   let best = 0;
   for (const [m, n] of Object.entries(t.mapCounts)) if (n > best) { best = n; t.topMap = m; }
   return t;

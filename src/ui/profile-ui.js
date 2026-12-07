@@ -542,8 +542,26 @@ function buildGlance(t, recs) {
     return d;
   };
   const decided = (t.wins | 0) + (t.losses | 0);
+  const rw = P.recentWinRate(recs);
+  const allPct = decided ? Math.round((t.wins / decided) * 100) : null;
+  let winVal = decided ? t.wins / decided : null;
+  let winSub = decided ? tr('{0} maç', fmtNum(decided)) : '';
+  let winTip = '';
+  if (rw.decided > 0) {
+    winVal = rw.rate;
+    const winLbl = rw.basis === '6m' ? tr('Son 6 ay ({0})', fmtNum(rw.decided)) : tr('Son {0} maç', fmtNum(rw.decided));
+    if (decided > rw.decided && allPct != null) {
+      winSub = winLbl + ' · ' + tr('Tümü %{0}', allPct);
+      winTip = tr('Son dönem: %{0} ({1} maç) · Tüm zamanlar: %{2} ({3} maç)', Math.round(rw.rate * 100), fmtNum(rw.decided), allPct, fmtNum(decided));
+    } else {
+      winSub = winLbl;
+      if (allPct != null) winTip = tr('Tüm zamanlar: %{0} ({1} maç)', allPct, fmtNum(decided));
+    }
+  }
   row.append(tile(tr('Maç'), h('b', 'pf-tval', fmtNum(t.games)), tr('{0} tek · {1} çok', t.sp | 0, t.mp | 0)));
-  row.append(tile(tr('Kazanma Oranı'), winRingEl(decided ? t.wins / decided : null), decided ? tr('{0} maç', fmtNum(decided)) : '', 'pf-tile-ring'));
+  const winTile = tile(tr('Kazanma Oranı'), winRingEl(winVal), winSub, 'pf-tile-ring');
+  if (winTip) winTile.title = winTip;
+  row.append(winTile);
   const gm = h('b', 'pf-tval pf-gm');
   gm.append(h('span', 'prof-w', fmtNum(t.wins)), h('i', 'pf-slash', '/'), h('span', 'prof-l', fmtNum(t.losses)));
   row.append(tile(tr('G / M'), gm, t.abandoned ? tr('{0} yarıda', fmtNum(t.abandoned)) : ''));
