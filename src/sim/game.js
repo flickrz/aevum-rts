@@ -3063,20 +3063,19 @@ export class Game {
     }
     return this._freeOpenNear(x, z, self.owner);
   }
-  // At most HELP_N of the nearest idle / attack-moving / auto-attacking-building soldiers answer; a foe marked out of reach (_giveUp) is skipped.
+  // At most HELP_N of the nearest idle / auto-attacking-building soldiers answer; a foe marked out of reach (_giveUp) is skipped.
   _callHelp(victim, foe) {
     const HELP_R = 16, HELP_N = 20, cand = [];
     this._near(victim.x, victim.z, HELP_R, v => {
       if (v.dead || v.kind !== 'unit' || v.aboard || v.garrisoned || (v.owner !== victim.owner && !this.isAlly(v.owner, victim.owner))) return;
       if (v.order) {
         const o = v.order;
-        const okAm = o.type === 'move' && !!o.am;
         let okAutoB = false;
         if (o.auto && o.type === 'attack' && foe.kind === 'unit') {
           const cur = o.targetId != null ? this.entities.get(o.targetId) : null;
           if (!cur || cur.dead || cur.kind !== 'unit') okAutoB = true;
         }
-        if (!okAm && !okAutoB) return;
+        if (!okAutoB) return;
       }
       if (!this._canEngage(v, foe) || this.time < (foe['nh' + v.owner] || 0)) return;
       const d = dhypot(v.x - victim.x, v.z - victim.z); if (d <= HELP_R) cand.push([d, v.id, v]);
