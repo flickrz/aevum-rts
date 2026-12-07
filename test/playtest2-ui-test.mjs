@@ -262,6 +262,15 @@ console.log('Building production queue reorder');
   ok(tc.queue[0].id === 'loom' && tc.queue[1].id === 'villager' && tc.queue[1].t === progBefore, 'loom is now at index 0 and paused villager kept its progress');
   run(A6, 30); run(B6, 30);
   ok(A6.players[0].techs.has('loom'), 'promoted loom finished researching');
+  // F22: age-up in progress stays pinned at queue[0]; reordering behind it places at index 1
+  for (const g of [A6, B6]) {
+    g.players[0].res.food = 5000; g.players[0].res.wood = 5000; g.players[0].res.gold = 5000; g.players[0].res.stone = 5000;
+    const tcb = g.buildingsOf(0).find(b => b.type === 'towncenter');
+    tcb.queue.length = 0;
+    tcb.queue.push({ kind: 'age', id: 1, t: 5, total: 40 }, { kind: 'unit', id: 'villager', t: 0, total: 15 }, { kind: 'tech', id: 'farming', t: 0, total: 20 });
+  }
+  ok(both6(0, 'cmdQueueFront', [tc.id, 1, 'villager']) === false && tc.queue[0].kind === 'age', 'cmdQueueFront refuses to push item ahead of age-up at index 0');
+  ok(both6(0, 'cmdQueueFront', [tc.id, 2, 'farming']) === true && tc.queue[0].kind === 'age' && tc.queue[1].id === 'farming', 'cmdQueueFront promotes item behind age-up to index 1');
   ok(A6.hash() === B6.hash(), 'both clients stay in sync after cmdQueueFront');
 }
 

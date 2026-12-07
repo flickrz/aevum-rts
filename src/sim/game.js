@@ -2397,13 +2397,15 @@ export class Game {
   }
   cmdQueueFront(buildingId, index, id) {
     const b = this.entities.get(buildingId); if (!b || b.dead || b.kind !== 'building') return false;
+    const headAge = !!(b.queue[0] && b.queue[0].kind === 'age');
+    const minIdx = headAge ? 2 : 1;
     if ((typeof id === 'string' || typeof id === 'number') && (!b.queue[index] || b.queue[index].id !== id)) {
       index = -1;
-      for (let j = 1; j < b.queue.length; j++) if (b.queue[j].id === id) { index = j; break; }
+      for (let j = minIdx; j < b.queue.length; j++) if (b.queue[j].id === id) { index = j; break; }
     }
-    if (!Number.isInteger(index) || index < 1 || index >= b.queue.length) return false;
+    if (!Number.isInteger(index) || index < minIdx || index >= b.queue.length) return false;
     const [q] = b.queue.splice(index, 1);
-    b.queue.unshift(q);
+    b.queue.splice(headAge ? 1 : 0, 0, q);
     return true;
   }
   _refundQ(owner, q) {
