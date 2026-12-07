@@ -163,6 +163,8 @@ export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock
 export const NO_MOVE = new Set(['wall', 'gate', 'rail', 'tower', 'castle']);
 export const MOVE_RANGE = 12;
 export const LEFT_DEFEAT_S = 60;
+// open-ended orders never finish on their own, so they stay at the tail of a unit's shift queue
+export const isOpenOrder = (q) => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat));
 const MOVE_ENEMY_GAP = 14, MOVE_UNIT_GAP = 10, MOVE_HIT_T = 10;
 // peace time choices in minutes (0 = none; owner approved 2026-11-29)
 export const PEACE_OPTS = [0, 10, 20, 30, 45];
@@ -1768,7 +1770,7 @@ export class Game {
         return;
       }
     }
-    if (queue && u.order && !u.order.auto) { const open = q => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat)); for (let i = u.queue.length - 1; i >= 0; i--) if (open(u.queue[i])) u.queue.splice(i, 1); u.queue.push(o); if (open(u.order)) this._next(u); else if (u.order.type === 'return') u.order.resume = null; return; }
+    if (queue && u.order && !u.order.auto) { for (let i = u.queue.length - 1; i >= 0; i--) if (isOpenOrder(u.queue[i])) u.queue.splice(i, 1); u.queue.push(o); if (isOpenOrder(u.order)) this._next(u); else if (u.order.type === 'return') u.order.resume = null; return; }
     if (u.order && u.order.type === 'gather') this._unhunt(u.order);
     u.queue.length = 0; u.order = o; u.targetId = o.targetId || null; u.path = null; u.pk = null; u.rpT = 0;
   }
@@ -1983,7 +1985,7 @@ export class Game {
     if (!Number.isInteger(index) || index < 0 || index >= u.queue.length) return false;
     if (action === 'cancel') { u.queue.splice(index, 1); return true; }
     if (action === 'front') {
-      if (index === 0) return false;
+      if (index === 0 || isOpenOrder(u.queue[index])) return false;
       const [it] = u.queue.splice(index, 1);
       u.queue.unshift(it);
       return true;

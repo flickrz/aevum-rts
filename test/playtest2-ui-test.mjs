@@ -225,6 +225,15 @@ console.log('Villager queue reorder / cancel');
   ok(v.queue[0].x === thirdX && v.queue.length === 3, 'task moved to front of queue');
   ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 1]) === true, 'cmdUnitQueue cancel removes queued task at index 1');
   ok(v.queue.length === 2, `queue shrunk to 2 (${v.queue.length})`);
+  // F19: open-ended gather cannot be promoted ahead of finite queued tasks
+  const tree = A5.resourceNear(px, pz, 25, 'tree');
+  if (tree) {
+    both5(0, 'cmdGather', [[v.id], tree.id, true]);
+    const gIdx = v.queue.length - 1;
+    ok(v.queue[gIdx] && v.queue[gIdx].type === 'gather', 'gather appended to tail of villager queue');
+    ok(both5(0, 'cmdUnitQueue', [v.id, 'front', gIdx]) === false, 'cmdUnitQueue refuses to promote open-ended gather to front');
+    ok(v.queue[gIdx] && v.queue[gIdx].type === 'gather', 'queue order unchanged after refused gather promote');
+  }
   run(A5, 2); run(B5, 2);
   ok(A5.hash() === B5.hash(), 'both clients stay in sync after cmdUnitQueue');
 }

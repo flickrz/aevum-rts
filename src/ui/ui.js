@@ -1,7 +1,7 @@
 // Aevum UI: main menu, HUD, minimap, tooltips, overlays. DOM only, no three.js.
 import { TEST_MODE } from '../testmode.js';
 import { AGES, UNITS, BUILDINGS, TECHS, PLAYER_COLORS } from '../data.js';
-import { BUILD_TIME_MUL, QUEUE_TIME_MUL, TOWER_AGE_ATK, effectiveRange, FORMATIONS, MINE_CAP, SHELTER_CAP, healerStats, healerRate, healerBolt, PROD_B, PASTURE_IDLE_RATE, NO_ROTATE, NO_MOVE } from '../sim/game.js';
+import { BUILD_TIME_MUL, QUEUE_TIME_MUL, TOWER_AGE_ATK, effectiveRange, FORMATIONS, MINE_CAP, SHELTER_CAP, healerStats, healerRate, healerBolt, PROD_B, PASTURE_IDLE_RATE, NO_ROTATE, NO_MOVE, isOpenOrder } from '../sim/game.js';
 import { firstLaunch, menuProfile } from './profile-ui.js';
 import { levelOf } from '../rank.js';
 import { menuHud, saveBadge, saveBadgeTitle, confirmDeleteSave, confirmDeleteSaves, loginScreen, avatarEl, tpText } from './cloud-ui.js';
@@ -1816,7 +1816,7 @@ export class UI {
         e.queue.slice(0, 6).forEach((ord, idx) => {
           const row = el('div', 'vq-row');
           row.append(el('span', 'vq-txt', `${idx + 1}. ${this._unitTaskLabel(ord)}`));
-          if (idx > 0) {
+          if (idx > 0 && !isOpenOrder(ord)) {
             const up = el('button', 'vq-btn', '↑'); up.type = 'button'; up.title = tr('Öne al');
             up.onclick = () => {
               if (safe(() => this.game.cmdUnitQueue(e.id, 'front', idx), false)) this._click(); else this._error();
