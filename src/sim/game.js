@@ -155,7 +155,7 @@ export function effectiveRange(kind, type, p) {
   return d.range + mod;
 }
 // commands a client may send over the network (Game.execCommand); the app may wrap these on the instance
-export const CMD_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdRepair', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload', 'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'cmdUnitQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell', 'cmdSurrender'];
+export const CMD_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdRepair', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload', 'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'cmdQueueFront', 'cmdUnitQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell', 'cmdSurrender'];
 const CMD_SET = new Set(CMD_METHODS);
 // buildings turn in quarter turns (b.rot 0..3, view only: footprints are square), except these
 export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock']);   // (the renderer never turns a tower or a dock)
@@ -401,6 +401,7 @@ export class Game {
       case 'train': if (!own(a[0]) || !key(UNITS, a[1])) return false; break;
       case 'research': if (!own(a[0]) || !key(TECHS, a[1])) return false; break;
       case 'cancelQueue': if (!own(a[0]) || !Number.isInteger(a[1]) || a[1] < 0) return false; break;
+      case 'cmdQueueFront': if (!own(a[0]) || !Number.isInteger(a[1]) || a[1] < 1) return false; break;
       case 'cmdUnitQueue': if (!own(a[0]) || (a[1] !== 'cancel' && a[1] !== 'front') || !Number.isInteger(a[2]) || a[2] < 0) return false; a.length = 3; break;
       case 'ageUp': case 'deleteEntity': case 'cmdOpenGate': if (!own(a[0])) return false; break;
       case 'setRally': if (!own(a[0]) || !fin(a[1]) || !fin(a[2])) return false; break;
@@ -2308,6 +2309,17 @@ export class Game {
     if ((typeof id === 'string' || typeof id === 'number') && (!b.queue[index] || b.queue[index].id !== id)) { index = -1; for (let j = b.queue.length - 1; j >= 0; j--) if (b.queue[j].id === id) { index = j; break; } }
     const q = b.queue[index]; if (!q) return false;
     b.queue.splice(index, 1); this._refundQ(b.owner, q); return true;
+  }
+  cmdQueueFront(buildingId, index, id) {
+    const b = this.entities.get(buildingId); if (!b || b.dead || b.kind !== 'building') return false;
+    if ((typeof id === 'string' || typeof id === 'number') && (!b.queue[index] || b.queue[index].id !== id)) {
+      index = -1;
+      for (let j = 1; j < b.queue.length; j++) if (b.queue[j].id === id) { index = j; break; }
+    }
+    if (!Number.isInteger(index) || index < 1 || index >= b.queue.length) return false;
+    const [q] = b.queue.splice(index, 1);
+    b.queue.unshift(q);
+    return true;
   }
   _refundQ(owner, q) {
     const p = this.players[owner];

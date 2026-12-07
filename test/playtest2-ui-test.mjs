@@ -229,5 +229,27 @@ console.log('Villager queue reorder / cancel');
   ok(A5.hash() === B5.hash(), 'both clients stay in sync after cmdUnitQueue');
 }
 
+// ---- 8) building production queue reorder (cmdQueueFront, MP lockstep)
+console.log('Building production queue reorder');
+{
+  ok(CMD_METHODS.includes('cmdQueueFront'), 'cmdQueueFront is a network command');
+  const A6 = new Game(cfg(0)), B6 = new Game(cfg(1));
+  const both6 = (pid, m, a) => { const ra = A6.execCommand(pid, m, JSON.parse(JSON.stringify(a))), rb = B6.execCommand(pid, m, JSON.parse(JSON.stringify(a))); if (ra !== rb) fails.push('clients disagree on ' + m); return ra; };
+  for (const g of [A6, B6]) { g.players[0].res.food = 2000; g.players[0].res.wood = 2000; g.players[0].res.gold = 2000; }
+  const tc = A6.buildingsOf(0).find(b => b.type === 'towncenter');
+  ok(both6(0, 'train', [tc.id, 'villager']) === true, 'queued villager #1');
+  ok(both6(0, 'train', [tc.id, 'villager']) === true, 'queued villager #2');
+  ok(both6(0, 'research', [tc.id, 'loom']) === true, 'queued loom behind villagers');
+  run(A6, 3); run(B6, 3);   // villager #1 makes partial progress
+  const progBefore = tc.queue[0].t;
+  ok(progBefore > 0, `front villager made progress (${progBefore.toFixed(2)})`);
+  ok(!both6(1, 'cmdQueueFront', [tc.id, 2, 'loom']), 'opponent cannot reorder my building queue');
+  ok(both6(0, 'cmdQueueFront', [tc.id, 2, 'loom']) === true, 'cmdQueueFront moves loom to front');
+  ok(tc.queue[0].id === 'loom' && tc.queue[1].id === 'villager' && tc.queue[1].t === progBefore, 'loom is now at index 0 and paused villager kept its progress');
+  run(A6, 30); run(B6, 30);
+  ok(A6.players[0].techs.has('loom'), 'promoted loom finished researching');
+  ok(A6.hash() === B6.hash(), 'both clients stay in sync after cmdQueueFront');
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
 process.exit(fails.length ? 1 : 0);

@@ -225,6 +225,7 @@ export default {
   "Kuşatma": "Siege",
   "Öne al": "Move to front",
   "Sıradan çıkar": "Remove from queue",
+  "İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.": "Click to cancel (Shift: cancel 5). Right-click or middle-click to move to front.",
   "<b>Bina kurma:</b> Bir köylü seç, sağ alttaki komut kartından <b>Ekonomi</b>, <b>Askeri</b> ya da <b>Savunma</b> sekmesine bas, kuracağın binaya tıklayıp haritaya yerleştir.": "<b>Building:</b> Select a villager, pick the <b>Economy</b>, <b>Military</b>, or <b>Defense</b> tab on the bottom-right command card, click a building, and place it on the map.",
   "Kapalı": "Off",
   "Açık": "On",

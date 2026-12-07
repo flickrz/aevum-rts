@@ -1779,8 +1779,22 @@ export class UI {
           const qd = run.kind === 'unit' ? UNITS[run.id] : run.kind === 'tech' ? TECHS[run.id] : { icon: ico('c-ageup'), name: tr('Çağ Atlama') };
           const b = el('div', 'qi', `${qd?.icon || ico('x-unknown')}${run.count > 1 ? `<b class="qcnt">${run.count}</b>` : ''}<i></i>`);
           const label = (run.count > 1 ? `${run.count} × ` : '') + (tr(qd?.name) || run.id);
-          this._tip(b, () => ({ name: label, desc: tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.') }));
+          const promote = () => {
+            if (run.firstIdx < 1) return;
+            const ok = safe(() => this.game.cmdQueueFront(e.id, run.firstIdx, run.id), false);
+            if (ok) this._click(); else this._error();
+            this.selSig = null; this.cardSig = null; this._hideTip();
+          };
+          this._tip(b, () => ({
+            name: label,
+            desc: run.firstIdx > 0
+              ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
+              : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.'),
+          }));
+          b.oncontextmenu = (ev) => { ev.preventDefault(); promote(); };
+          b.onauxclick = (ev) => { if (ev.button === 1) { ev.preventDefault(); promote(); } };
           b.onclick = (ev) => {
+            if ((ev.ctrlKey || ev.metaKey) && run.firstIdx > 0) { promote(); return; }
             // Shift: up to 5 entries of the same kind, from the back of the queue (so the earlier indices stay valid);
             // each one is its own cancelQueue call (a lockstep command in multiplayer)
             let idx = [run.lastIdx];
