@@ -1291,7 +1291,7 @@ export class Game {
         const ni = nz * W + nx; if (vis[ni]) continue;
         const wx = ox + nx, wz = oz + nz;
         if (!this._pass(wx, wz, owner)) {
-          if (!dx || !dz) { const b = this.buildingAt(wx, wz); if (b && this.isEnemy(owner, b.owner)) enemyBlk = true; }
+          const b = this.buildingAt(wx, wz); if (b && this.isEnemy(owner, b.owner)) enemyBlk = true;
           continue;
         }
         if (dx && dz && (!this._pass(ox + cx + dx, oz + cz, owner) || !this._pass(ox + cx, oz + cz + dz, owner))) continue;
@@ -1305,10 +1305,38 @@ export class Game {
     if (!u || u.dead || u.naval || u.aboard || u.garrisoned || u.train) return false;
     const ux = u.x | 0, uz = u.z | 0;
     if (!this._pocketTrapped(ux, uz, u.owner)) return false;
-    const f = this._freeOpenNear(u.x, u.z, u.owner);
-    if (!this._isOpen(f.x | 0, f.z | 0, u.owner)) return false;
-    u.x = f.x; u.z = f.z; u.path = null; u.pk = null;
-    return true;
+    // BFS outward through passable tiles and own/allied buildings only; enemy buildings, resources, and impassable terrain are hard walls
+    const N = this.map.size, R = 15, W = R * 2 + 1;
+    const vis = this._rpVis || (this._rpVis = new Uint8Array(W * W)), q = this._rpQ || (this._rpQ = new Int16Array(W * W));
+    vis.fill(0);
+    const ox = ux - R, oz = uz - R, s0 = R * W + R;
+    vis[s0] = 1; q[0] = s0;
+    let h = 0, t = 1;
+    const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    while (h < t) {
+      const c = q[h++], cx = c % W, cz = (c / W) | 0;
+      for (let k = 0; k < 4; k++) {
+        const nx = cx + D4[k][0], nz = cz + D4[k][1];
+        if (nx < 0 || nz < 0 || nx >= W || nz >= W) continue;
+        const ni = nz * W + nx; if (vis[ni]) continue;
+        const wx = ox + nx, wz = oz + nz;
+        if (wx < 1 || wz < 1 || wx >= N - 1 || wz >= N - 1) continue;
+        const mt = this.map.tiles[wz * N + wx];
+        if (mt === 4 || mt === 5) continue;
+        const pass = this._pass(wx, wz, u.owner);
+        if (!pass) {
+          const b = this.buildingAt(wx, wz);
+          if (!b || (b.owner !== u.owner && !this.isAlly(u.owner, b.owner))) continue;
+        }
+        vis[ni] = 1;
+        if (pass && this._isOpen(wx, wz, u.owner)) {
+          u.x = wx + 0.5; u.z = wz + 0.5; u.path = null; u.pk = null;
+          return true;
+        }
+        q[t++] = ni;
+      }
+    }
+    return false;
   }
   _popCap(p) { let c = 0; for (const b of this.buildings) if (b.owner === p.id && b.done) c += BUILDINGS[b.type].popCap; p.popCap = 1000; } // owner request: fixed 1000 cap, houses not needed
 

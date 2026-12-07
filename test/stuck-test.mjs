@@ -230,6 +230,23 @@ function runDenseBase() {
   g.cmdMove([en.id], 88.5, 80.5);
   run(g, 3);
   ok(en.x >= 80 && en.x <= 82 && en.z >= 80 && en.z <= 81, `enemy unit stays trapped in opponent wall box (pos ${en.x.toFixed(1)},${en.z.toFixed(1)})`);
+
+  // F5: Pocket rescue cannot teleport own unit through an adjacent enemy wall line
+  const g2 = makeGame(11, 160, 'continent');
+  clearArea(g2, 60, 60, 110, 110);
+  // Enemy (p1) wall line at x=90, z=68..92
+  for (let z = 68; z <= 92; z++) g2._complete(g2._addBuilding('wall', 1, 90, z, true));
+  // Player 0 builds own pocket walls at x=87..89, z=79..81 around unit at (88,80), leaving (87,80) as closer
+  for (const [wx, wz] of [[87, 79], [88, 79], [89, 79], [89, 80], [87, 81], [88, 81], [89, 81]]) {
+    g2._complete(g2._addBuilding('wall', 0, wx, wz, true));
+  }
+  const vExploit = g2._addUnit('villager', 0, 88.5, 80.5);
+  g2._complete(g2._addBuilding('wall', 0, 87, 80, false));
+  ok(vExploit.x < 90 && g2._isOpen(vExploit.x | 0, vExploit.z | 0, 0), `pocket rescue on wall completion stays on own side of enemy wall (pos ${vExploit.x.toFixed(1)},${vExploit.z.toFixed(1)})`);
+  const spExploit = g2._addUnit('spearman', 0, 88.5, 80.5);
+  g2.cmdMove([spExploit.id], 70.5, 80.5);
+  run(g2, 4);
+  ok(spExploit.x < 90, `pocket rescue on failed move stays on own side of enemy wall (pos ${spExploit.x.toFixed(1)},${spExploit.z.toFixed(1)})`);
 }
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');
