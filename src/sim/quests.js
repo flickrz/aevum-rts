@@ -22,13 +22,13 @@ const age = (g) => g.players[0].age || 0;
 // needsEnemy: skipped when the match has no AI opponents
 const DEFS = [
   // (farms come with the Bronze Age since 2026-11-14: the first food building is a pasture)
-  { id: 'pasture1', title: tr('İlk Ağıl'), desc: tr('Bir koyun ağılı kur.'), reward: { food: 100 },
+  { id: 'pasture1', title: tr('İlk Ağıl'), desc: tr('Bir koyun ağılı kur (köylü seç → Ekonomi → Ağıl).'), reward: { food: 100 },
     check: (g) => cntB(g, 'pasture') >= 1, prog: (g) => frac(cntB(g, 'pasture'), 1) },
   { id: 'vill10', title: tr('Büyüyen Köy'), desc: tr('10 köylüye ulaş.'), reward: { wood: 150 },
     check: (g) => cntU(g, u => u.type === 'villager') >= 10, prog: (g) => frac(cntU(g, u => u.type === 'villager'), 10) },
   { id: 'house1', title: tr('Ambar'), desc: tr('Kaynakların yakınına bir depo inşa et.'), reward: { wood: 75 },
     check: (g) => cntB(g, 'storage') >= 1, prog: (g) => frac(cntB(g, 'storage'), 1) },
-  { id: 'barracks1', title: tr('Silah Başına'), desc: tr('İlk kışlanı inşa et.'), reward: { food: 150 },
+  { id: 'barracks1', title: tr('Silah Başına'), desc: tr('İlk kışlanı inşa et (köylü seç → Askeri → Kışla).'), reward: { food: 150 },
     check: (g) => cntB(g, 'barracks') >= 1, prog: (g) => frac(cntB(g, 'barracks'), 1) },
   { id: 'soldiers5', title: tr('İlk Birlik'), desc: tr('5 asker üret.'), reward: { gold: 100 },
     check: (g, s) => s.soldiers >= 5, prog: (g, s) => frac(s.soldiers, 5) },

@@ -102,13 +102,13 @@ export default {
 
   // quests (src/sim/quests.js, not used at the moment)
   'İlk Ağıl': 'First Pasture',
-  'Bir koyun ağılı kur.': 'Build a sheep pasture.',
+  'Bir koyun ağılı kur (köylü seç → Ekonomi → Ağıl).': 'Build a sheep pasture (select a villager → Economy → Pasture).',
   'Büyüyen Köy': 'Growing Village',
   '10 köylüye ulaş.': 'Reach 10 villagers.',
   'Ambar': 'Storehouse',
   'Kaynakların yakınına bir depo inşa et.': 'Build a storehouse near your resources.',
   'Silah Başına': 'To Arms',
-  'İlk kışlanı inşa et.': 'Build your first barracks.',
+  'İlk kışlanı inşa et (köylü seç → Askeri → Kışla).': 'Build your first barracks (select a villager → Military → Barracks).',
   'İlk Birlik': 'First Troop',
   '5 asker üret.': 'Train 5 soldiers.',
   'Düzenli Ambar': 'Orderly Storehouse',
