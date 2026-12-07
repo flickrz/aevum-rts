@@ -232,4 +232,24 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(seen.every(Boolean), 'unit visited all 4 patrol waypoints and looped back (' + seen.join(',') + ')');
   ok(u.order && u.order.pat && u.order.wp && u.order.wp.length === 4, 'patrol waypoints preserved after combat');
 }
+// 12) auto-targeting priority: enemy soldiers > active defensive buildings (tower/castle) & villagers > other buildings > walls
+{
+  const g = mk();
+  const sw = unit(g, 'swordsman', 80, 70);
+  const wall = g._addBuilding('wall', 1, 82, 70, true);
+  const house = g._addBuilding('house', 1, 84, 70, true);
+  const tower = g._addBuilding('tower', 1, 88, 70, true);
+  const vil = unit(g, 'villager', 83, 70, 1);
+  const foe = unit(g, 'archer', 89, 70, 1);
+  g.update(0.05);   // populate spatial grid
+  ok(g._acquire(sw, 14) === foe, 'auto-acquire prefers enemy soldier over nearer villager/tower/house/wall');
+  g._kill(foe, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === tower, 'auto-acquire prefers active defensive tower over nearer house/wall');
+  g._kill(tower, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === vil, 'auto-acquire prefers villager over house/wall');
+  g._kill(vil, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === house, 'auto-acquire prefers normal building over nearer wall');
+  g._kill(house, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === wall, 'auto-acquire falls back to wall only when nothing else is in range');
+}
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');

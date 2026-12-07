@@ -3178,25 +3178,40 @@ export class Game {
     return out.slice(0, n).map(x => x[2]);
   }
   _acquire(src, r, unitsOnly, noUnits) {
-    let best = null, bd = r * r;
+    let best = null, bd = r * r, civBest = null, civBd = r * r;
     const melee = src.kind === 'unit' && !(UNITS[src.type].range > 0);
     const nk = src.kind === 'unit' ? 'nh' + src.owner : null;
     const wr = src.kind === 'unit' && !melee && !src.naval ? this._wRange(src) : 0, wr2 = wr * wr, far = wr ? [] : null;
-    let near = null, nd = wr2;
+    let near = null, nd = wr2, nearCiv = null, ncd = wr2;
     const peace = this.isPeace();
+    const isMilU = (e) => { const ud = UNITS[e.type]; return !!(ud && ud.atk > 0 && ud.cls !== 'civil'); };
     if (!noUnits && !peace) this._near(src.x, src.z, r, e => {
       if (e.dead || !this.isEnemy(src.owner, e.owner) || (melee && e.naval)) return;
-      const d = sq(e.x - src.x) + sq(e.z - src.z);
-      if (wr && d <= wr2) { if (d < nd || (d === nd && near && e.id < near.id) || !near) { nd = d; near = e; } return; }
+      const d = sq(e.x - src.x) + sq(e.z - src.z), mil = isMilU(e);
+      if (wr && d <= wr2) {
+        if (mil) { if (d < nd || (d === nd && near && e.id < near.id) || !near) { nd = d; near = e; } }
+        else { if (d < ncd || (d === ncd && nearCiv && e.id < nearCiv.id) || !nearCiv) { ncd = d; nearCiv = e; } }
+        return;
+      }
       if (nk && this.time < (e[nk] || 0)) return;
-      if (melee && d < 9 && d < bd && this._walled(src.x, src.z, e.x, e.z, null)) return;   // (just across a wall / gate: no blow lands there, owner 2026-11-15)
-      if (d < bd) { if (far) far.push([d, e]); else { bd = d; best = e; } }
+      if (melee && d < 9 && d < (mil ? bd : civBd) && this._walled(src.x, src.z, e.x, e.z, null)) return;   // (just across a wall / gate: no blow lands there, owner 2026-11-15)
+      if (far) { if (d < r * r) far.push([mil ? 0 : 1, d, e]); }
+      else if (mil) { if (d < bd || (d === bd && best && e.id < best.id)) { bd = d; best = e; } }
+      else { if (d < civBd || (d === civBd && civBest && e.id < civBest.id)) { civBd = d; civBest = e; } }
     });
-    if (!noUnits && src.owner >= 0) for (const e of this._angry) { if (!e.live) continue; const d = sq(e.x - src.x) + sq(e.z - src.z); if (d >= bd && !(wr && d <= wr2)) continue; if (wr && d <= wr2) { if (!near || d < nd) { nd = d; near = e; } } else if (far) far.push([d, e]); else { bd = d; best = e; } }
+    if (!noUnits && src.owner >= 0) for (const e of this._angry) { if (!e.live) continue; const d = sq(e.x - src.x) + sq(e.z - src.z); if (d >= bd && !(wr && d <= wr2)) continue; if (wr && d <= wr2) { if (!near || d < nd) { nd = d; near = e; } } else if (far) far.push([0, d, e]); else { bd = d; best = e; } }
     if (near) return near;
-    if (far && far.length) { far.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id); for (let i = 0; i < far.length && i < WALL_TRY; i++) if (!this._walled(src.x, src.z, far[i][1].x, far[i][1].z, null)) { best = far[i][1]; break; } }
-    if (best || unitsOnly || peace) return best;
-    let be = r + 1e-6, wallBest = null, wallBe = r + 1e-6;
+    if (far && far.length) {
+      far.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].id - b[2].id);
+      for (let i = 0; i < far.length && i < WALL_TRY; i++) if (!this._walled(src.x, src.z, far[i][2].x, far[i][2].z, null)) {
+        if (far[i][0] === 0) best = far[i][2]; else if (!civBest) civBest = far[i][2];
+        if (best) break;
+      }
+    }
+    if (best) return best;
+    const civPick = nearCiv || civBest;
+    if (unitsOnly || peace) return civPick;
+    let defBest = null, defBe = r + 1e-6, be = r + 1e-6, wallBest = null, wallBe = r + 1e-6;
     const uDef = src.kind === 'unit' ? UNITS[src.type] : null;
     const isSiege = !!(uDef && uDef.cls === 'siege');
     const skipWalls = !!(uDef && uDef.range > 0 && !isSiege && !(src.naval && uDef.proj === 'cannonball'));
@@ -3213,11 +3228,14 @@ export class Game {
       if (isWall && skipWalls) continue;
       const d = this._edge(src, b);
       if (nk && this.time < (b[nk] || 0) && !(wr && d <= wr)) continue;
-      if (isWall && !isSiege) {
-        if (d < wallBe && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { wallBe = d; wallBest = b; }
-      } else if (d < be && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { be = d; best = b; }
+      const isDef = !isSiege && b.done && BUILDINGS[b.type] && BUILDINGS[b.type].atk > 0;
+      if (isDef) {
+        if ((d < defBe || (d === defBe && defBest && b.id < defBest.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { defBe = d; defBest = b; }
+      } else if (isWall && !isSiege) {
+        if ((d < wallBe || (d === wallBe && wallBest && b.id < wallBest.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { wallBe = d; wallBest = b; }
+      } else if ((d < be || (d === be && best && b.id < best.id)) && (!wr || d <= wr || !this._walled(src.x, src.z, b.x, b.z, b))) { be = d; best = b; }
     }
-    return best || wallBest;
+    return defBest || civPick || best || wallBest;
   }
   // indices into this.buildings (ascending, each once) of every building whose footprint may reach the square of
   // half-width r around (x, z): a BG_CELL grid of the buildings by footprint, rebuilt when the array changes (a building
