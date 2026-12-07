@@ -1079,7 +1079,7 @@ export class Input {
   }
   _updateRoutePreview(r, modalOpen) {
     if (!r || typeof r.setRoutePreview !== 'function') return;
-    const want = this.active && !this.placing && !this.mpan && !this.rot && !modalOpen && !this.touchMode && this.mouse.inside && !this.mouse.overHud && (this.shift || (this.fdrag && !this.fdrag.active));
+    const want = this.active && !this.placing && !this.mpan && !this.rot && !modalOpen && !this.touchMode && this.mouse.inside && !this.mouse.overHud && this.shift;
     const units = want ? this.ownUnits() : null;
     if (!units || !units.length || !this.game || typeof this.game.previewPath !== 'function') {
       if (this._rpKey) { this._rpKey = null; r.setRoutePreview(null); }
