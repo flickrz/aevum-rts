@@ -1399,8 +1399,27 @@ export class Renderer {
         if (id != null) return id;
       } catch (err) { /* ignore */ }
     }
-    // Screen-space fallback for small / thin unit proxies in the open (~14 px around cursor)
-    if (this.game.units) {
+    const p = this.screenToGround(clientX, clientY);
+    if (p) {
+      if (this.game.deer) {
+        let best = null, bd = 1.4 * 1.4;
+        for (const a of this.game.deer) {
+          if (a.dead || !this.game.isEntityVisible(a)) continue;
+          const d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
+          if (d <= bd) { bd = d; best = a; }
+        }
+        if (best) return best.id;
+      }
+      if (this.game.resourceNear) {
+        const r = this.game.resourceNear(p.x, p.z, 1.4);
+        if (r && !r.dead && this._fogAt(r.x, r.z) > 0) {
+          if (r.type === 'tree') return r.id;
+          if (r.type !== 'fish' && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) <= 1.2 * 1.2) return r.id;
+        }
+      }
+    }
+    // Screen-space fallback for small / thin unit proxies in the open (~14 px around cursor), after resource checks
+    if (this.game.units && this.canvas && this._v && this.groundY) {
       const rect = this.canvas.getBoundingClientRect();
       const me = this.game.me ?? 0, R2 = 14 * 14;
       let bestId = null, bestD2 = R2, bestEnemy = false;
@@ -1417,23 +1436,6 @@ export class Renderer {
         }
       }
       if (bestId != null) return bestId;
-    }
-    const p = this.screenToGround(clientX, clientY);
-    if (!p) return null;
-    if (this.game.deer) {
-      let best = null, bd = 1.4 * 1.4;
-      for (const a of this.game.deer) {
-        if (a.dead || !this.game.isEntityVisible(a)) continue;
-        const d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
-        if (d <= bd) { bd = d; best = a; }
-      }
-      if (best) return best.id;
-    }
-    if (!this.game.resourceNear) return null;
-    const r = this.game.resourceNear(p.x, p.z, 1.4);
-    if (r && !r.dead && this._fogAt(r.x, r.z) > 0) {
-      if (r.type === 'tree') return r.id;
-      if (r.type !== 'fish' && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) <= 1.2 * 1.2) return r.id;
     }
     return null;
   }
