@@ -1,6 +1,6 @@
 // Playtest 2 (UI batch): tribute to allies, market barter, control groups in the save.
 // node test/playtest2-ui-test.mjs
-import { Game, CMD_METHODS } from '../src/sim/game.js';
+import { Game, CMD_METHODS, unitOrderKey } from '../src/sim/game.js';
 
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? '  ok   ' : '  FAIL ') + m); return !!c; };
@@ -225,6 +225,11 @@ console.log('Villager queue reorder / cancel');
   ok(v.queue[0].x === thirdX && v.queue.length === 3, 'task moved to front of queue');
   ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 1]) === true, 'cmdUnitQueue cancel removes queued task at index 1');
   ok(v.queue.length === 2, `queue shrunk to 2 (${v.queue.length})`);
+  // F21: key guard prevents cancelling/promoting wrong task after lockstep shift
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 0, 'move::999,999']) === false && v.queue.length === 2, 'cmdUnitQueue refuses stale key that is no longer in queue');
+  const k0 = unitOrderKey(v.queue[0]);
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 5, k0]) === true && v.queue.length === 1, 'cmdUnitQueue resolves entry by key when index shifted');
+  both5(0, 'cmdMove', [[v.id], px + 20, pz, true]);
   // F19: open-ended gather cannot be promoted ahead of finite queued tasks
   const tree = A5.resourceNear(px, pz, 25, 'tree');
   if (tree) {

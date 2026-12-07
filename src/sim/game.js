@@ -165,6 +165,7 @@ export const MOVE_RANGE = 12;
 export const LEFT_DEFEAT_S = 60;
 // open-ended orders never finish on their own, so they stay at the tail of a unit's shift queue
 export const isOpenOrder = (q) => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat));
+export const unitOrderKey = (o) => !o ? '' : (o.type || '') + ':' + (o.targetId ?? '') + ':' + (o.x != null ? (o.x | 0) : '') + ',' + (o.z != null ? (o.z | 0) : '');
 const MOVE_ENEMY_GAP = 14, MOVE_UNIT_GAP = 10, MOVE_HIT_T = 10;
 // peace time choices in minutes (0 = none; owner approved 2026-11-29)
 export const PEACE_OPTS = [0, 10, 20, 30, 45];
@@ -404,7 +405,7 @@ export class Game {
       case 'research': if (!own(a[0]) || !key(TECHS, a[1])) return false; break;
       case 'cancelQueue': if (!own(a[0]) || !Number.isInteger(a[1]) || a[1] < 0) return false; break;
       case 'cmdQueueFront': if (!own(a[0]) || !Number.isInteger(a[1]) || a[1] < 1) return false; break;
-      case 'cmdUnitQueue': if (!own(a[0]) || (a[1] !== 'cancel' && a[1] !== 'front') || !Number.isInteger(a[2]) || a[2] < 0) return false; a.length = 3; break;
+      case 'cmdUnitQueue': if (!own(a[0]) || (a[1] !== 'cancel' && a[1] !== 'front') || !Number.isInteger(a[2]) || a[2] < 0) return false; if (typeof a[3] === 'string' && a[3].length <= 64) a.length = 4; else a.length = 3; break;
       case 'ageUp': case 'deleteEntity': case 'cmdOpenGate': if (!own(a[0])) return false; break;
       case 'setRally': if (!own(a[0]) || !fin(a[1]) || !fin(a[2])) return false; break;
       case 'placeBuilding': a[0] = pid; if (!key(BUILDINGS, a[1])) return false; a[4] = ids(a[4] || []); a[5] = typeof a[5] === 'number' ? rotQ(a[5]) : !!a[5]; a[6] = rotQ(a[6]); a.length = 7; break;
@@ -1979,10 +1980,18 @@ export class Game {
     for (const u of us) this._setOrder(u, { type: 'repair', targetId, hitT: t.hitT || 0, cw: 0, cs: 0 }, queue);
     return true;
   }
-  cmdUnitQueue(unitId, action, index) {
+  cmdUnitQueue(unitId, action, index, key) {
     const u = this.entities.get(unitId);
     if (!u || u.dead || u.kind !== 'unit' || u.aboard || u.garrisoned || !Array.isArray(u.queue)) return false;
-    if (!Number.isInteger(index) || index < 0 || index >= u.queue.length) return false;
+    if (!Number.isInteger(index) || index < 0) return false;
+    if (typeof key === 'string' && key.length) {
+      if (!u.queue[index] || unitOrderKey(u.queue[index]) !== key) {
+        const start = action === 'front' ? 1 : 0;
+        index = -1;
+        for (let j = start; j < u.queue.length; j++) if (unitOrderKey(u.queue[j]) === key) { index = j; break; }
+      }
+    }
+    if (index < 0 || index >= u.queue.length) return false;
     if (action === 'cancel') { u.queue.splice(index, 1); return true; }
     if (action === 'front') {
       if (index === 0 || isOpenOrder(u.queue[index])) return false;
