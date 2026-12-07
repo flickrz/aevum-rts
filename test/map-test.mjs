@@ -77,6 +77,43 @@ for (const mt of MAP_TYPES) {
   if (mt === 'river') ok(landMin > 0.6, 'river: mostly land');
 }
 
+// ---- open exits on highlands / river (no start boxed into a tiny choke)
+{
+  let boxed = 0, checked = 0;
+  for (const mt of ['highlands', 'river']) {
+    for (const seed of [1, 7, 13, 42, 31337]) {
+      const g = mk(mt, 256, seed, 8), N = 256, T = g.map.tiles, B = g.map.blocked, R = 32;
+      for (const p of g.players) {
+        checked++;
+        const sx = p.startX | 0, sz = p.startZ | 0;
+        const out = new Uint8Array(N * N), oq = [];
+        for (const o of g.players) { if (o === p) continue; const k = (o.startZ | 0) * N + (o.startX | 0); if (!out[k]) { out[k] = 1; oq.push(k); } }
+        for (let h = 0; h < oq.length; h++) {
+          const c = oq[h], x = c % N, z = (c / N) | 0;
+          if (Math.max(Math.abs(x - sx), Math.abs(z - sz)) < R) continue;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const X = x + dx, Z = z + dz; if (X < 1 || Z < 1 || X >= N - 1 || Z >= N - 1) continue;
+            const j = Z * N + X; if (!out[j] && T[j] !== 4 && T[j] !== 5 && (B[j] === 0 || !g.resAt[j])) { out[j] = 1; oq.push(j); }
+          }
+        }
+        const seen = new Uint8Array(N * N), q = [sz * N + sx]; seen[q[0]] = 1;
+        let exits = 0;
+        for (let h = 0; h < q.length; h++) {
+          const c = q[h], x = c % N, z = (c / N) | 0;
+          if (Math.max(Math.abs(x - sx), Math.abs(z - sz)) >= R) { if (out[c]) exits++; continue; }
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const X = x + dx, Z = z + dz; if (X < 1 || Z < 1 || X >= N - 1 || Z >= N - 1) continue;
+            const j = Z * N + X, nearTc = Math.abs(X - sx) <= 5 && Math.abs(Z - sz) <= 5;
+            if (!seen[j] && T[j] !== 4 && T[j] !== 5 && (B[j] === 0 || nearTc)) { seen[j] = 1; q.push(j); }
+          }
+        }
+        if (exits < 12) boxed++;
+      }
+    }
+  }
+  ok(boxed === 0, `highlands/river: no start boxed into a narrow choke (${checked - boxed}/${checked} open)`);
+}
+
 // ---- cfg handling / 'random'
 ok(new Game({ mapSize: 96, seed: 3 }).cfg.mapType === 'river', 'default mapType is river');
 ok(new Game({ mapSize: 96, seed: 3, mapType: 'nonsense' }).cfg.mapType === 'river', 'unknown mapType falls back to river');

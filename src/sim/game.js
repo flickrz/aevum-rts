@@ -677,7 +677,10 @@ export class Game {
       }
     }
     try { this._navGenFish(); } catch (err) { console.error('fish gen', err); }
-    if (this.cfg.mapType !== 'islands') this._ensureWalkable(live);
+    if (this.cfg.mapType !== 'islands') {
+      this._ensureWalkable(live);
+      if (this.cfg.mapType === 'highlands' || this.cfg.mapType === 'river') this._ensureOpenExits(live);
+    }
     // no stray trees: a tree with fewer than two others touching it (left by a pass cut through a grove, or a start
     // clump squeezed by water) goes (2026-11-14, owner: no lone trees on open grass)
     for (const e of [...this.entities.values()]) {
@@ -727,7 +730,16 @@ export class Game {
       }
     };
     // (stone, gold and berries are never cut away: the pass goes around them; only trees and the land give way)
-    const mine = (i) => { const e = this.resAt[i] && this.entities.get(this.resAt[i]); return !!e && (e.type === 'stone' || e.type === 'gold' || e.type === 'berries'); };
+    const mine = (i) => {
+      const e = this.resAt[i] && this.entities.get(this.resAt[i]);
+      if (!e) return false;
+      if (e.type === 'stone' || e.type === 'gold' || e.type === 'berries') return true;
+      if (e.type === 'tree') {
+        const x = (i % N) + 0.5, z = ((i / N) | 0) + 0.5;
+        for (const s of starts) if (dhypot(x - s[0], z - s[1]) < 16) return true;   // protect each start's own wood cluster
+      }
+      return false;
+    };
     const removeRes = (i) => {
       const id = this.resAt[i]; if (!id) return;
       const e = this.entities.get(id); if (e && e.type !== 'fish' && !mine(i)) { this.entities.delete(id); this.resAt[i] = 0; B[i] = 0; }
@@ -771,6 +783,130 @@ export class Game {
           carved++;
         }
         if (i === a) break;
+      }
+    }
+    return carved;
+  }
+  // prevent boxed-in starts (mountains/ridges/woods leaving only one narrow choke a few wall tiles close):
+  // for each start, check walkable exits at radius R=32 that reach the rest of the map; if total exit width < 12
+  // (or a single exit < 16 tiles), carve a 5-wide pass along a separate cheapest line. Deterministic, no-op on open starts.
+  _ensureOpenExits(starts) {
+    const m = this.map, N = m.size, V = N + 1, T = m.tiles, H = m.heights, B = m.blocked;
+    if (!starts || starts.length < 2) return 0;
+    const R = 32;
+    const ring = (x, z) => x < 1 || z < 1 || x >= N - 1 || z >= N - 1;
+    const walk = (i) => { const t = T[i]; return t !== 4 && t !== 5 && B[i] === 0; };
+    const tileOf = (s) => Math.max(1, Math.min(N - 2, s[1] | 0)) * N + Math.max(1, Math.min(N - 2, s[0] | 0));
+    const mine = (i) => {
+      const e = this.resAt[i] && this.entities.get(this.resAt[i]);
+      if (!e) return false;
+      if (e.type === 'stone' || e.type === 'gold' || e.type === 'berries') return true;
+      if (e.type === 'tree') {
+        const x = (i % N) + 0.5, z = ((i / N) | 0) + 0.5;
+        for (const s of starts) if (dhypot(x - s[0], z - s[1]) < 16) return true;   // protect each start's own wood cluster
+      }
+      return false;
+    };
+    const removeRes = (i) => {
+      const id = this.resAt[i]; if (!id) return;
+      const e = this.entities.get(id); if (e && e.type !== 'fish' && !mine(i)) { this.entities.delete(id); this.resAt[i] = 0; B[i] = 0; }
+    };
+    const out = new Uint8Array(N * N), seen = new Uint8Array(N * N), q = new Int32Array(N * N);
+    let carved = 0;
+    for (let si = 0; si < starts.length; si++) {
+      const sx = Math.max(1, Math.min(N - 2, starts[si][0] | 0)), sz = Math.max(1, Math.min(N - 2, starts[si][1] | 0));
+      const a = sz * N + sx;
+      for (let pass = 0; pass < 2; pass++) {
+        // flood from all other starts, staying outside radius R of start si
+        out.fill(0); let oh = 0, ot = 0;
+        for (let oi = 0; oi < starts.length; oi++) {
+          if (oi === si) continue;
+          const k = tileOf(starts[oi]);
+          if (!out[k]) { out[k] = 1; q[ot++] = k; }
+        }
+        while (oh < ot) {
+          const c = q[oh++], x = c % N, z = (c / N) | 0;
+          if (Math.max(Math.abs(x - sx), Math.abs(z - sz)) < R) continue;
+          for (const d of [-1, 1, -N, N]) {
+            const j = c + d, X = j % N, Z = (j / N) | 0;
+            if (j < 0 || j >= N * N || Math.abs(X - x) + Math.abs(Z - z) !== 1 || ring(X, Z) || out[j] || !walk(j)) continue;
+            out[j] = 1; q[ot++] = j;
+          }
+        }
+        // flood from start si up to radius R and collect boundary exits reaching `out`
+        seen.fill(0); let sh = 0, st = 0;
+        seen[a] = 1; q[st++] = a;
+        const exits = [];
+        while (sh < st) {
+          const c = q[sh++], x = c % N, z = (c / N) | 0;
+          if (Math.max(Math.abs(x - sx), Math.abs(z - sz)) >= R) {
+            if (out[c]) exits.push(c);
+            continue;
+          }
+          for (const d of [-1, 1, -N, N]) {
+            const j = c + d, X = j % N, Z = (j / N) | 0;
+            if (j < 0 || j >= N * N || Math.abs(X - x) + Math.abs(Z - z) !== 1 || ring(X, Z) || seen[j] || !walk(j)) continue;
+            seen[j] = 1; q[st++] = j;
+          }
+        }
+        const es = new Set(exits), vis = new Set(), comps = [];
+        for (const k of es) {
+          if (vis.has(k)) continue;
+          const cq = [k]; vis.add(k);
+          for (let h = 0; h < cq.length; h++) {
+            const c = cq[h], x = c % N, z = (c / N) | 0;
+            for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+              const nk = (z + dz) * N + (x + dx);
+              if (es.has(nk) && !vis.has(nk)) { vis.add(nk); cq.push(nk); }
+            }
+          }
+          comps.push(cq.length);
+        }
+        if (exits.length >= 12 && (comps.length >= 2 || exits.length >= 16)) break;
+        // boxed in: carve a 5-wide pass from start si to `out`, penalizing proximity to existing narrow exits
+        const cost = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), done = new Uint8Array(N * N);
+        const nearOld = new Uint8Array(N * N);
+        for (const k of exits) {
+          const ex = k % N, ez = (k / N) | 0;
+          for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
+            const nx = ex + dx, nz = ez + dz;
+            if (nx >= 0 && nz >= 0 && nx < N && nz < N) nearOld[nz * N + nx] = 1;
+          }
+        }
+        cost[a] = 0;
+        const heap = [[0, a]];
+        const push = (c, i) => { heap.push([c, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+        const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let mn = k; if (l < heap.length && heap[l][0] < heap[mn][0]) mn = l; if (r < heap.length && heap[r][0] < heap[mn][0]) mn = r; if (mn === k) break; [heap[mn], heap[k]] = [heap[k], heap[mn]]; k = mn; } } return top; };
+        let goal = -1;
+        while (heap.length) {
+          const [c, i] = pop(); if (done[i]) continue; done[i] = 1;
+          if (out[i] && !nearOld[i]) { goal = i; break; }
+          const x = i % N, z = (i / N) | 0;
+          for (const d of [-1, 1, -N, N]) {
+            const j = i + d, X = j % N, Z = (j / N) | 0;
+            if (j < 0 || j >= N * N || Math.abs(X - x) + Math.abs(Z - z) !== 1 || ring(X, Z) || done[j]) continue;
+            const t = T[j];
+            let w = t === 4 || t === 5 ? 9 : B[j] ? (mine(j) ? 400 : 4) : 1;
+            if (nearOld[j]) w += 25;
+            const nc = c + w;
+            if (nc < cost[j]) { cost[j] = nc; from[j] = i; push(nc, j); }
+          }
+        }
+        if (goal < 0) break;
+        for (let i = goal; i >= 0; i = from[i]) {
+          const x = i % N, z = (i / N) | 0;
+          for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+            const X = x + dx, Z = z + dz; if (ring(X, Z)) continue;
+            const j = Z * N + X;
+            if (B[j] === 1) removeRes(j);
+            if (T[j] === 5 || T[j] === 4) {
+              const wasMtn = T[j] === 5; T[j] = wasMtn ? 0 : 3;
+              for (const v of [Z * V + X, Z * V + X + 1, (Z + 1) * V + X, (Z + 1) * V + X + 1]) H[v] = wasMtn ? Math.min(H[v], 2.2) : Math.max(H[v], -0.3);
+            }
+            carved++;
+          }
+          if (i === a) break;
+        }
       }
     }
     return carved;
