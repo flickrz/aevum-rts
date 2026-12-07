@@ -82,6 +82,15 @@ const mk = () => { const g = new Game({ mapSize: 256, mapType: 'plains', enemies
   g2.applyResume({ humans: [0, 1] });
   step(g2, LEFT_DEFEAT_S + 5);
   ok(!g2.players[1].left && !g2.players[1].defeated && !g2.over, 'reconnected human via applyResume is not defeated');
+  // F12: idle absent humans on saved MP continue stay idle (not forfeited), and old saves with left=true and no leftT do not forfeit
+  const g3 = mkMp();
+  g3.applyResume({ humans: [0], idle: [1] });
+  step(g3, LEFT_DEFEAT_S + 10);
+  ok(g3.players[1].left && g3.players[1].idle && !g3.players[1].defeated && !g3.over, 'applyResume idle absent human is not forfeited after grace period');
+  const g4 = mkMp();
+  g4.players[1].left = true; delete g4.players[1].leftT;
+  step(g4, 5);
+  ok(!g4.players[1].defeated && !g4.over, 'legacy save with left=true and no leftT is not immediately forfeited');
 }
 if (fails.length) { console.log('\nWIN RULE FAIL: ' + fails.length); process.exit(1); }
 console.log('\nWIN RULE OK');
