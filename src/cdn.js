@@ -9,7 +9,7 @@
 // Local servers and ?cdn=0 load everything from the host; ?cdn=1 tries the CDN on a local server. A file the CDN
 // cannot give is loaded from the host instead, and after a few CDN failures the rest of the page's assets come from
 // the host directly (jsDelivr down: no waiting on it for every file).
-export const ASSET_PIN = '856b03484877f05f926e0ee71c7a14471aeb4714';
+export const ASSET_PIN = 'c348213691f35a7b44d132f344266f68555f2a1e';
 const CDN_ASSETS = 'https://cdn.jsdelivr.net/gh/flickrz/aevum-rts@' + ASSET_PIN + '/assets/';
 const HOST_ASSETS = './assets/';
 const MAX_FAILS = 3;
