@@ -9,7 +9,7 @@ const DRAG_PX = 5;
 // (players 2026-11-22..28: edge scrolling in windowed mode, Opera GX and Mac fullscreen)
 // ~24 px edge zone measured from the viewport/canvas inner edge (28 px at the top so Mac fullscreen scrolls
 // before hitting the OS menu bar reveal zone), ramping up toward the edge.
-const EDGE_PX = 24, EDGE_TOP_PX = 28, EDGE_MIN = 0.35;
+const EDGE_PX = 24, EDGE_TOP_PX = 28, EDGE_HUD_PX = 5, EDGE_MIN = 0.35;
 const TP_PAN = 0.0028;   // touchpad mode: world tiles per wheel pixel, per tile of camera distance
 const PAN_FAST = 2.5;   // camera pan speed multiplier while Shift is held
 const C_MOVE = 0x7dff7a, C_ATTACK = 0xff4a3d, C_GATHER = 0xffd84a, C_BUILD = 0x6ab8ff, C_RALLY = 0xffffff;
@@ -21,7 +21,7 @@ export class Input {
     this.placing = null;
     this.movingId = null;
     this.keys = new Set();
-    this.mouse = { x: 0, y: 0, inside: false };
+    this.mouse = { x: 0, y: 0, inside: false, overHud: false };
     this.drag = null;      // left button box select {x0,y0,active}
     this.rot = null;       // middle button rotate {x,y}
     this.mpan = null;      // middle button drag pan {x,y}
@@ -58,6 +58,7 @@ export class Input {
     c.addEventListener('dblclick', e => this.onDbl(e));
     c.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     c.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('contextmenu', e => { if (this._eatCtx) { e.preventDefault(); this._eatCtx = false; } }, true);
     c.addEventListener('auxclick', e => e.preventDefault());
     window.addEventListener('keydown', e => this.onKeyDown(e));
     window.addEventListener('keyup', e => {
@@ -72,7 +73,7 @@ export class Input {
       if (e.key === 'Shift' && this.shiftPlaced) this.shiftPlaced = false;
     });
     this._bindTouch(c);
-    const clearActive = () => { this.keys.clear(); this.shift = false; this.mouse.inside = false; this.endDrag(); this.rot = null; this.mpan = null; };
+    const clearActive = () => { this.keys.clear(); this.shift = false; this.mouse.inside = false; this.endDrag(); this.rot = null; this.mpan = null; this._eatCtx = false; };
     window.addEventListener('blur', clearActive);
     document.addEventListener('visibilitychange', () => { if (document.hidden) clearActive(); });
     document.addEventListener('mouseleave', () => { this.mouse.inside = false; });
@@ -226,7 +227,9 @@ export class Input {
       if (!mv || !this.game.canMoveBuilding?.(this.me(), this.movingId)) { this.cancelPlacement(); return; }
       const { tx, tz } = this.tileFor(this.placing, g);
       const valid = !!this.game.canMoveBuildingTo?.(this.me(), this.movingId, tx, tz);
-      this.app.renderer.setGhost({ type: this.placing, tx, tz, valid, rot: this.placeRot | 0, size: mv.size });
+      const hx = (mv.homeTx != null ? mv.homeTx : mv.tx) + (mv.size || 1) / 2;
+      const hz = (mv.homeTz != null ? mv.homeTz : mv.tz) + (mv.size || 1) / 2;
+      this.app.renderer.setGhost({ type: this.placing, tx, tz, valid, rot: this.placeRot | 0, size: mv.size, moveHome: [hx, hz] });
       return;
     }
     const { tx, tz } = this.tileFor(this.placing, g);
@@ -263,7 +266,10 @@ export class Input {
         this.sfx('error');
         try {
           const ui = this.app.ui;
-          if (ui && ui.hint) {
+          if (this.game.moveInRange && !this.game.moveInRange(mv, end.tx, end.tz)) {
+            if (ui && ui.toast) ui.toast(tr('Bina bu kadar uzağa taşınamaz'), 'warn');
+            else if (ui && ui.hint) ui.hint('place', tr('Bina bu kadar uzağa taşınamaz'));
+          } else if (ui && ui.hint) {
             if (type === 'dock') ui.hint('place', tr('⛔ Kıyıya yerleştir: bir kısmı suda olmalı'));
             else ui.hint('place', tr('⛔ Buraya taşınamaz — boş bir alan seç'));
           }
@@ -345,7 +351,7 @@ export class Input {
     if (t.kind === 'unload' && this.game.cmdUnload?.(t.id, g.x, g.z)) { this.app.renderer.addMarker(g.x, g.z, C_MOVE); this.sfx('command'); }
     // (the whole selection in one command: the sim gives villagers, carts, healers and unarmed ships a plain move in the same formation)
     else if ((t.kind === 'amove' || t.kind === 'patrol') && this.game[t.kind === 'patrol' ? 'cmdPatrol' : 'cmdAttackMove']?.(this.ownUnits(), g.x, g.z, !!e.shiftKey)) {
-      this.app.renderer.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', 'attack');
+      this.app.renderer.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', t.kind === 'patrol' ? 'move' : 'attack');
       // Shift held: stay armed for the next waypoint
       if (e.shiftKey) this.startTargeting(t, this.groundCmdLabel(t.kind));
     }
@@ -388,10 +394,15 @@ export class Input {
       e.preventDefault();
       if (this.placing) { this.cancelPlacement(); return; }
       this._lastMove = null; this.fdrag = null; this.fline.style.display = 'none';
+      if (!this.ownUnits().length && !this.ownBuildings().some(id => this._trains(id))) {
+        this.mpan = { x: e.clientX, y: e.clientY, right: true };
+        this._eatCtx = true;
+        return;
+      }
       this.contextCommand(e);
       // a plain ground move: holding the button and dragging then sets the formation's facing (on release)
       const lm = this._lastMove; this._lastMove = null;
-      if (lm) this.fdrag = { x0: e.clientX, y0: e.clientY, ...lm, active: false };
+      if (lm) { this.fdrag = { x0: e.clientX, y0: e.clientY, ...lm, active: false }; this._eatCtx = true; }
     }
   }
 
@@ -413,16 +424,21 @@ export class Input {
     const lx = e.clientX - cr.left, ly = e.clientY - cr.top;
     this.mouse.x = e.clientX; this.mouse.y = e.clientY;
     this.mouse.inside = !this.touchMode && lx >= 0 && ly >= 0 && lx <= cr.width && ly <= cr.height;
+    this.mouse.overHud = !!(e.target && e.target !== this.canvas && e.target !== document.body && e.target !== document.documentElement);
     this.shift = e.shiftKey;
     // (the placement ghost follows in update(), once per frame: it was computed here and there again, twice a frame)
     if (this.targeting && this.tgtLbl) { this.tgtLbl.style.left = (e.clientX + 16) + 'px'; this.tgtLbl.style.top = (e.clientY + 18) + 'px'; }
     if (this.mpan) {
-      if (this.active) {
-        const cam = this.app.renderer.cam;
-        this.pan(-(e.clientX - this.mpan.x), e.clientY - this.mpan.y, Math.max(10, cam.dist) * TP_PAN * 1.15);
+      if (this.mpan.right && e.buttons != null && !(e.buttons & 2)) {
+        this.mpan = null;
+      } else {
+        if (this.active) {
+          const cam = this.app.renderer.cam;
+          this.pan(-(e.clientX - this.mpan.x), e.clientY - this.mpan.y, Math.max(10, cam.dist) * TP_PAN * 1.15);
+        }
+        this.mpan.x = e.clientX; this.mpan.y = e.clientY;
+        return;
       }
-      this.mpan.x = e.clientX; this.mpan.y = e.clientY;
-      return;
     }
     if (this.rot) {
       const cam = this.app.renderer.cam;
@@ -468,7 +484,7 @@ export class Input {
         const sel = { villagers: false, military: false };
         for (const id of this.ownUnits()) { if (this.ent(id).type === 'villager') sel.villagers = true; else sel.military = true; }
         if (sel.villagers || sel.military) {
-          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY));
+          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY, { preferBehind: false, fallback: 'command' }));
           if (t && !this.game.isEntityVisible(t)) t = null;
           name = pickCursor(sel, t, this.me(), o => this.isEnemyOwner(o));
         }
@@ -490,8 +506,10 @@ export class Input {
 
   onUp(e) {
     if (e.button === 1) { if (!(this.rot && this.rot.space)) this.rot = null; this.mpan = null; return; }
+    if (e.button === 2 && this.mpan && this.mpan.right) { this.mpan = null; setTimeout(() => { this._eatCtx = false; }, 0); return; }
     if (e.button === 2 && this.fdrag) {
       const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none';
+      setTimeout(() => { this._eatCtx = false; }, 0);
       if (!f.active || !this.active) return;
       const g = this.app.renderer.screenToGround(e.clientX, e.clientY);
       if (!g) return;
@@ -576,7 +594,8 @@ export class Input {
     const queue = e.shiftKey;
     let units = this.ownUnits();
     const g = r.screenToGround(e.clientX, e.clientY);
-    let target = this.ent(r.pick(e.clientX, e.clientY));
+    const pickMeta = {};
+    let target = this.ent(r.pick(e.clientX, e.clientY, { preferBehind: false, fallback: 'command', meta: pickMeta }));
     if (target && (target.dead || !game.isEntityVisible(target))) target = null;
 
     if (!units.length) {
@@ -589,6 +608,19 @@ export class Input {
       for (const id of blds) ok = game.setRally(id, p.x, p.z, work ? target.id : null) || ok;
       if (ok) { r.addMarker(p.x, p.z, work ? C_GATHER : C_RALLY); this.sfx('command'); if (work) app.ui?.hint?.('rallywork', tr(target.type === 'fish' ? '🚩 Yeni balıkçı tekneleri doğrudan burada avlanacak' : '🚩 Yeni köylüler doğrudan burada çalışacak'), 'info', 4); }
       return;
+    }
+
+    if (target) {
+      if (!pickMeta.fallback) this._lastGroundR = null;
+    } else if (g) {
+      const now = performance.now(), lr = this._lastGroundR;
+      const selKey = units.join(',');
+      const hasMil = units.some(id => { const u = this.ent(id), d = u && UNITS[u.type]; return !!(d && d.cls !== 'civil' && d.atk > 0); });
+      if (!queue && hasMil && lr && lr.sel === selKey && now - lr.t <= 350 && Math.hypot(e.clientX - lr.x, e.clientY - lr.y) <= 20) {
+        this._lastGroundR = { t: now, x: e.clientX, y: e.clientY, sel: selKey, am: true };
+        if (game.cmdAttackMove?.(units, g.x, g.z, false)) { r.addMarker(g.x, g.z, C_ATTACK); this.sfx('command', 'attack'); return; }
+      }
+      this._lastGroundR = !queue ? { t: now, x: e.clientX, y: e.clientY, sel: selKey } : null;
     }
 
     const villagers = this.ownVillagers();
@@ -604,6 +636,14 @@ export class Input {
     if (target && target.kind === 'unit' && target.owner === this.me() && target.type === 'transport' && !target.dead) {
       if (game.cmdBoard?.(units, target.id)) { r.addMarker(target.x, target.z, C_GATHER); this.sfx('command'); }
       return;
+    }
+    if (target && target.kind === 'unit' && target.owner === this.me() && !target.dead && target.hp < target.maxHp && UNITS[target.type]?.cls === 'siege' && villagers.length) {
+      if (game.cmdRepair?.(villagers, target.id, queue)) {
+        const rest = units.filter(id => !villagers.includes(id));
+        if (rest.length) game.cmdMove(rest, target.x, target.z, queue);
+        r.addMarker(target.x, target.z, C_BUILD); this.flash(target.id, C_BUILD); this.sfx('command', 'build');
+        return;
+      }
     }
     if (target) {
       if (target.owner >= 0 && target.owner !== this.me() && this.isEnemyOwner(target.owner)) {
@@ -632,7 +672,7 @@ export class Input {
         }
         if (target.type === 'farm' || target.type === 'pasture') {
           game.cmdGather(villagers, target.id, queue);
-          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', 'gather:food');
+          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
           return;
         }
         // carrying villagers right-clicking a matching finished drop-off building (TC, storage, lumber/mine camp, mill): drop load there
@@ -1022,9 +1062,16 @@ export class Input {
       const cr = this._viewRect(), m = this.mouse;
       const lx = m.x - cr.left, ly = m.y - cr.top, w = cr.width, h = cr.height;
       if (w > 0 && h > 0 && lx >= 0 && ly >= 0 && lx <= w && ly <= h) {
-        const ramp = (d, z = EDGE_PX) => EDGE_MIN + (1 - EDGE_MIN) * Math.min(1, Math.max(0, 1 - d / z));
-        if (lx <= EDGE_PX) mx -= ramp(lx); else if (lx >= w - EDGE_PX) mx += ramp(w - lx);
-        if (ly <= EDGE_TOP_PX) mz += ramp(ly, EDGE_TOP_PX); else if (ly >= h - EDGE_PX) mz -= ramp(h - ly);
+        let overHud = !!m.overHud;
+        if (!overHud && (lx <= EDGE_PX || lx >= w - EDGE_PX || ly <= EDGE_TOP_PX || ly >= h - EDGE_PX) && typeof document.elementFromPoint === 'function') {
+          const hit = document.elementFromPoint(m.x, m.y);
+          if (hit && hit !== this.canvas && hit !== document.body && hit !== document.documentElement) overHud = true;
+        }
+        const ex = overHud ? EDGE_HUD_PX : EDGE_PX;
+        const et = overHud ? EDGE_HUD_PX : EDGE_TOP_PX;
+        const ramp = (d, z = ex) => EDGE_MIN + (1 - EDGE_MIN) * Math.min(1, Math.max(0, 1 - d / z));
+        if (lx <= ex) mx -= ramp(lx, ex); else if (lx >= w - ex) mx += ramp(w - lx, ex);
+        if (ly <= et) mz += ramp(ly, et); else if (ly >= h - ex) mz -= ramp(h - ly, ex);
       } else {
         this.mouse.inside = false;
       }
@@ -1032,6 +1079,26 @@ export class Input {
     // Shift held: pan PAN_FAST times faster (keys and screen edge); a diagonal is no faster than a straight pan
     if (mx || mz) this.pan(mx, mz, Math.max(10, cam.dist * 0.9) * (this.shift ? PAN_FAST : 1) * dt / Math.max(1, Math.hypot(mx, mz)));
     if (this.placing) this.updateGhost(true);
+    this._updateRoutePreview(r, modalOpen);
+  }
+  _updateRoutePreview(r, modalOpen) {
+    if (!r || typeof r.setRoutePreview !== 'function') return;
+    const want = this.active && !this.placing && !this.mpan && !this.rot && !modalOpen && !this.touchMode && this.mouse.inside && !this.mouse.overHud && this.shift;
+    const units = want ? this.ownUnits() : null;
+    if (!units || !units.length || !this.game || typeof this.game.previewPath !== 'function') {
+      if (this._rpKey) { this._rpKey = null; r.setRoutePreview(null); }
+      return;
+    }
+    const now = performance.now();
+    if (now - (this._rpT || 0) < 120) return;
+    this._rpT = now;
+    const g = r.screenToGround(this.mouse.x, this.mouse.y);
+    if (!g) { if (this._rpKey) { this._rpKey = null; r.setRoutePreview(null); } return; }
+    const lead = units[0];
+    const key = lead + ':' + (g.x | 0) + ',' + (g.z | 0);
+    if (key === this._rpKey) return;
+    this._rpKey = key;
+    r.setRoutePreview(this.game.previewPath(lead, g.x, g.z));
   }
   // ---------- touch (phones / tablets; owner 2026-11-23: players want to play on the phone) ----------
   // One finger drags the map, two fingers pinch-zoom (and pan), a tap selects, a tap with own units selected gives the
@@ -1157,7 +1224,7 @@ export class Input {
     if (!this.active) return;
     if (this.placing || this.targeting || this.flareArmed) { this.onDown(fake(x, y, 0)); this.onUp(fake(x, y, 0)); return; }
     const app = this.app, own = this.ownUnits();
-    const target = this.ent(app.renderer.pick(x, y));
+    const target = this.ent(app.renderer.pick(x, y, { preferBehind: false, fallback: false }));
     const isOwnUnit = target && !target.dead && target.owner === this.me() && target.kind === 'unit';
     // own units selected and the tap is not on another own unit: that is an order (the desktop right click)
     if (own.length && !isOwnUnit) { this.contextCommand(fake(x, y, 2)); return; }

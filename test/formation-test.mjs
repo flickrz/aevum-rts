@@ -34,7 +34,26 @@ const tc = () => ({ x: 82, z: 58 });
   ok(w > dep * 1.5, 'faced line runs across the drag (along z ' + w.toFixed(1) + ', depth ' + dep.toFixed(1) + ')');
   const sp = us.slice(0, 6).reduce((a, u) => a + u.x, 0) / 6, ar = us.slice(6).reduce((a, u) => a + u.x, 0) / 6;
   ok(sp > ar, 'melee in front along the facing (+x: ' + sp.toFixed(1) + ' vs ' + ar.toFixed(1) + ')');
+  const wantGroupRot = Math.atan2(1, 0);
+  ok(us.every(u => Math.abs(Math.atan2(Math.sin(u.rot - wantGroupRot), Math.cos(u.rot - wantGroupRot))) < 0.01), 'group units turn to the dragged facing (+x) on arrival');
   ok(g.execCommand(0, 'cmdMove', [ids, tx, tz, false, null, ['x', 0]]), 'bad facing dropped, plain move');
+}
+// 1c) single unit right-drag facing: turns to the dragged direction on arrival (and even when turning in place)
+{
+  const g = mk(), b = tc(g);
+  const f0 = g._freeNear(b.x + 6, b.z + 6, 0), u = g._addUnit('swordsman', 0, f0.x, f0.z);
+  const tx = b.x + 6, tz = b.z + 18;
+  // walk +z, face -x
+  ok(g.execCommand(0, 'cmdMove', [[u.id], tx, tz, false, null, [-4, 0]]), 'single-unit facing move accepted');
+  const want = Math.atan2(-1, 0);
+  ok(u.order && Math.abs(u.order.fr - want) < 1e-6, 'move order stores deterministic facing angle');
+  step(g, 15);
+  ok(!u.order && Math.abs(Math.atan2(Math.sin(u.rot - want), Math.cos(u.rot - want))) < 0.01, 'single unit faces dragged direction after arrival (rot ' + u.rot.toFixed(2) + ', want ' + want.toFixed(2) + ')');
+  // turn in place to face +z
+  const want2 = Math.atan2(0, 1);
+  ok(g.execCommand(0, 'cmdMove', [[u.id], u.x, u.z, false, null, [0, 5]]), 'in-place facing move accepted');
+  step(g, 2);
+  ok(!u.order && Math.abs(Math.atan2(Math.sin(u.rot - want2), Math.cos(u.rot - want2))) < 0.01, 'single unit turns in place to dragged facing');
 }
 // 2) an attack-moving soldier fights an enemy on the way, then resumes the trip (a human's plain move ignores it:
 // test/amove-test.mjs)

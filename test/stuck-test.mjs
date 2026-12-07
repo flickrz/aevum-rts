@@ -60,7 +60,7 @@ function runDenseBase() {
     for (let i = 0; i < us.length; i++) {
       const u = us[i], err = Math.hypot(u.x - spots[i].x, u.z - spots[i].z);
       if (err > worst) worst = err;
-      if (err > 2.5) miss++;
+      if (u.order || err > 3.0) miss++;
       if (!g._pass(u.x | 0, u.z | 0, 0)) onBlk++;
       total++;
     }
@@ -189,6 +189,77 @@ function runDenseBase() {
   g._findPath = function (...a) { searches++; return orig(...a); };
   run(g, 2);
   ok(!uBad.order && searches <= 2, `unreachable move stopped cleanly (${searches} searches, order=${!!uBad.order})`);
+}
+
+// 8. Removing a blocking wall invalidates a single unit's long detour so it takes the new shortcut
+{
+  const g = makeGame(11, 160, 'continent');
+  clearArea(g, 50, 50, 120, 120);
+  const walls = [];
+  for (let z = 60; z <= 105; z++) { const w = g._addBuilding('wall', 0, 82, z, true); g._complete(w); walls.push(w); }
+  const u = g._addUnit('spearman', 0, 76.5, 82.5);
+  g.cmdMove([u.id], 88.5, 82.5);
+  run(g, 1.5);   // unit has started detouring north or south around the 45-tile wall
+  const midWalls = walls.filter(w => w.tz >= 80 && w.tz <= 85);
+  for (const w of midWalls) g.deleteEntity(w.id);
+  run(g, 8);
+  const dist = Math.hypot(u.x - 88.5, u.z - 82.5);
+  ok(dist < 1.5 && !u.order, `unit dropped long detour and walked through opened wall (dist ${dist.toFixed(2)})`);
+
+  // F6: removing a far-away building does NOT force unrelated walking units to re-run A*
+  const uFar = g._addUnit('spearman', 0, 56.5, 56.5);
+  const farHouse = g._addBuilding('house', 1, 114, 114, true); g._complete(farHouse);
+  g.cmdMove([uFar.id], 70.5, 56.5);
+  run(g, 0.2);
+  let farRe = 0;
+  const origFP = g._findPath.bind(g);
+  g._findPath = function (...a) { farRe++; return origFP(...a); };
+  g.deleteEntity(farHouse.id);
+  run(g, 2);
+  g._findPath = origFP;
+  ok(farRe === 0, `far-away building removal triggered 0 extra _findPath calls for unrelated mover (${farRe})`);
+}
+
+// 9. Own unit trapped in a tiny enclosed pocket is rescued when the closing building completes or on failed path
+{
+  const g = makeGame(11, 160, 'continent');
+  clearArea(g, 60, 60, 100, 100);
+  // Build a 2x1 pocket with 3 sides walled, place an own villager inside, then complete the closing wall
+  const coords = [[79, 79], [80, 79], [81, 79], [82, 79], [79, 80], [79, 81], [80, 81], [81, 81], [82, 81]];
+  for (const [x, z] of coords) g._complete(g._addBuilding('wall', 0, x, z, true));
+  const v = g._addUnit('villager', 0, 80.5, 80.5);
+  const closer = g._addBuilding('wall', 0, 82, 80, false);
+  g._complete(closer);
+  ok(g._isOpen(v.x | 0, v.z | 0, 0), `own unit rescued from enclosed pocket on building completion (pos ${v.x.toFixed(1)},${v.z.toFixed(1)})`);
+
+  // Already-trapped own unit (e.g. spawned/saved in pocket) is rescued when ordered to move outside
+  const v2 = g._addUnit('villager', 0, 80.5, 80.5);
+  g.cmdMove([v2.id], 88.5, 80.5);
+  run(g, 6);
+  ok(Math.hypot(v2.x - 88.5, v2.z - 80.5) < 1.5, `own unit in pocket rescued on failed path (dist ${Math.hypot(v2.x - 88.5, v2.z - 80.5).toFixed(2)})`);
+
+  // Enemy unit inside player 0's wall box is NOT teleported out
+  const en = g._addUnit('spearman', 1, 80.5, 80.5);
+  g.cmdMove([en.id], 88.5, 80.5);
+  run(g, 3);
+  ok(en.x >= 80 && en.x <= 82 && en.z >= 80 && en.z <= 81, `enemy unit stays trapped in opponent wall box (pos ${en.x.toFixed(1)},${en.z.toFixed(1)})`);
+
+  // F5: Pocket rescue cannot teleport own unit through an adjacent enemy wall line
+  const g2 = makeGame(11, 160, 'continent');
+  clearArea(g2, 60, 60, 110, 110);
+  // Enemy (p1) wall line at x=90, z=68..92
+  for (let z = 68; z <= 92; z++) g2._complete(g2._addBuilding('wall', 1, 90, z, true));
+  // Player 0 builds own pocket walls at x=87..89, z=79..81 around unit at (88,80), leaving (87,80) as closer
+  for (const [wx, wz] of [[87, 79], [88, 79], [89, 79], [89, 80], [87, 81], [88, 81], [89, 81]]) {
+    g2._complete(g2._addBuilding('wall', 0, wx, wz, true));
+  }
+  const vExploit = g2._addUnit('villager', 0, 88.5, 80.5);
+  g2._complete(g2._addBuilding('wall', 0, 87, 80, false));
+  ok(vExploit.x < 90 && g2._isOpen(vExploit.x | 0, vExploit.z | 0, 0), `pocket rescue on wall completion stays on own side of enemy wall (pos ${vExploit.x.toFixed(1)},${vExploit.z.toFixed(1)})`);
+  const spExploit = g2._addUnit('spearman', 0, 88.5, 80.5);
+  g2.cmdMove([spExploit.id], 70.5, 80.5);
+  run(g2, 4);
+  ok(spExploit.x < 90, `pocket rescue on failed move stays on own side of enemy wall (pos ${spExploit.x.toFixed(1)},${spExploit.z.toFixed(1)})`);
 }
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');

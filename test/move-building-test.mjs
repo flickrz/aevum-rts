@@ -1,6 +1,6 @@
 // Moving finished buildings (owner approved 2026-11-29): node test/move-building-test.mjs
 import { readFileSync } from 'node:fs';
-import { Game, CMD_METHODS, NO_MOVE, NO_ROTATE } from '../src/sim/game.js';
+import { Game, CMD_METHODS, NO_MOVE, NO_ROTATE, MOVE_RANGE } from '../src/sim/game.js';
 import { METHODS } from '../src/net/session.js';
 import { BUILDINGS } from '../src/data.js';
 
@@ -22,6 +22,15 @@ const spot = (g, type, skip = 0, from = null, ignore = null) => {
   }
   return null;
 };
+const spotNear = (g, b, minR = 4, skip = 0) => {
+  const hx = b.homeTx != null ? b.homeTx : b.tx, hz = b.homeTz != null ? b.homeTz : b.tz;
+  for (let r = minR; r <= MOVE_RANGE; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+    if (i * i + j * j > MOVE_RANGE * MOVE_RANGE) continue;
+    if (g.canMoveBuildingTo(b.owner, b.id, hx + i, hz + j) && skip-- <= 0) return [hx + i, hz + j];
+  }
+  return null;
+};
 
 // 1) Network command plumbing
 ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'), 'Game and lockstep lists include cmdMoveBuilding');
@@ -38,11 +47,11 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
   const e = g.players[1];
   const near = spot(g, 'barracks', 0, [e.startX | 0, e.startZ | 0]);
   ok(!!near && !g.canMoveBuildingTo(0, b.id, near[0], near[1]), 'cannot move next to enemy buildings');
-  const far = spot(g, 'barracks', 40);
+  const far = spotNear(g, b, 5);
   b.hitT = g.time;
-  ok(!g.canMoveBuildingTo(0, b.id, far[0], far[1]), 'cannot move right after being hit');
+  ok(!!far && !g.canMoveBuildingTo(0, b.id, far[0], far[1]), 'cannot move right after being hit');
   b.hitT = g.time - 11;
-  ok(g.canMoveBuildingTo(0, b.id, far[0], far[1]), 'can move again 10 s after a hit');
+  ok(!!far && g.canMoveBuildingTo(0, b.id, far[0], far[1]), 'can move again 10 s after a hit');
   g.cfg.fog = undefined;
   const dark = spot(g, 'barracks', 0, [(g.map.size / 2) | 0, 4]);
   ok(!dark || !g.canMoveBuildingTo(0, b.id, dark[0], dark[1]) || g._isExplored(0, dark[0] + 0.5, dark[1] + 0.5), 'cannot move into unexplored land');
@@ -53,7 +62,7 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
   const g = mk();
   const a1 = spot(g, 'barracks');
   const b = g._addBuilding('barracks', 0, a1[0], a1[1], true);
-  const a2 = spot(g, 'barracks', 30);
+  const a2 = spotNear(g, b, b.size + 1);
   const resBefore = { ...g.players[0].res };
   b.hp = Math.round(b.maxHp * 0.6);
   const hpBefore = b.hp;
@@ -70,7 +79,7 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
   ok(Object.keys(resBefore).every(k => g.players[0].res[k] === resBefore[k] || k === 'food' || k === 'wood'), 'no extra move cost');
   // exact resource check on a second move without training
   const r2 = { ...g.players[0].res };
-  const a3 = spot(g, 'barracks', 0, [a1[0] + 25, a1[1] + 25]);
+  const a3 = spotNear(g, b, b.size + 1, 10);
   ok(!!a3 && g.cmdMoveBuilding(0, b.id, a3[0], a3[1], 2) === true, 'second move succeeds');
   ok(Object.keys(r2).every(k => g.players[0].res[k] === r2[k]), 'resources unchanged by move (0 cost)');
   ok(b.hp === hpBefore, 'damaged hp preserved');
@@ -119,16 +128,16 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
   const tc = g.buildingsOf(0).find(b => b.type === 'towncenter');
   const bs = g._addBuilding('blacksmith', 0, ...spot(g, 'blacksmith'), true);
   ok(g.research(bs.id, 'forging') === true, 'started research in blacksmith');
-  const bsTo = spot(g, 'blacksmith', 25);
-  ok(g.cmdMoveBuilding(0, bs.id, bsTo[0], bsTo[1]) === true, 'moved blacksmith while researching');
+  const bsTo = spotNear(g, bs, 5);
+  ok(!!bsTo && g.cmdMoveBuilding(0, bs.id, bsTo[0], bsTo[1]) === true, 'moved blacksmith while researching');
   ok(bs.queue.length === 1 && bs.queue[0].kind === 'tech' && bs.queue[0].id === 'forging', 'research queue preserved');
 
+  const tcTo = spotNear(g, tc, 5);
   // garrison villagers via town bell
   g.cmdTownBell(0);
   step(g, 20, () => (tc.garrison || []).length >= 3);
   const gCount = (tc.garrison || []).length;
   ok(gCount >= 3, 'villagers garrisoned in TC (' + gCount + ')');
-  const tcTo = spot(g, 'towncenter', 20);
   ok(!!tcTo && g.cmdMoveBuilding(0, tc.id, tcTo[0], tcTo[1]) === false, 'a TC with villagers inside cannot move (no carrying a garrison across the map)');
   ok(tc.garrison.length === gCount, 'TC kept all garrisoned villagers');
   g.cmdTownBell(0); // ungarrison
@@ -143,7 +152,7 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
   const g = mk();
   const a1 = spot(g, 'house');
   const h = g._addBuilding('house', 0, a1[0], a1[1], true);
-  const a2 = spot(g, 'house', 30);
+  const a2 = spotNear(g, h, 5);
   const v = g.unitsOf(0).find(u => u.type === 'villager');
   v.x = a2[0] + h.size / 2;
   v.z = a2[1] + h.size / 2;
@@ -169,8 +178,8 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
     ok(!g.canMoveBuilding(0, b.id) && g.cmdMoveBuilding(0, b.id, to[0], to[1]) === false, 'refuses moving ' + t);
   }
   const fm = g._addBuilding('farm', 0, ...spot(g, 'farm'), true);
-  const fmTo = spot(g, 'farm', 25);
-  ok(NO_ROTATE.has('farm') && g.cmdMoveBuilding(0, fm.id, fmTo[0], fmTo[1], 2) === true && fm.rot === 0, 'non-rotatable farm moves and keeps rot 0');
+  const fmTo = spotNear(g, fm, 5);
+  ok(NO_ROTATE.has('farm') && !!fmTo && g.cmdMoveBuilding(0, fm.id, fmTo[0], fmTo[1], 2) === true && fm.rot === 0, 'non-rotatable farm moves and keeps rot 0');
 
   // invalid coordinates / occupied target
   const h = g._addBuilding('house', 0, ...spot(g, 'house'), true);
@@ -185,7 +194,7 @@ ok(CMD_METHODS.includes('cmdMoveBuilding') && METHODS.includes('cmdMoveBuilding'
     const g = mk();
     const a1 = spot(g, 'archery');
     const b = g._addBuilding('archery', 0, a1[0], a1[1], true);
-    const a2 = spot(g, 'archery', 25);
+    const a2 = spotNear(g, b, 5);
     g.execCommand(0, 'cmdMoveBuilding', JSON.parse(JSON.stringify([0, b.id, a2[0], a2[1], 7])));
     step(g, 8);
     return { g, id: b.id, to: a2 };

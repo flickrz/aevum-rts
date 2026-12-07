@@ -168,4 +168,102 @@ ok(['cmdAttackMove', 'cmdPatrol'].every(m => CMD_METHODS.includes(m) && METHODS.
   ok(me.order.type === 'attack' && me.queue[0] && me.queue[0].type === 'move' && me.queue[0].ret === 1, 'a fight on the walk back resumes it as a walk back');
   ok(!g._movFights(me, { type: 'move', x: 1, z: 1 }), 'a human plain move still ignores enemies');
 }
+// 9) attack-move group hitting a building: enemy archer shoots one soldier -> it and its neighbours switch to the archer
+{
+  const g = mk();
+  const h = g._addBuilding('house', 1, 90, 74, true); h.hp = 600;
+  const us = [];
+  for (let i = 0; i < 6; i++) us.push(unit(g, 'swordsman', A.x - 1 + (i % 3), A.z + 8 - (i / 3 | 0)));
+  g.cmdAttackMove(us.map(u => u.id), B.x, B.z);
+  // wait until the group auto-engages the house
+  let engagedH = false;
+  for (let i = 0; i < 30 * 10; i++) {
+    g.update(1 / 30);
+    if (us.every(u => u.order && u.order.type === 'attack' && u.order.auto && u.order.targetId === h.id)) { engagedH = true; break; }
+  }
+  ok(engagedH, 'attack-move group auto-engaged the enemy house');
+  // spawn an enemy archer outside their melee reach shooting one of them
+  const arch = unit(g, 'archer', 84, 78, 1); arch.hp = 120; arch.stance = 'hold';
+  g.cmdAttack([arch.id], us[0].id);
+  let switched = new Set();
+  for (let i = 0; i < 30 * 8; i++) {
+    g.update(1 / 30);
+    for (const u of us) if (u.order && u.order.type === 'attack' && u.order.targetId === arch.id) switched.add(u.id);
+    if (switched.size === us.length) break;
+  }
+  ok(switched.has(us[0].id), 'soldier hit while auto-attacking building switches to the enemy archer');
+  ok(switched.size >= 4, 'nearby group members also switch to help against the archer (' + switched.size + '/' + us.length + ')');
+  ok(us[0].queue.some(q => q && q.type === 'move' && q.am === 1), 'paused attack-move order preserved in queue');
+}
+// 10) auto-targeting ignores walls for ranged non-siege, prefers real buildings over walls for melee, keeps siege targeting walls
+{
+  const g = mk();
+  const w = g._addBuilding('wall', 1, 88, 70, true);
+  const h = g._addBuilding('house', 1, 88, 74, true);
+  const sw = unit(g, 'swordsman', 88, 67);
+  const ar = unit(g, 'archer', 86, 67);
+  const rm = unit(g, 'ram', 90, 67);
+  ok(g._acquire(sw, 12) === h, 'melee prefers real building over nearer wall');
+  ok(g._acquire(ar, 12) === h, 'archer picks real building over wall');
+  ok(g._acquire(rm, 12, false, true) === w, 'ram still picks nearest wall');
+  // with only a wall in range: archer ignores it, melee falls back to it, explicit cmdAttack still works
+  g._kill(h, null);
+  ok(g._acquire(ar, 12) === null, 'ranged non-siege ignores lone enemy wall on auto-acquire');
+  ok(g._acquire(sw, 12) === w, 'melee falls back to wall when no other building is in range');
+  ok(g.cmdAttack([ar.id], w.id) && ar.order && ar.order.targetId === w.id, 'explicit cmdAttack on wall still works for archer');
+}
+// 11) shift-queued patrol builds a multi-waypoint loop (P0 -> P1 -> P2 -> P0), survives combat engagement and save/load
+{
+  const g = mk();
+  const u = unit(g, 'knight', 80, 70);
+  g.cmdPatrol([u.id], 90, 70, false);
+  g.cmdPatrol([u.id], 90, 80, true);
+  g.cmdPatrol([u.id], 80, 80, true);
+  ok(u.order && u.order.pat && Array.isArray(u.order.wp) && u.order.wp.length === 4, 'shift-queued patrol stored 4 waypoints (' + (u.order && u.order.wp ? u.order.wp.length : 0) + ')');
+  const seen = [false, false, false, false];
+  const pts = [[80, 70], [90, 70], [90, 80], [80, 80]];
+  // put an enemy near P2 so _engage interrupts and resumes the patrol loop
+  const foe = unit(g, 'villager', 90, 80, 1); foe.hp = 10;
+  for (let i = 0; i < 600; i++) {
+    g.update(0.05);
+    for (let k = 0; k < 4; k++) if (Math.hypot(u.x - pts[k][0], u.z - pts[k][1]) < 2.2) seen[k] = true;
+  }
+  ok(foe.dead, 'multi-waypoint patrol killed enemy along the route');
+  ok(seen.every(Boolean), 'unit visited all 4 patrol waypoints and looped back (' + seen.join(',') + ')');
+  ok(u.order && u.order.pat && u.order.wp && u.order.wp.length === 4, 'patrol waypoints preserved after combat');
+
+  // F7: shift-patrol appended during return leg keeps [origin, far, new] loop order
+  const g2 = mk();
+  const k = unit(g2, 'knight', 80.5, 70.5);
+  g2.cmdPatrol([k.id], 90.5, 70.5, false);
+  for (let i = 0; i < 200 && !(k.order && k.order.fl); i++) g2.update(0.05);
+  ok(k.order && k.order.fl === 1, 'patrol reached far end and flipped to return leg');
+  g2.cmdPatrol([k.id], 90.5, 80.5, true);
+  const wp = k.order && k.order.wp;
+  ok(wp && wp.length === 3 && Math.abs(wp[0][0] - 80.5) < 0.5 && Math.abs(wp[1][0] - 90.5) < 0.5 && Math.abs(wp[2][1] - 80.5) < 0.5 && k.order.wi === 0,
+    'shift-patrol during return leg keeps [A, B, C] order with wi=0 (' + JSON.stringify(wp) + ', wi=' + (k.order && k.order.wi) + ')');
+}
+// 12) auto-targeting priority: enemy soldiers > villagers > active defensive buildings (tower/castle) > other buildings (incl. TC) > walls
+{
+  const g = mk();
+  const sw = unit(g, 'swordsman', 80, 70);
+  const wall = g._addBuilding('wall', 1, 82, 70, true);
+  const house = g._addBuilding('house', 1, 84, 70, true);
+  const tc = g._addBuilding('towncenter', 1, 84, 74, true);
+  const tower = g._addBuilding('tower', 1, 88, 70, true);
+  const vil = unit(g, 'villager', 83, 70, 1);
+  const foe = unit(g, 'archer', 89, 70, 1);
+  g.update(0.05);   // populate spatial grid
+  ok(g._acquire(sw, 14) === foe, 'auto-acquire prefers enemy soldier over nearer villager/tower/TC/house/wall');
+  g._kill(foe, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === vil, 'auto-acquire prefers villager over tower/TC/house/wall');
+  g._kill(vil, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === tower, 'auto-acquire prefers active defensive tower over nearer TC/house/wall');
+  g._kill(tower, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === house, 'auto-acquire treats TC as ordinary building and picks nearer house over TC/wall');
+  g._kill(house, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === tc, 'auto-acquire prefers TC over nearer wall');
+  g._kill(tc, null); g.update(0.05);
+  ok(g._acquire(sw, 14) === wall, 'auto-acquire falls back to wall only when nothing else is in range');
+}
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');

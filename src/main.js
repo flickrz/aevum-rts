@@ -44,8 +44,8 @@ function gameIdOf(game) { const c = game && histCtx.get(game); return c ? (c.mod
 // {mode 'sp'|'mp', matchId (sp) | match (mp code), uids [uid|null per player], done}
 const histCtx = new WeakMap();   // multiplayer: the host requests a lockstep autosave every 5 game minutes
 // commands that travel over the network in a multiplayer match (same list as Game.execCommand's whitelist)
-const NET_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload',
-  'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell'];
+const NET_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdRepair', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload',
+  'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'cmdQueueFront', 'cmdUnitQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell'];
 
 function showError(err) {
   hideSplash();
@@ -84,6 +84,7 @@ const app = {
       const e = g && g.getEntity(id);
       return e && !e.dead;
     });
+    if (!pruned && app.input) app.input._lastGroundR = null;
     try { app.renderer.setSelection(app.selection); } catch (err) { console.warn(err); }
     try { app.ui.onSelectionChanged(app.selection, pruned); } catch (err) { console.warn(err); }
     if (!silent && app.selection.length) { app.audio?.ui('select'); app.audio?.voice?.(app.selection, 'select'); }
@@ -458,18 +459,47 @@ function recordGame(game, final) {
       const r = mt ? await cloud.tpClaim(mt, rec.result) : null;
       if (r && r.gained) notifyTp(game, tr('🏅 +{0} TP (toplam {1} TP)', r.gained, r.tp), 'good');
       else if (r && r.reason) notifyTp(game, '🏅 ' + r.reason, 'info');
-      if (r && r.rank && r.rank.rated) {
-        const sign = r.rank.delta > 0 ? '+' : '';
-        notifyTp(game, tr('🏆 Rank puanı: {0} ({1}{2})', r.rank.r, sign, r.rank.delta), r.rank.delta >= 0 ? 'good' : 'info');
-      } else if (r && r.rank && r.rank.placement && !r.rank.placed) {
-        const need = (r.rank.mpNeed | 0) || 10;
-        // (10/10 matches but the account is younger than 3 days: say what it still waits for)
-        const age = r.rank.ageOk === false ? ' · ' + tr('en az 3 günlük hesap gerekli') + ((r.rank.daysLeft | 0) > 0 ? ' (' + tr('{0} gün kaldı', r.rank.daysLeft | 0) + ')' : '') : '';
-        notifyTp(game, '🏆 ' + tr('Yerleştirme: {0}/{1} maç', Math.min(need, r.rank.mp | 0), need) + age, 'info');
-      } else if (r && r.rank && r.rank.reason) {
-        // why the match was not rated (under 5 minutes, AI, same network / device, missing or conflicting reports,
-        // the daily cap against one opponent): already in English via srvTr (cloud.tpClaim)
-        notifyTp(game, '🏆 ' + r.rank.reason, 'info');
+      const showRank = (g, rk) => {
+        if (!rk) return;
+        if (rk.rated) {
+          const sign = rk.delta > 0 ? '+' : '';
+          notifyTp(g, tr('🏆 Rank puanı: {0} ({1}{2})', rk.r, sign, rk.delta), rk.delta >= 0 ? 'good' : 'info');
+        } else if (rk.placement && !rk.placed) {
+          const need = (rk.mpNeed | 0) || 10;
+          // (10/10 matches but the account is younger than 3 days: say what it still waits for)
+          const age = rk.ageOk === false ? ' · ' + tr('en az 3 günlük hesap gerekli') + ((rk.daysLeft | 0) > 0 ? ' (' + tr('{0} gün kaldı', rk.daysLeft | 0) + ')' : '') : '';
+          notifyTp(g, '🏆 ' + tr('Yerleştirme: {0}/{1} maç', Math.min(need, rk.mp | 0), need) + age, 'info');
+        } else if (rk.pending) {
+          notifyTp(g, '🏆 ' + tr('Sonuç doğrulanıyor…') + (rk.reason ? ' (' + rk.reason + ')' : ''), 'info');
+        } else if (rk.reason) {
+          // why the match was not rated (under 5 minutes, AI, same network / device, missing or conflicting reports,
+          // the daily cap against one opponent): already in English via srvTr (cloud.tpClaim)
+          notifyTp(g, '🏆 ' + rk.reason, 'info');
+        }
+      };
+      if (r && r.rank) {
+        showRank(game, r.rank);
+        if (r.rank.pending && cloud && cloud.tpRankCheck) {
+          const poll = (tries, delay) => {
+            setTimeout(() => {
+              if (!cloud || !cloud.loggedIn) return;
+              cloud.tpRankCheck(mt, rec.result).then((res) => {
+                if (!res) return;
+                const gCur = app.game || game;
+                if (res.gained) notifyTp(gCur, tr('🏅 +{0} TP (toplam {1} TP)', res.gained, res.tp), 'good');
+                const rk = res.rank;
+                if (!rk) return;
+                if (rk.pending) {
+                  if (tries > 1) poll(tries - 1, Math.max(5000, Math.min(70000, (rk.retryIn | 0) || 65000)));
+                  else showRank(gCur, Object.assign({}, rk, { pending: false }));
+                  return;
+                }
+                showRank(gCur, rk);
+              }).catch(() => {});
+            }, delay);
+          };
+          poll(2, Math.max(5000, Math.min(70000, (r.rank.retryIn | 0) || 65000)));
+        }
       }
     }
     return rec;
@@ -791,7 +821,7 @@ function frame(now) {
         const alive = app.selection.filter(id => { const e = game.getEntity(id); return e && !e.dead; });
         if (alive.length !== app.selection.length) app.select(alive, true, true);
       }
-      if (app.demo) app.renderer.cam.yaw += dt * 0.04;
+      if (app.demo && app.ui?.settings?.menuSpin !== false) app.renderer.cam.yaw += dt * 0.04;
     }
     app.input.update(dt);
     app.renderer.render(dt);

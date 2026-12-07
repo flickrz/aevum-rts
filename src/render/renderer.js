@@ -372,6 +372,7 @@ export class Renderer {
     this._disposeWorld();
     this.game = game;
     this._ghostSpec = null;
+    this._routePreview = null;
     this._warnedEV = false; this._warnedOL = false;
     if (this.orderLines) this.orderLines.clear();
     this._atmoAge = -1; this._sunBoost = 0; this._celebrate = [];
@@ -1389,31 +1390,74 @@ export class Renderer {
     return null;
   }
 
-  pick(clientX, clientY) {
+  pick(clientX, clientY, opts = null) {
     if (!this.game) return null;
     this._ray.setFromCamera(this._ndc(clientX, clientY), this.camera);
     if (this.entityView && this.entityView.pick) {
       try {
-        const id = this.entityView.pick(this._ray);
+        const preferBehind = !opts || opts.preferBehind !== false;
+        let evOpts = null;
+        if (!preferBehind) evOpts = { preferBehind: false };
+        else if (this.canvas && this._v && this.groundY) {
+          const rect = this.canvas.getBoundingClientRect();
+          evOpts = {
+            preferBehind: true,
+            nearScreen: (e) => {
+              const v = this._v.set(e.x, this.groundY(e.x, e.z) + 0.5, e.z).project(this.camera);
+              if (!(v.z > -1 && v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1)) return false;
+              const sx = (v.x * 0.5 + 0.5) * rect.width + rect.left, sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
+              const dx = sx - clientX, dy = sy - clientY;
+              return dx * dx + dy * dy <= 14 * 14;
+            },
+          };
+        }
+        const id = this.entityView.pick(this._ray, evOpts);
         if (id != null) return id;
       } catch (err) { /* ignore */ }
     }
     const p = this.screenToGround(clientX, clientY);
-    if (!p) return null;
-    if (this.game.deer) {
-      let best = null, bd = 1.4 * 1.4;
-      for (const a of this.game.deer) {
-        if (a.dead || !this.game.isEntityVisible(a)) continue;
-        const d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
-        if (d <= bd) { bd = d; best = a; }
+    if (p) {
+      if (this.game.deer) {
+        let best = null, bd = 1.4 * 1.4;
+        for (const a of this.game.deer) {
+          if (a.dead || !this.game.isEntityVisible(a)) continue;
+          const d = (a.x - p.x) * (a.x - p.x) + (a.z - p.z) * (a.z - p.z);
+          if (d <= bd) { bd = d; best = a; }
+        }
+        if (best) return best.id;
       }
-      if (best) return best.id;
+      if (this.game.resourceNear) {
+        const r = this.game.resourceNear(p.x, p.z, 1.4);
+        if (r && !r.dead && this._fogAt(r.x, r.z) > 0) {
+          if (r.type === 'tree') return r.id;
+          if (r.type !== 'fish' && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) <= 1.2 * 1.2) return r.id;
+        }
+      }
     }
-    if (!this.game.resourceNear) return null;
-    const r = this.game.resourceNear(p.x, p.z, 1.4);
-    if (r && !r.dead && this._fogAt(r.x, r.z) > 0) {
-      if (r.type === 'tree') return r.id;
-      if (r.type !== 'fish' && (r.x - p.x) * (r.x - p.x) + (r.z - p.z) * (r.z - p.z) <= 1.2 * 1.2) return r.id;
+    // Screen-space fallback for small / thin unit proxies in the open (~14 px around cursor), after resource checks.
+    // opts.fallback: 'select' (default, any visible unit), 'command' (enemy/neutral only, never own/allied), or false (skip).
+    const fb = opts && opts.fallback !== undefined ? opts.fallback : 'select';
+    if (fb !== false && this.game.units && this.canvas && this._v && this.groundY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const me = this.game.me ?? 0, R2 = 14 * 14;
+      let bestId = null, bestD2 = R2, bestEnemy = false;
+      for (const u of this.game.units) {
+        if (u.dead || u.aboard || u.garrisoned || !this.game.isEntityVisible(u)) continue;
+        const enemy = !!(this.game.isEnemy && this.game.isEnemy(me, u.owner));
+        if (fb === 'command' && (u.owner === me || (this.game.isAlly && this.game.isAlly(u.owner, me)))) continue;
+        const v = this._v.set(u.x, this.groundY(u.x, u.z) + 0.5, u.z).project(this.camera);
+        if (!(v.z > -1 && v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1)) continue;
+        const sx = (v.x * 0.5 + 0.5) * rect.width + rect.left, sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
+        const dx = sx - clientX, dy = sy - clientY, d2 = dx * dx + dy * dy;
+        if (d2 > R2) continue;
+        if (bestId == null || (enemy && !bestEnemy) || (enemy === bestEnemy && d2 < bestD2)) {
+          bestId = u.id; bestD2 = d2; bestEnemy = enemy;
+        }
+      }
+      if (bestId != null) {
+        if (opts && opts.meta) opts.meta.fallback = true;
+        return bestId;
+      }
     }
     return null;
   }
@@ -1449,8 +1493,17 @@ export class Renderer {
     this._ghostSpec = s;
     const ringy = (t) => { const d = t && BUILDINGS[t]; return !!(d && d.atk > 0 && t !== 'towncenter'); };
     const st = s && s.type, ot = o && o.type;
-    if (this.orderLines && (st !== ot || (ringy(st) && (o.tx !== s.tx || o.tz !== s.tz || o.size !== s.size)))) this.orderLines._t = 0;
+    const mh = s && s.moveHome, omh = o && o.moveHome;
+    const mhDiff = (!!mh !== !!omh) || (mh && omh && (mh[0] !== omh[0] || mh[1] !== omh[1]));
+    if (this.orderLines && (st !== ot || mhDiff || (ringy(st) && (o.tx !== s.tx || o.tz !== s.tz || o.size !== s.size)))) this.orderLines._t = 0;
     if (this.entityView && this.entityView.setGhost) { try { this.entityView.setGhost(spec); } catch (e) { /* ignore */ } }
+  }
+
+  setRoutePreview(pts) {
+    const next = Array.isArray(pts) && pts.length >= 4 ? pts : null;
+    if (this._routePreview === next) return;
+    this._routePreview = next;
+    if (this.orderLines) this.orderLines._t = 0;
   }
 
   // placement ghost turn in quarter turns (0..3), kept until changed; a spec's own .rot wins over it
@@ -1629,7 +1682,7 @@ export class Renderer {
         catch (err) { if (!this._warnedEV) { this._warnedEV = true; console.error('[Renderer] entityView.update', err); } }
       }
       // rally flag line / shift waypoint line / range outline of the selection or placement ghost (view only)
-      try { this.orderLines.update(dt, this.game, this.entityView && this.entityView.selected, this._olH, this._olC, this._ghostSpec); }
+      try { this.orderLines.update(dt, this.game, this.entityView && this.entityView.selected, this._olH, this._olC, this._ghostSpec, this._routePreview); }
       catch (err) { if (!this._warnedOL) { this._warnedOL = true; console.error('[Renderer] orderLines', err); } }
     }
     this._updateMarkers(dt);

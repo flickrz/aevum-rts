@@ -772,5 +772,12 @@ export default {
   'Sonuç doğrulanamadı.': 'The result could not be verified.',
   'İsim ya da hesap kimliği gerekli.': 'A name or account id is needed.',
   'Rank puanı alınamadı.': 'Could not load the rank rating.',
+  'Sonuç doğrulanıyor…': 'Verifying result…',
+  'Rakip ayrıldı, sonuç doğrulanıyor…': 'Opponent left, verifying result…',
+  'Son 6 ay ({0})': 'Last 6 mo ({0})',
+  'Son {0} maç': 'Last {0} matches',
+  'Tümü %{0}': 'All {0}%',
+  'Son dönem: %{0} ({1} maç) · Tüm zamanlar: %{2} ({3} maç)': 'Recent: {0}% ({1} matches) · All-time: {2}% ({3} matches)',
+  'Tüm zamanlar: %{0} ({1} maç)': 'All-time: {0}% ({1} matches)',
   '{0} gün kaldı': '{0} days left',
 };

@@ -5,7 +5,7 @@ import { BUILDINGS } from '../data.js';
 import { updateConstruction, disposeConstruction, updateRepair } from './construction.js';
 import { SEA_BUILD, SEA_UNITS, makeSeaUnit, seaAnimUnit, seaAnimBuilding, makeFish, seaAnimFish, seaMask, pastureSheepK, dockY, SEA_K } from './models-sea.js';
 import { StaticBatches } from './static-batch.js';
-import { loadGlbModels, loadEra, glbVersion, hasGlb, glbPlanned, eraSettled, addGlbBuilding, addGlbPiece, loadCrop, cropGeo, loadSea, hasSea, dockFile, addSeaModel, glbWarmColors } from './glb-models.js';
+import { loadGlbModels, loadEra, glbVersion, hasGlb, glbPlanned, eraSettled, addGlbBuilding, addGlbPiece, glbChimneys, loadCrop, cropGeo, loadSea, hasSea, dockFile, addSeaModel, glbWarmColors } from './glb-models.js';
 
 const PI = Math.PI;
 
@@ -1241,7 +1241,7 @@ function makeBuilding(type, size, age, color, mask, seed, noGlb) {
       const tall = type === 'tower' ? towerH1() : 0;
       body.clear(); roof.clear(); slab.clear(); c.chim.length = 0; c.spin = null;
       if (type === 'tower') U.glb = glbTower(c, era, size, color, tall);
-      else { addGlbBuilding(body, type, era, size, color, glbFit(type), tall); U.glb = true; }
+      else { addGlbBuilding(body, type, era, size, color, glbFit(type), tall); U.glb = true; const ch = glbChimneys(type, era, size, glbFit(type)); if (ch) c.chim.push(...ch); }
     }
     const hs = size * .46;
     if (type === 'wall') { wallScaf(c, scaf); U.wallScaf = true; }
@@ -1892,7 +1892,7 @@ function groupMaxY(grp) {
   return my;
 }
 const _hits = [];
-const _fm = new THREE.Matrix4(), _fs = new THREE.Sphere(new THREE.Vector3(), 2.5), _ps = new THREE.Sphere(new THREE.Vector3(), 6);
+const _fm = new THREE.Matrix4(), _fs = new THREE.Sphere(new THREE.Vector3(), 2.5), _ss = new THREE.Sphere(new THREE.Vector3(), 6.5), _ps = new THREE.Sphere(new THREE.Vector3(), 6);
 const _bcBox = new THREE.Box3(), _bcPt = new THREE.Vector3();
 const B_MACRO = 64;   // spatial chunk size (tiles) for direct-rendered (unbatched) buildings
 function updVisMat(o, pmw) {
@@ -1992,8 +1992,9 @@ export class EntityView {
     this._hpF = new IBatch(scene, HPQ, HPQM, 21, false, false, true);
     this._hpB.keep = this._hpF.keep = true;   // fixed batches: never idle-dispose (nothing would recreate them)
     this._shb = new Map();  // pasture sheep parts: one instanced batch per (geometry, material) for every pasture
+    this._glbB = new Map(); // instanced GLB ship meshes & ship wake rings, keyed by (geometry, material)
     // (after _shb: built before it, the sheep entry was undefined and every frame's flush threw)
-    this._batchMaps = [this._ib, this._rb, this._shb, this._cb, this._pb, this._fb];
+    this._batchMaps = [this._ib, this._rb, this._shb, this._glbB, this._cb, this._pb, this._fb];
     this._bChunks = new Map();   // spatial macro-chunks (64x64) for direct-rendered (unbatched) building roots
     this._sb = new StaticBatches(scene, (v) => { v.sleep = false; this._syncRoot(v); });   // finished, static-looking buildings merged/instanced per chunk (static-batch.js)
     this.batching = true;   // debug A/B switch (false: every building and sheep drawn on its own, as before)
@@ -2025,10 +2026,26 @@ export class EntityView {
         });
         on('remove', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
         on('death', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
-        on('buildingMoved', (d) => { if (isLinkB(d && d.e)) this._linksVer++; });
+        on('buildingMoved', (d) => {
+          const e = d && d.e;
+          if (isLinkB(e)) this._linksVer++;
+          if (e) this._onBuildingMoved(e);
+        });
         on('terrain', () => { this._terrainVer++; });
       }
     } catch (err) { /* no event bus: upgrades are instant */ }
+  }
+
+  // short visual-only construction animation after a building is moved to its new spot
+  _onBuildingMoved(e) {
+    const v = e && this.views.get(e.id);
+    if (!v || !e.done || e.dead) return;
+    if (this.game && !this.game.isEntityVisible(e)) return;
+    v.sleep = false;
+    if (v.cons) { try { disposeConstruction(v); } catch (err) { v.cons = null; } }
+    v.moveBuildT = 0;
+    v.moveBuildDur = 1.35;
+    v.prog = -1;
   }
 
   // age-up ripple: entities upgrade their look in a wave spreading from the town center
@@ -2147,6 +2164,31 @@ export class EntityView {
       let hasDirect = false;
       u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
       v.noScene = !hasDirect;
+    } else if (INSTANCED && u.P && u.P.glb) {
+      // GLB ships & their wake rings share one (geometry, material) per ship type and player colour: instance them
+      const ms = [];
+      u.root.traverse(o => { if (o.isMesh && o.userData && o.userData.glb) ms.push(o); });
+      const wakeSet = new Set(u.P.wakeR || []);
+      for (const w of wakeSet) if (w && w.isMesh) ms.push(w);
+      if (ms.length) {
+        v.slots = [];
+        for (const o of ms) {
+          const par = o.parent;
+          if (!par) continue;
+          const p = new THREE.Object3D();
+          p.position.copy(o.position); p.rotation.copy(o.rotation); p.scale.copy(o.scale); p.visible = o.visible;
+          par.remove(o); par.add(p);
+          if (wakeSet.has(o)) {
+            const wi = u.P.wakeR.indexOf(o);
+            if (wi >= 0) u.P.wakeR[wi] = p;
+          }
+          v.slots.push({ p, g: o.geometry, m: o.material, k: o.geometry.uuid + '|' + o.material.uuid, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder || 0 });
+        }
+        u.root.matrixWorldAutoUpdate = false;
+        let hasDirect = false;
+        u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
+        v.noScene = !hasDirect;
+      }
     }
     this._proxy(v, u.pw, Math.max(u.h, .75), u.pd);
     v.root.visible = v.vis !== false;
@@ -2462,11 +2504,18 @@ export class EntityView {
         }
       }
     }
+    let moveP = null, moveActive = false;
+    if (v.moveBuildT != null) {
+      v.moveBuildT += dt;
+      const dur = v.moveBuildDur || 1.35;
+      if (v.moveBuildT >= dur) { v.moveBuildT = null; moveP = 1; }
+      else { moveP = 0.15 + 0.85 * (v.moveBuildT / dur); moveActive = true; }
+    }
     if (e.type === 'farm') {
       U.fur.visible = U.fur.visible && true;
       // until it is built the farm is only its marked-out ground: the granary rises with the work (no ready-made
       // building before a farmer ever came), the plots get furrows and crops once it is done
-      const done = !!e.done, pr = done ? 1 : Math.max(0, Math.min(1, e.progress || 0));
+      const done = !!e.done, pr = moveP != null ? moveP : (done ? 1 : Math.max(0, Math.min(1, e.progress || 0)));
       if (U.plotted && v._granP !== pr) {
         v._granP = pr;
         const sy = Math.max(0.02, pr), show = pr > 0.02;
@@ -2476,11 +2525,11 @@ export class EntityView {
       if (done) this._farm(v, e); else { U.fur.visible = false; U.crops.count = 0; v.farmKey = -1; if (v._farmK && v._farmK.length) v._farmK[0] = -1; }
       return;
     }
-    const p = e.done ? 1 : Math.max(0, Math.min(1, e.progress || 0));
+    const p = moveP != null ? moveP : (e.done ? 1 : Math.max(0, Math.min(1, e.progress || 0)));
     let consOn = false;
-    if (!e.done || v.cons) {
+    if (!e.done || v.cons || moveActive) {
       const cc = this._consCtx; cc.fx = this.fx; cc.color = this._color(e.owner); cc.time = this.t;
-      try { consOn = updateConstruction(v, e, p, dt, y, vis, cc); }
+      try { consOn = updateConstruction(v, e, p, dt, y, vis, cc, moveActive); }
       catch (err) { if (!v.consErr) { v.consErr = 1; console.warn('[entities] construction rig failed:', e.type, err); } try { disposeConstruction(v); } catch (e2) { v.cons = null; } v.prog = -1; }
     }
     if (!consOn && e.done && !fogd && (e.hp !== v.lastHp || v.repT > 0 || v.repRig)) { try { updateRepair(v, e, dt); } catch (err) { /* visual only */ } }
@@ -2514,7 +2563,7 @@ export class EntityView {
 
   // a finished building that looks exactly like its static model this frame (may be merged into its chunk)
   _static(v, e, vis, fogd) {
-    if (!vis || !e.done || e.dead || v.cons || v.pop > 0 || v.damaged) return false;
+    if (!vis || !e.done || e.dead || v.cons || v.moveBuildT != null || v.pop > 0 || v.damaged) return false;
     const r = v.root, U = r.userData, k = v.k || 1;
     if (r.rotation.y !== bYaw(e.type, e.rot) && !fogd) return false;   // (still turning)
     if (!r.visible || r.scale.x !== k || r.scale.y !== k || r.scale.z !== k || (U.scaf && U.scaf.visible && U.scaf.children.length)) return false;   // (an empty scaffold group, e.g. a farm's, is no scaffold)
@@ -2712,8 +2761,13 @@ export class EntityView {
       for (let o = s.p; o && o !== root; o = o.parent) if (!o.visible) continue outer;
       let b = s.b;
       if (!b || b.disposed) {
-        b = this._ib.get(s.g);
-        if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
+        if (s.m) {
+          b = this._glbB.get(s.k);
+          if (!b) { b = new IBatch(this.scene, s.g, s.m, s.order || 0, s.cast, s.recv); b._k = s.k; this._glbB.set(s.k, b); }
+        } else {
+          b = this._ib.get(s.g);
+          if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
+        }
         s.b = b;
       }
       b.push(s.p.matrixWorld.elements);
@@ -2821,11 +2875,13 @@ export class EntityView {
     } else if (v.rig) {
       if (!vis && !e.dead) { v.x = e.x; v.z = e.z; v.rot = e.rot || 0; return; }
       // off-screen (with a margin for shadows): no animation and no matrix updates; every pose is a function of
-      // time, so it snaps to the right one on the first frame back in view (ships / trains keep their trail state)
-      if (fr && v.rig !== 'ship' && v.rig !== 'train') {
-        _fs.center.set(e.x, map.heightAt(e.x, e.z) + .5, e.z);
-        if (!fr.intersectsSphere(_fs)) {
+      // time, so it snaps to the right one on the first frame back in view (trains keep their trail state)
+      if (fr && v.rig !== 'train') {
+        const sp = v.rig === 'ship' ? _ss : _fs;
+        sp.center.set(e.x, v.rig === 'ship' ? .5 : map.heightAt(e.x, e.z) + .5, e.z);
+        if (!fr.intersectsSphere(sp)) {
           v.x = e.x; v.z = e.z; v.rot = e.rot || 0;
+          if (v.P && v.rig === 'ship') { v.P.lx = e.x; v.P.lz = e.z; }
           if (!v.culled) { v.culled = true; v.root.matrixWorldAutoUpdate = false; }   // (instanced units: always off)
           v.root.visible = false;
           return;
@@ -2858,7 +2914,7 @@ export class EntityView {
       const U = v.root.userData;
       const built = this._sb.isBuilt(v);
       this._syncRoot(v);
-      const freeze = !!((built || U.fishInst || (e.kind === 'building' && e.done && !v.cons && v.pop <= 0 && !batchOn)) && !(v.ring && v.ring.visible) && !(U.spin && U.spin.visible) && !U.live && !(v.repRig && v.repRig.visible));
+      const freeze = !!((built || U.fishInst || (e.kind === 'building' && e.done && !v.cons && v.moveBuildT == null && v.pop <= 0 && !batchOn)) && !(v.ring && v.ring.visible) && !(U.spin && U.spin.visible) && !U.live && !(v.repRig && v.repRig.visible));
       if (v.root.matrixWorldAutoUpdate === freeze) {
         if (freeze) v.root.updateMatrixWorld(true);
         v.root.matrixWorldAutoUpdate = !freeze;
@@ -2877,7 +2933,7 @@ export class EntityView {
           e.done && !e.dead &&
           (built || !vis || !batchOn) &&
           !sel && !(v.ring && v.ring.visible) &&
-          !v.cons && !(v.repRig && v.repRig.visible) && !(v.repT > 0) && !(v.pop > 0) &&
+          !v.cons && v.moveBuildT == null && !(v.repRig && v.repRig.visible) && !(v.repT > 0) && !(v.pop > 0) &&
           !v.damaged && e.hp === e.maxHp &&
           (e.type !== 'farm' || this._farmSame(v, e)) && !U.spin && (!U.live || v._liveOn) &&
           (fogd || v.ry === bYaw(e.type, e.rot)) &&
@@ -3012,7 +3068,7 @@ export class EntityView {
     } else if (this.flag.visible) this.flag.visible = false;
   }
 
-  pick(raycaster) {
+  pick(raycaster, opts = null) {
     // instanced units skip updating their invisible pick proxy during _emit: refresh them on demand here
     for (let i = 0; i < this.proxies.length; i++) {
       const p = this.proxies[i], v = p.userData.view;
@@ -3022,11 +3078,15 @@ export class EntityView {
     raycaster.intersectObjects(this.proxies, false, _hits);
     // Walkable flat/pen plots (farm, pasture, rail) hold working villagers inside their proxy footprint: never let
     // the plot's proxy box steal clicks from a unit hit along the same ray (unless a solid obstacle sits in front).
-    let unitId = null, unitD = 1e18, solidId = null, solidD = 1e18, flatId = null, flatD = 1e18;
+    // Enemy units behind an own/allied building (and own units behind thin fortifications) stay selectable only when
+    // preferBehind is enabled and the unit's screen position is right under the cursor.
+    const g = this.game, me = g ? (g.me ?? 0) : -1;
+    let unitId = null, unitD = 1e18, unitView = null, enemyUnitId = null, enemyUnitD = 1e18, enemyUnitView = null;
+    let solidId = null, solidD = 1e18, solidView = null, flatId = null, flatD = 1e18;
     for (let i = 0; i < _hits.length; i++) {
       const h = _hits[i], v = h.object.userData.view;
       if (!v || !v.vis || v.culled || !v.e || v.e.dead) continue;
-      if (h.distance >= solidD && h.distance >= unitD) break;
+      if (h.distance >= solidD && h.distance >= unitD && (!g || h.distance >= enemyUnitD)) break;
       // For a finished dock GLB, test the ray against the actual 3D dock mesh so empty corners/air inside its
       // bounding box never steal clicks from soldiers standing next to the dock.
       const dm = v.e.type === 'dock' && v.e.done && v.root && v.root.userData && v.root.userData.dockM;
@@ -3034,19 +3094,26 @@ export class EntityView {
         dm.updateWorldMatrix(true, false);
         const dh = raycaster.intersectObject(dm, false);
         if (!dh.length) continue;
-        if (dh[0].distance < solidD) { solidD = dh[0].distance; solidId = v.id; }
+        if (dh[0].distance < solidD) { solidD = dh[0].distance; solidId = v.id; solidView = v; }
         continue;
       }
       if (v.kind === 'unit') {
-        if (h.distance < unitD) { unitD = h.distance; unitId = v.id; }
+        if (h.distance < unitD) { unitD = h.distance; unitId = v.id; unitView = v; }
+        if (g && g.isEnemy && g.isEnemy(me, v.e.owner) && h.distance < enemyUnitD) { enemyUnitD = h.distance; enemyUnitId = v.id; enemyUnitView = v; }
       } else if (v.kind === 'building' && (v.e.type === 'farm' || v.e.type === 'pasture' || v.e.type === 'rail')) {
         if (h.distance < flatD) { flatD = h.distance; flatId = v.id; }
       } else if (h.distance < solidD) {
-        solidD = h.distance; solidId = v.id;
+        solidD = h.distance; solidId = v.id; solidView = v;
       }
     }
     _hits.length = 0;
     if (unitId != null && unitD <= solidD) return unitId;
+    const preferBehind = !opts || opts.preferBehind !== false;
+    const near = (v) => !opts || !opts.nearScreen || !v || !v.e || opts.nearScreen(v.e);
+    if (preferBehind && solidView && solidView.kind === 'building' && g && solidView.e && (solidView.e.owner === me || (g.isAlly && g.isAlly(solidView.e.owner, me)))) {
+      if (enemyUnitId != null && near(enemyUnitView)) return enemyUnitId;
+      if (unitId != null && (solidView.e.type === 'wall' || solidView.e.type === 'gate' || solidView.e.type === 'tower') && near(unitView)) return unitId;
+    }
     return solidD <= flatD ? solidId : flatId;
   }
 

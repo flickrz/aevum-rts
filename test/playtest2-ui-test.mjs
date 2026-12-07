@@ -1,6 +1,6 @@
 // Playtest 2 (UI batch): tribute to allies, market barter, control groups in the save.
 // node test/playtest2-ui-test.mjs
-import { Game, CMD_METHODS } from '../src/sim/game.js';
+import { Game, CMD_METHODS, unitOrderKey } from '../src/sim/game.js';
 
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? '  ok   ' : '  FAIL ') + m); return !!c; };
@@ -203,6 +203,75 @@ console.log('Second town center');
   run(A4, 30); run(B4, 30);
   ok(A4.players[0].pop === pop0 + 1 && tc2.queue.length === 0, `second town center spawned a villager (${pop0} -> ${A4.players[0].pop})`);
   ok(A4.hash() === B4.hash(), 'both clients stay in sync after second town center trains villager');
+}
+
+// ---- 7) villager shift-queue reorder & cancel (cmdUnitQueue, MP lockstep)
+console.log('Villager queue reorder / cancel');
+{
+  ok(CMD_METHODS.includes('cmdUnitQueue'), 'cmdUnitQueue is a network command');
+  const A5 = new Game(cfg(0)), B5 = new Game(cfg(1));
+  const both5 = (pid, m, a) => { const ra = A5.execCommand(pid, m, JSON.parse(JSON.stringify(a))), rb = B5.execCommand(pid, m, JSON.parse(JSON.stringify(a))); if (ra !== rb) fails.push('clients disagree on ' + m); return ra; };
+  const v = A5.unitsOf(0).find(u => u.type === 'villager');
+  const px = A5.players[0].startX, pz = A5.players[0].startZ;
+  both5(0, 'cmdMove', [[v.id], px + 4, pz, false]);
+  both5(0, 'cmdMove', [[v.id], px + 8, pz, true]);
+  both5(0, 'cmdMove', [[v.id], px + 12, pz, true]);
+  both5(0, 'cmdMove', [[v.id], px + 16, pz, true]);
+  ok(v.queue.length === 3, `villager has 3 queued tasks (${v.queue.length})`);
+  // enemy cannot reorder/cancel my villager's queue
+  ok(!both5(1, 'cmdUnitQueue', [v.id, 'cancel', 0]), 'opponent cannot cancel my villager queue');
+  const thirdX = v.queue[2].x;
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'front', 2]) === true, 'cmdUnitQueue front moves 3rd queued task to index 0');
+  ok(v.queue[0].x === thirdX && v.queue.length === 3, 'task moved to front of queue');
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 1]) === true, 'cmdUnitQueue cancel removes queued task at index 1');
+  ok(v.queue.length === 2, `queue shrunk to 2 (${v.queue.length})`);
+  // F21: key guard prevents cancelling/promoting wrong task after lockstep shift
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 0, 'move::999,999']) === false && v.queue.length === 2, 'cmdUnitQueue refuses stale key that is no longer in queue');
+  const k0 = unitOrderKey(v.queue[0]);
+  ok(both5(0, 'cmdUnitQueue', [v.id, 'cancel', 5, k0]) === true && v.queue.length === 1, 'cmdUnitQueue resolves entry by key when index shifted');
+  both5(0, 'cmdMove', [[v.id], px + 20, pz, true]);
+  // F19: open-ended gather cannot be promoted ahead of finite queued tasks
+  const tree = A5.resourceNear(px, pz, 25, 'tree');
+  if (tree) {
+    both5(0, 'cmdGather', [[v.id], tree.id, true]);
+    const gIdx = v.queue.length - 1;
+    ok(v.queue[gIdx] && v.queue[gIdx].type === 'gather', 'gather appended to tail of villager queue');
+    ok(both5(0, 'cmdUnitQueue', [v.id, 'front', gIdx]) === false, 'cmdUnitQueue refuses to promote open-ended gather to front');
+    ok(v.queue[gIdx] && v.queue[gIdx].type === 'gather', 'queue order unchanged after refused gather promote');
+  }
+  run(A5, 2); run(B5, 2);
+  ok(A5.hash() === B5.hash(), 'both clients stay in sync after cmdUnitQueue');
+}
+
+// ---- 8) building production queue reorder (cmdQueueFront, MP lockstep)
+console.log('Building production queue reorder');
+{
+  ok(CMD_METHODS.includes('cmdQueueFront'), 'cmdQueueFront is a network command');
+  const A6 = new Game(cfg(0)), B6 = new Game(cfg(1));
+  const both6 = (pid, m, a) => { const ra = A6.execCommand(pid, m, JSON.parse(JSON.stringify(a))), rb = B6.execCommand(pid, m, JSON.parse(JSON.stringify(a))); if (ra !== rb) fails.push('clients disagree on ' + m); return ra; };
+  for (const g of [A6, B6]) { g.players[0].res.food = 2000; g.players[0].res.wood = 2000; g.players[0].res.gold = 2000; }
+  const tc = A6.buildingsOf(0).find(b => b.type === 'towncenter');
+  ok(both6(0, 'train', [tc.id, 'villager']) === true, 'queued villager #1');
+  ok(both6(0, 'train', [tc.id, 'villager']) === true, 'queued villager #2');
+  ok(both6(0, 'research', [tc.id, 'loom']) === true, 'queued loom behind villagers');
+  run(A6, 3); run(B6, 3);   // villager #1 makes partial progress
+  const progBefore = tc.queue[0].t;
+  ok(progBefore > 0, `front villager made progress (${progBefore.toFixed(2)})`);
+  ok(!both6(1, 'cmdQueueFront', [tc.id, 2, 'loom']), 'opponent cannot reorder my building queue');
+  ok(both6(0, 'cmdQueueFront', [tc.id, 2, 'loom']) === true, 'cmdQueueFront moves loom to front');
+  ok(tc.queue[0].id === 'loom' && tc.queue[1].id === 'villager' && tc.queue[1].t === progBefore, 'loom is now at index 0 and paused villager kept its progress');
+  run(A6, 30); run(B6, 30);
+  ok(A6.players[0].techs.has('loom'), 'promoted loom finished researching');
+  // F22: age-up in progress stays pinned at queue[0]; reordering behind it places at index 1
+  for (const g of [A6, B6]) {
+    g.players[0].res.food = 5000; g.players[0].res.wood = 5000; g.players[0].res.gold = 5000; g.players[0].res.stone = 5000;
+    const tcb = g.buildingsOf(0).find(b => b.type === 'towncenter');
+    tcb.queue.length = 0;
+    tcb.queue.push({ kind: 'age', id: 1, t: 5, total: 40 }, { kind: 'unit', id: 'villager', t: 0, total: 15 }, { kind: 'tech', id: 'farming', t: 0, total: 20 });
+  }
+  ok(both6(0, 'cmdQueueFront', [tc.id, 1, 'villager']) === false && tc.queue[0].kind === 'age', 'cmdQueueFront refuses to push item ahead of age-up at index 0');
+  ok(both6(0, 'cmdQueueFront', [tc.id, 2, 'farming']) === true && tc.queue[0].kind === 'age' && tc.queue[1].id === 'farming', 'cmdQueueFront promotes item behind age-up to index 1');
+  ok(A6.hash() === B6.hash(), 'both clients stay in sync after cmdQueueFront');
 }
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nALL OK');

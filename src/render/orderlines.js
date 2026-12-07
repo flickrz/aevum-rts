@@ -10,7 +10,7 @@
 //    A selected own / allied healer (Büyücü) shows her healing circle round her.
 import * as THREE from 'three';
 import { BUILDINGS, UNITS } from '../data.js';
-import { effectiveRange, HEALER_R, healerStats } from '../sim/game.js';
+import { effectiveRange, HEALER_R, healerStats, MOVE_RANGE } from '../sim/game.js';
 
 const MAX_Q = 1600;          // quads per ribbon mesh (rally / waypoints)
 const MAX_MARK = 96;         // waypoint markers
@@ -128,6 +128,7 @@ export class OrderLines {
     this.way = new Ribbon(0xd8ffd0, 0.5);
     this.rAtk = new Ribbon(0xff8a5c, 0.6);
     this.rHeal = new Ribbon(0x86ec95, 0.6);
+    this.rMove = new Ribbon(0xd4e8ff, 0.42);
     const mg = new THREE.RingGeometry(0.16, 0.3, 16).rotateX(-Math.PI / 2);
     this.markMat = new THREE.MeshBasicMaterial({ color: 0xd8ffd0, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.marks = new THREE.InstancedMesh(mg, this.markMat, MAX_MARK);
@@ -135,12 +136,12 @@ export class OrderLines {
     this.marks.count = 0; this.marks.frustumCulled = false; this.marks.renderOrder = 26; this.marks.visible = false;
     this.group = new THREE.Group();
     this.halo = new HealHalo(0x4fe8c0);
-    this.group.add(this.rally.mesh, this.way.mesh, this.marks, this.rAtk.mesh, this.rHeal.mesh, this.halo.mesh);
+    this.group.add(this.rally.mesh, this.way.mesh, this.marks, this.rAtk.mesh, this.rHeal.mesh, this.rMove.mesh, this.halo.mesh);
     scene.add(this.group);
     this._t = 0; this._m = new THREE.Matrix4(); this._seen = new Set();
   }
 
-  clear() { for (const r of [this.rally, this.way, this.rAtk, this.rHeal]) { r.begin(); r.end(); } this.marks.count = 0; this.marks.visible = false; if (this.halo) this.halo.hide(); }
+  clear() { for (const r of [this.rally, this.way, this.rAtk, this.rHeal, this.rMove]) { r.begin(); r.end(); } this.marks.count = 0; this.marks.visible = false; if (this.halo) this.halo.hide(); }
 
   // closed outline through pts [[x, z], ...] as dashes
   _loop(rb, pts, hf) { let ph = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; ph = rb.seg(a[0], a[1], b[0], b[1], 0.08, hf, [0.9, 0.45], ph); } }
@@ -177,7 +178,7 @@ export class OrderLines {
     return o.x != null && o.z != null ? [o.x, o.z] : null;
   }
 
-  update(dt, game, selected, hf, colorOf, ghost = null) {
+  update(dt, game, selected, hf, colorOf, ghost = null, preview = null) {
     // the healer halo runs every frame (smooth follow / fade); the rest below is rebuilt every REFRESH
     {
       let he = null;
@@ -194,9 +195,11 @@ export class OrderLines {
     const hasSel = !!(selected && selected.size);
     const gDef = ghost && ghost.type ? BUILDINGS[ghost.type] : null;
     const hasGhost = !!(gDef && gDef.atk > 0 && ghost.type !== 'towncenter' && Number.isFinite(ghost.tx) && Number.isFinite(ghost.tz));
-    if (!game || (!hasSel && !hasGhost)) { if (this.rally.mesh.visible || this.way.mesh.visible || this.marks.visible || this.rAtk.mesh.visible || this.rHeal.mesh.visible) this.clear(); return; }
+    const hasMove = !!(ghost && Array.isArray(ghost.moveHome) && Number.isFinite(ghost.moveHome[0]) && Number.isFinite(ghost.moveHome[1]));
+    const hasPrev = !!(Array.isArray(preview) && preview.length >= 4);
+    if (!game || (!hasSel && !hasGhost && !hasMove && !hasPrev)) { if (this.rally.mesh.visible || this.way.mesh.visible || this.marks.visible || this.rAtk.mesh.visible || this.rHeal.mesh.visible || this.rMove.mesh.visible) this.clear(); return; }
     const me = game.me;
-    this.rally.begin(); this.way.begin(); this.rAtk.begin(); this.rHeal.begin();
+    this.rally.begin(); this.way.begin(); this.rAtk.begin(); this.rHeal.begin(); this.rMove.begin();
     let nb = 0, nu = 0, nm = 0, rc = null, nr = 0;
     const seen = this._seen; seen.clear();
     const mark = (x, z) => {
@@ -207,6 +210,11 @@ export class OrderLines {
     if (hasGhost) {
       const sz = ghost.size || gDef.size || 1;
       if (this._range(game, { type: ghost.type, owner: me, done: true, size: sz, x: ghost.tx + sz / 2, z: ghost.tz + sz / 2 }, hf)) nr++;
+    }
+    if (hasMove) {
+      const [mx, mz] = ghost.moveHome, pts = [], segs = 64;
+      for (let i = 0; i < segs; i++) { const a = i / segs * Math.PI * 2; pts.push([mx + Math.cos(a) * MOVE_RANGE, mz + Math.sin(a) * MOVE_RANGE]); }
+      this._loop(this.rMove, pts, hf);
     }
     const showUnitR = hasSel && selected.size <= 4;
     if (hasSel) for (const id of selected) {
@@ -223,20 +231,35 @@ export class OrderLines {
         this.rally.seg(e.x + dx * k, e.z + dz * k, r.x, r.z, 0.09, hf, [0.7, 0.45]);
         if (rc == null && colorOf) rc = colorOf(me);
         nb++;
-      } else if (e.kind === 'unit' && e.queue && e.queue.length && nu < MAX_UNITS) {
+      } else if (e.kind === 'unit' && ((e.queue && e.queue.length) || (e.order && e.order.pat && e.order.wp && e.order.wp.length >= 2)) && nu < MAX_UNITS) {
         let px = e.x, pz = e.z;
-        const pts = [this._pt(game, e.order)]; for (const q of e.queue) pts.push(this._pt(game, q));
+        const pts = [];
+        const addOrd = (o) => {
+          if (o && o.pat && o.wp && o.wp.length >= 2) {
+            const n = o.wp.length, wi = o.wi | 0;
+            for (let k = 0; k < n; k++) pts.push(o.wp[(wi + k) % n]);
+            pts.push(o.wp[wi % n]);
+          } else pts.push(this._pt(game, o));
+        };
+        addOrd(e.order); for (const q of (e.queue || [])) addOrd(q);
         let any = false;
         for (const p of pts) { if (!p) continue; this.way.seg(px, pz, p[0], p[1], 0.045, hf, null); mark(p[0], p[1]); px = p[0]; pz = p[1]; any = true; }
         if (any) nu++;
       }
     }
+    if (hasPrev) {
+      let ph = 0;
+      for (let i = 0; i < preview.length - 2; i += 2) {
+        ph = this.way.seg(preview[i], preview[i + 1], preview[i + 2], preview[i + 3], 0.045, hf, [0.55, 0.35], ph);
+      }
+      mark(preview[preview.length - 2], preview[preview.length - 1]);
+    }
     if (rc != null) this.rally.mat.color.setHex(rc).lerp(_white, 0.45);
-    this.rally.end(); this.way.end(); this.rAtk.end(); this.rHeal.end();
+    this.rally.end(); this.way.end(); this.rAtk.end(); this.rHeal.end(); this.rMove.end();
     this.marks.count = nm; this.marks.visible = nm > 0;
     if (nm) this.marks.instanceMatrix.needsUpdate = true;
   }
 
-  dispose() { this.rally.dispose(); this.way.dispose(); this.rAtk.dispose(); this.rHeal.dispose(); this.marks.geometry.dispose(); this.markMat.dispose(); this.halo.dispose(); this.group.removeFromParent(); }
+  dispose() { this.rally.dispose(); this.way.dispose(); this.rAtk.dispose(); this.rHeal.dispose(); this.rMove.dispose(); this.marks.geometry.dispose(); this.markMat.dispose(); this.halo.dispose(); this.group.removeFromParent(); }
 }
 const _white = new THREE.Color(0xffffff);

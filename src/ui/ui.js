@@ -1,7 +1,7 @@
 // Aevum UI: main menu, HUD, minimap, tooltips, overlays. DOM only, no three.js.
 import { TEST_MODE } from '../testmode.js';
 import { AGES, UNITS, BUILDINGS, TECHS, PLAYER_COLORS } from '../data.js';
-import { BUILD_TIME_MUL, QUEUE_TIME_MUL, TOWER_AGE_ATK, effectiveRange, FORMATIONS, MINE_CAP, SHELTER_CAP, healerStats, healerRate, healerBolt, PROD_B, PASTURE_IDLE_RATE, NO_ROTATE, NO_MOVE } from '../sim/game.js';
+import { BUILD_TIME_MUL, QUEUE_TIME_MUL, TOWER_AGE_ATK, effectiveRange, FORMATIONS, MINE_CAP, SHELTER_CAP, healerStats, healerRate, healerBolt, PROD_B, PASTURE_IDLE_RATE, NO_ROTATE, NO_MOVE, isOpenOrder, unitOrderKey } from '../sim/game.js';
 import { firstLaunch, menuProfile } from './profile-ui.js';
 import { levelOf } from '../rank.js';
 import { menuHud, saveBadge, saveBadgeTitle, confirmDeleteSave, confirmDeleteSaves, loginScreen, avatarEl, tpText } from './cloud-ui.js';
@@ -303,19 +303,45 @@ export class UI {
     if (!g || g.over || this._delAsk || askOpen()) return false;
     const own = (ids || []).map((id) => safe(() => g.getEntity(id), null)).filter((e) => e && !e.dead && e.owner === me);
     if (!own.length) return false;
+    let liveTcs = 0;
+    for (const b of safe(() => g.buildingsOf(me), []) || []) if (!b.dead && b.type === 'towncenter') liveTcs++;
+    const selTcs = own.filter((e) => e.kind === 'building' && e.type === 'towncenter');
+    if (liveTcs > 0 && selTcs.length >= liveTcs) {
+      const keep = [...selTcs].reverse().find((e) => e.done) || selTcs[selTcs.length - 1];
+      const ki = own.indexOf(keep);
+      if (ki >= 0) own.splice(ki, 1);
+      this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+      safe(() => this.app.audio?.sfx?.('error'));
+      if (!own.length) return false;
+    }
+    const runDel = (list) => {
+      let tcs = 0;
+      for (const b of safe(() => g.buildingsOf(me), []) || []) if (!b.dead && b.type === 'towncenter') tcs++;
+      let blockedTc = false;
+      for (const id of list) {
+        const cur = safe(() => g.getEntity(id), null);
+        if (!cur || cur.dead || cur.owner !== me) continue;
+        if (cur.kind === 'building' && cur.type === 'towncenter') {
+          if (tcs <= 1) { blockedTc = true; continue; }
+          tcs--;
+        }
+        safe(() => g.deleteEntity(id));
+      }
+      if (blockedTc) {
+        this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+        safe(() => this.app.audio?.sfx?.('error'));
+      }
+    };
     const text = deleteConfirmText(own);
     const ownIds = own.map((e) => e.id);
     if (!text) {
-      for (const id of ownIds) safe(() => g.deleteEntity(id));
+      runDel(ownIds);
       return true;
     }
     this._delAsk = true;
     ask({ title: tr('Emin misin?'), text, ok: tr('Sil'), cancel: tr('Vazgeç'), danger: true, focusOk: true }).then((yes) => {
       if (!yes || this.game !== g || g.over) return;
-      for (const id of ownIds) {
-        const cur = safe(() => g.getEntity(id), null);
-        if (cur && !cur.dead && cur.owner === me) safe(() => g.deleteEntity(id));
-      }
+      runDel(ownIds);
       this.cardSig = null; this.selSig = null;
       safe(() => { this._refreshSel(); this._refreshCard(); });
     }).finally(() => { this._delAsk = false; });
@@ -816,12 +842,13 @@ export class UI {
     }).catch(() => { list.textContent = tr('Kayıtlar okunamadı.'); });
     this._mbtn(box, tr('Geri'), () => this._menuMain());
   }
-  _menuHowto() {
-    const box = this._menuBox(`<h2>${tr('Nasıl Oynanır')}</h2><div class="howto">` + [
+  _howtoHtml() {
+    return `<div class="howto">` + [
       tr('<b>Seçim:</b> Sol tık ile seç, sürükleyerek çoklu seç. <kbd>Ctrl</kbd>+<kbd>A</kbd> tüm birliklerini, seçim boşken <kbd>Q</kbd> tüm askerî birliklerini, <kbd>E</kbd> tüm köylülerini seçer. Çoklu seçimde alt paneldeki tür düğmeleri: tık = yalnızca o türü seç, <kbd>Shift</kbd>+tık = o türü çıkar, <kbd>Ctrl</kbd>+tık = ekrandaki o türün hepsini seç.'),
-      tr('<b>Komut:</b> Sağ tık — yürü, topla, saldır, inşa et / onar. <kbd>Shift</kbd> basılıyken verilen emirler sıraya eklenir (köylü önce mevcut işini bitirir). Düz sağ tıkla yürüyen birlikler yoldaki düşmanlara aldırmaz; yolda savaşmaları için <kbd>K</kbd> (Saldırarak Yürü) ya da <kbd>V</kbd> (Devriye) tuşuna basıp yere sol tıkla. Kendi oduncu ya da maden kampına sağ tık, köylüleri en yakın kaynağa gönderir.'),
-      tr('<b>Kamera:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / ok tuşları veya ekran kenarı ile kaydır (WASD yalnızca kamerayı oynatır), tekerlek ile yakınlaş, orta tuş ya da <kbd>Boşluk</kbd> basılıyken fareyle döndür, <kbd>Home</kbd> / <kbd>Backspace</kbd> Şehir Merkezine dön. Touchpad ile mi oynuyorsun? Ayarlar → <b>Touchpad modu</b>: iki parmakla kaydır, parmakları açıp kapatarak yakınlaş.'),
+      tr('<b>Komut:</b> Sağ tık — yürü, topla, saldır, inşa et / onar. <kbd>Shift</kbd> basılıyken verilen emirler sıraya eklenir (köylü önce mevcut işini bitirir). Düz sağ tıkla yürüyen birlikler yoldaki düşmanlara aldırmaz; yolda savaşmaları için <kbd>K</kbd> (Saldırarak Yürü) ya da <kbd>V</kbd> (Devriye) tuşuna basıp yere sol tıkla. Askerî birlikler seçiliyken yere hızlıca iki kez sağ tıklamak da Saldırarak Yürü emri verir. Kendi oduncu ya da maden kampına sağ tık, köylüleri en yakın kaynağa gönderir.'),
+      tr('<b>Kamera:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / ok tuşları, ekran kenarı veya seçim boşken sağ tuşla sürükleyerek kaydır (WASD yalnızca kamerayı oynatır), tekerlek ile yakınlaş, orta tuş ya da <kbd>Boşluk</kbd> basılıyken fareyle döndür, <kbd>Home</kbd> / <kbd>Backspace</kbd> Şehir Merkezine dön. Touchpad ile mi oynuyorsun? Ayarlar → <b>Touchpad modu</b>: iki parmakla kaydır, parmakları açıp kapatarak yakınlaş.'),
       tr('<b>Komut kartı:</b> Sağ alttaki düğmeler; kısayollar {0} ızgara sırasıyla.', '<kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd> / <kbd>F</kbd><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd><kbd>K</kbd> / <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd><kbd>B</kbd>'),
+      tr('<b>Bina kurma:</b> Bir köylü seç, sağ alttaki komut kartından <b>Ekonomi</b>, <b>Askeri</b> ya da <b>Savunma</b> sekmesine bas, kuracağın binaya tıklayıp haritaya yerleştir.'),
       tr('<b>Binalar:</b> <kbd>Shift</kbd>+tık ile aynı türden birden çok bina seç, çift tık ekrandaki tümünü seçer; üretim her binada aynı anda başlar. <kbd>Shift</kbd>+üret: 5 adet sıraya ekler. <kbd>Shift</kbd> basılıyken bina yerleştirmek araç açık kalır, birden çok temel atarsın. Yerleştirirken <kbd>R</kbd> binayı çevirir. Kendi binanı seçince <b>Döndür</b> düğmesi de çıkar.'),
       tr('<b>Sur kapısı:</b> Bitmiş bir sur parçasını seç, <b>Kapı Aç</b> (<kbd>Q</kbd>) ile 3 kare genişliğinde kapı yap. Kapıdan yalnızca sen ve müttefiklerin geçer.'),
       tr("<b>Ekonomi:</b> Köylülerle yiyecek, odun, taş ve altın topla; Taş Devri'nde ağıl, Tunç Devri'nden itibaren tarla kur (nüfus sınırı sabit 1000, ev gerekmez)."),
@@ -829,7 +856,10 @@ export class UI {
       tr('<b>Çağ atlama:</b> Şehir Merkezinden yeterli kaynak ve bina ile sonraki çağa geç; yeni birimler ve binalar açılır.'),
       tr('<b>Zafer:</b> Rakiplerin birim üreten bütün binalarını yık: şehir merkezi, kışla, okçuluk alanı, ahır, kuşatma atölyesi, fabrika ve liman (inşaatına başlanmış temeller de sayılır). Geriye kalan askerler ve köylüler oyunu sürdürmez. Daha fazla binası olan bir rakibin elinde bunlardan 1-2 tane kalınca mini haritada yanıp söner.'),
       tr('<b>Diğer:</b> <kbd>Esc</kbd> iptal / duraklat, mini haritaya tıklayarak kamerayı taşı, sağ tıkla birimleri gönder.'),
-    ].join('<br>\n') + '</div>', 't3-howto');
+    ].join('<br>\n') + '</div>';
+  }
+  _menuHowto() {
+    const box = this._menuBox(`<h2>${tr('Nasıl Oynanır')}</h2>${this._howtoHtml()}`, 't3-howto');
     // the tutorial battle (sim/tutorial.js): a story with Bilge Ayaz that teaches the mechanics step by step
     const tutBtn = this._mbtn(box, tr('Öğretici Savaşı Başlat'), () => withBusy(tutBtn, () => { try { this.app.newGame({ ...TUT_CFG }); } catch (err) { console.error(err); } }, { paint: true }), 'primary');
     this._mbtn(box, tr('Geri'), () => this._menuMain());
@@ -889,6 +919,16 @@ export class UI {
       eseg.append(b);
     }
     erow.append(eseg); parent.append(erow);
+    // rotating main-menu background camera (src/main.js frame loop)
+    const mrow = el('div', 'frow', `<label>${tr('Menü kamerasını döndür')}</label>`);
+    const mseg = el('div', 'seg');
+    for (const [v, t] of [[false, tr('Kapalı')], [true, tr('Açık')]]) {
+      const b = el('button', (this.settings.menuSpin !== false) === v ? 'on' : '', t);
+      b.title = tr('Açık: ana menüdeki arka plan kamerası yavaşça döner.');
+      b.onclick = () => { this._click(); this.settings.menuSpin = v; mseg.querySelectorAll('button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); this._saveSettings(); };
+      mseg.append(b);
+    }
+    mrow.append(mseg); parent.append(mrow);
     // block incoming game invites silently (friends list keeps working)
     const irow = el('div', 'frow', `<label>${tr('Oyun davetlerini kapat')}</label>`);
     const iseg = el('div', 'seg');
@@ -942,7 +982,7 @@ export class UI {
     return b;
   }
   _loadSettings() {
-    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, blockInvites: false, uiScale: 1 };
+    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
     try { const o = JSON.parse(localStorage.getItem('aevum.settings')); if (o && o.vol) return { ...def, ...o, vol: { ...def.vol, ...o.vol } }; } catch (e) { /* ignore */ }
     return def;
   }
@@ -1586,7 +1626,10 @@ export class UI {
   }
   _refreshSel() {
     const ents = this._ents();
-    const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? (ents[0].queue?.map((q) => q.kind + q.id).join(';') ?? '') + (ents[0].done ? 'd' : 'u') : ents.map((x) => (x.kind === 'building' ? (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u') : '')).join(','));
+    const qSig = (x) => x.kind === 'unit'
+      ? (x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '')
+      : (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u');
+    const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? qSig(ents[0]) : ents.map((x) => (x.kind === 'building' ? qSig(x) : '')).join(','));
     if (sig !== this.selSig) { this.selSig = sig; if (!(this._pruned && this._pruneSel(ents))) this._buildSel(ents); }
     if (!ents.length) return;
     if (ents.length === 1) {
@@ -1695,6 +1738,26 @@ export class UI {
     }
     return out;
   }
+  _unitTaskLabel(o) {
+    if (!o) return '';
+    const t = o.targetId != null ? safe(() => this.game?.getEntity(o.targetId), null) : null;
+    if (o.type === 'build') {
+      const nm = t && BUILDINGS[t.type] ? tr(BUILDINGS[t.type].name) : tr('Bina');
+      return t && t.done ? tr('Onar: {0}', nm) : tr('İnşa et: {0}', nm);
+    }
+    if (o.type === 'repair') return tr('Onar: {0}', t && UNITS[t.type] ? tr(UNITS[t.type].name) : tr('Kuşatma'));
+    if (o.type === 'gather') {
+      if (o.res === 'wood') return tr('Odun topla');
+      if (o.res === 'stone') return tr('Taş topla');
+      if (o.res === 'gold') return tr('Altın topla');
+      return tr('Yiyecek topla');
+    }
+    if (o.type === 'return') return tr('Kaynak teslim et');
+    if (o.type === 'move') return tr('Yürü');
+    if (o.type === 'attack') return tr('Saldır');
+    if (o.type === 'garrison') return tr('Sığın');
+    return String(o.type || '');
+  }
   _buildSel(ents) {
     const p = this.selEl;
     const prevScroll = p.querySelector('.multi')?.scrollTop || 0;
@@ -1718,12 +1781,28 @@ export class UI {
           if (prev && prev.kind === it.kind && prev.id === it.id) { prev.count++; prev.lastIdx = i; }
           else runs.push({ kind: it.kind, id: it.id, firstIdx: i, lastIdx: i, count: 1 });
         }
+        const minPromote = e.queue[0] && e.queue[0].kind === 'age' ? 2 : 1;
         runs.slice(0, 8).forEach((run) => {
+          const canPromote = run.firstIdx >= minPromote;
           const qd = run.kind === 'unit' ? UNITS[run.id] : run.kind === 'tech' ? TECHS[run.id] : { icon: ico('c-ageup'), name: tr('Çağ Atlama') };
           const b = el('div', 'qi', `${qd?.icon || ico('x-unknown')}${run.count > 1 ? `<b class="qcnt">${run.count}</b>` : ''}<i></i>`);
           const label = (run.count > 1 ? `${run.count} × ` : '') + (tr(qd?.name) || run.id);
-          this._tip(b, () => ({ name: label, desc: tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.') }));
+          const promote = () => {
+            if (!canPromote) return;
+            const ok = safe(() => this.game.cmdQueueFront(e.id, run.firstIdx, run.id), false);
+            if (ok) this._click(); else this._error();
+            this.selSig = null; this.cardSig = null; this._hideTip();
+          };
+          this._tip(b, () => ({
+            name: label,
+            desc: canPromote
+              ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
+              : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.'),
+          }));
+          b.oncontextmenu = (ev) => { ev.preventDefault(); if (canPromote) promote(); };
+          b.onauxclick = (ev) => { if (ev.button === 1) { ev.preventDefault(); if (canPromote) promote(); } };
           b.onclick = (ev) => {
+            if ((ev.ctrlKey || ev.metaKey) && canPromote) { promote(); return; }
             // Shift: up to 5 entries of the same kind, from the back of the queue (so the earlier indices stay valid);
             // each one is its own cancelQueue call (a lockstep command in multiplayer)
             let idx = [run.lastIdx];
@@ -1740,6 +1819,30 @@ export class UI {
         });
         if (runs.length > 8) q.append(el('div', 'qi qmore', `+${runs.slice(8).reduce((n, r) => n + r.count, 0)}`));   // (the rest of a long queue)
         info.append(q);
+      } else if (e.kind === 'unit' && e.type === 'villager' && e.owner === this._me() && e.queue?.length) {
+        const list = el('div', 'vq-list');
+        e.queue.slice(0, 6).forEach((ord, idx) => {
+          const ordKey = unitOrderKey(ord);
+          const row = el('div', 'vq-row');
+          row.append(el('span', 'vq-txt', `${idx + 1}. ${this._unitTaskLabel(ord)}`));
+          if (idx > 0 && !isOpenOrder(ord)) {
+            const up = el('button', 'vq-btn', '↑'); up.type = 'button'; up.title = tr('Öne al');
+            up.onclick = () => {
+              if (safe(() => this.game.cmdUnitQueue(e.id, 'front', idx, ordKey), false)) this._click(); else this._error();
+              this.selSig = null;
+            };
+            row.append(up);
+          }
+          const del = el('button', 'vq-btn vq-del', '✕'); del.type = 'button'; del.title = tr('Sıradan çıkar');
+          del.onclick = () => {
+            if (safe(() => this.game.cmdUnitQueue(e.id, 'cancel', idx, ordKey), false)) this._click(); else this._error();
+            this.selSig = null;
+          };
+          row.append(del);
+          list.append(row);
+        });
+        if (e.queue.length > 6) list.append(el('div', 'vq-more', `+${e.queue.length - 6}`));
+        info.append(list);
       }
       p.append(info);
       this._selBar = p.querySelector('.hpbar');
@@ -1873,6 +1976,15 @@ export class UI {
       icon: ico('x-delete'), name: tr('Sil'), desc: tr('Seçili birimleri / binayı yok et.'),
       run: () => this.confirmDelete(ids),
     };
+    // buildings are deleted only via the Delete key so players do not click Sil by mistake (owner 2026-12-07)
+    const delBld = {
+      icon: ico('x-delete'), name: tr('Sil'), desc: tr('Binayı silmek için Delete tuşuna bas.'),
+      run: () => {
+        if (ents.length === 1 && safe(() => g.isLastTownCenter?.(ents[0]), false)) this.toast(tr('Son Şehir Merkezi silinemez'), 'warn');
+        else this.toast(tr('Silmek için Delete tuşuna bas'), 'info');
+        return false;
+      },
+    };
     if (ents.every((e) => e.kind === 'unit')) {
       const hasVil = ents.some((e) => e.type === 'villager');
       if (this.page !== 'root' && hasVil && BUILD_CATS[this.page]) {
@@ -1935,7 +2047,7 @@ export class UI {
     }
     if (first.kind !== 'building') return slots;
     // several own buildings: same type -> one shared card (train runs in EACH), mixed types -> no train buttons
-    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) { put(del, 14); return slots; }
+    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) { put(delBld, 14); return slots; }
     const pool = ents.length > 1 ? ents.filter((x) => x.done) : [first];
     const e = pool[0] || first, bd = BUILDINGS[e.type] || {};
     const many = () => (this.app.input?.shift ? 5 : 1); // Shift+click / Shift+hotkey: 5 per building
@@ -1944,7 +2056,7 @@ export class UI {
       if (ents.length !== 1 || e.owner !== this._me()) return;
       if (!NO_ROTATE.has(e.type) && slots[12] == null) put({ icon: ico('c-rotate'), name: tr('Döndür'), desc: tr('Binayı çeyrek tur çevirir. Sadece görünüşü değişir. Yerleştirirken R tuşu da çevirir.'), run: () => safe(() => g.cmdRotateBuilding(this._me(), e.id), false) !== false }, 12);
     };
-    if (!e.done) { turnBtn(); put({ ...del, name: tr('İnşaatı İptal Et'), desc: tr('Temeli kaldır.') }, 14); return slots; }
+    if (!e.done) { turnBtn(); put({ ...delBld, name: tr('İnşaatı İptal Et'), desc: tr('Temeli kaldırmak için Delete tuşuna bas.') }, 14); return slots; }
     if (e.type === 'market' && this.page === 'barter') {
       // one row per resource given: food, wood, stone -> the other two (Shift: 5 times)
       for (const a of BARTER_RES) {
@@ -2067,7 +2179,7 @@ export class UI {
         run: () => !!safe(() => this.app.startMoveBuilding?.(e.id), false),
       }, 13);
     }
-    put(del, 14);
+    put(delBld, 14);
     return slots;
   }
   // (Geri / a build page swaps the whole card under the cursor: Geri sits in slot 14, where the root card has "Sil".
@@ -2511,6 +2623,7 @@ export class UI {
     }
     if (!isSpec && !over) btn(tr('Kaydet'), () => this._save());
     btn(tr('İstatistik'), () => this.showStats());
+    btn(tr('Kontroller'), () => this.showHowto());
     const sbox = el('div', 't3-set'); sbox.style.margin = '14px 0';
     this._settingsBody(sbox); m.append(sbox);
     if (this._canSurrender()) btn(tr('Teslim Ol'), () => { this._askSurrender(); });
@@ -2681,6 +2794,14 @@ export class UI {
     const close = el('button', 'mbtn small', tr('Kapat')); close.onclick = () => { this._click(); this._tribOpen = false; this._closeModal(); };
     m.append(close);
     this.modalEl.append(m);
+  }
+  showHowto() {
+    this.modalLocked = false; this.techTiles = null;
+    this.modalEl.innerHTML = '';
+    const m = el('div', 'modal panel t3-howto', `<h2>${tr('Kontroller / Nasıl Oynanır')}</h2>${this._howtoHtml()}`);
+    m.style.width = 'min(640px, calc(92vw / var(--zv, 1)))';
+    const b = el('button', 'mbtn small', tr('Kapat')); b.onclick = () => { this._click(); this._closeModal(); };
+    m.append(b); this.modalEl.append(m); this.modalEl.classList.remove('hidden');
   }
   showStats() {
     if (!this.game) return;
@@ -3329,7 +3450,9 @@ export class UI {
     line.append(el('span', 'ct'));
     line.firstChild.textContent = fmtTime(g?.time || 0);
     if (!m.sys) {
-      const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + ':';
+      const watching = !!(p && ((p.defeated && !p.left && p.kind !== 'ai' && !p.isAI) || p.spectator));
+      const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + (watching ? ' 👁' : '') + ':';
+      if (watching) n.title = tr('İzliyor');
       const col = p?.color ?? (pid != null ? PLAYER_COLORS[pid] : null);
       if (col != null) n.style.color = typeof col === 'number' ? hex(col) : String(col);
       line.append(n);
@@ -3443,7 +3566,9 @@ export class UI {
     for (const { p, id } of rows) {
       const ally = this._ally(me, id), you = id === me;
       const res = ((ally && !you) || isSpec) ? `<span class="sbres">${RES_LIST.map((r) => `${RES_ICON[r]}${Math.floor(p.res?.[r] || 0)}`).join(' ')}</span>` : '';
-      h += `<div class="sbrow${you ? ' you' : ally ? ' ally' : ''}${p.defeated || p.left ? ' out' : ''}" data-pid="${id}" title="${esc(tr('Köyüne git'))}"><span class="dot" style="background:${pHex(id)}"></span><span class="sbn">${esc(this._pname(id))}${p.kind === 'ai' ? ' 🤖' : ''}${p.defeated ? ' ☠' : p.left ? ' ⏏' : ''}</span><span class="sbt team${this._teamOf(id)}">T${this._teamOf(id)}</span><span class="sba">${esc((tr(AGES[p.age]?.name) || '').split(' ')[0])}</span>${res}</div>`;
+      const watching = !!(p.defeated && !p.left && p.kind !== 'ai' && !p.isAI);
+      const specMark = watching ? `<span title="${esc(tr('İzliyor'))}"> 👁</span>` : '';
+      h += `<div class="sbrow${you ? ' you' : ally ? ' ally' : ''}${p.defeated || p.left ? ' out' : ''}" data-pid="${id}" title="${esc(watching ? tr('İzliyor') : tr('Köyüne git'))}"><span class="dot" style="background:${pHex(id)}"></span><span class="sbn">${esc(this._pname(id))}${p.kind === 'ai' ? ' 🤖' : ''}${p.defeated ? ' ☠' : p.left ? ' ⏏' : ''}${specMark}</span><span class="sbt team${this._teamOf(id)}">T${this._teamOf(id)}</span><span class="sba">${esc((tr(AGES[p.age]?.name) || '').split(' ')[0])}</span>${res}</div>`;
     }
     if (h !== this.scoreSig) { this.scoreSig = h; this.scoreEl.innerHTML = h; this._chatPosDirty = true; }
   }

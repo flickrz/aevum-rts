@@ -706,6 +706,34 @@ export class CloudSync {
       return typeof r.mt === 'string' ? r.mt : null;
     } catch (e) { console.warn('[tp] start', e && e.message); return null; }
   }
+  async _pullRemoteLedger() {
+    if (!this.loggedIn) return;
+    const fb = this.auth.user.uid;
+    try { const d = await this.fs.get(this._base() + '/meta/tp'); if (d && d.data && this.auth.user && this.auth.user.uid === fb) this._mergeLedger(d.data.s); } catch (e) { /* claim with the local one */ }
+  }
+  _applyClaimResult(r) {
+    if (!r || typeof r !== 'object') return { ok: false, gained: 0, tp: this.tp.tp, reason: '', rank: null };
+    if (r.rank && typeof r.rank === 'object') {
+      // why a match was not rated: the server's Turkish text, shown in the player's language
+      if (typeof r.rank.reason === 'string') r.rank.reason = srvTr(r.rank.reason);
+      this._rank = r.rank;
+      this._rankTop = null;
+    }
+    if (r.ok && typeof r.ledger === 'string') {
+      const st = this._st();
+      if (r.ledger !== st.tp) { st.tp = r.ledger; st.tpDirty = true; this._save(); }
+      // the lobby shows the new TP: the server hands back a ticket with it (an older server: a fresh one is asked for)
+      if (r.gained) {
+        const t = this._tkt;
+        if (typeof r.ticket === 'string' && Number(r.exp) > this.now() && t && this.auth.user && t.fb === this.auth.user.uid && r.ident && r.ident.fb === t.fb) this._setTicket(Object.assign({}, t, { ticket: r.ticket, ident: r.ident, exp: Number(r.exp) }));
+        else this._dropTicket(true);
+      }
+      this._emit(); this.kick();
+    } else if (r.rank && typeof r.rank === 'object') {
+      this._emit();
+    }
+    return { ok: !!r.ok, gained: r.gained | 0, tp: r.tp | 0, reason: srvTr(r.reason || ''), rank: (r.rank && typeof r.rank === 'object') ? r.rank : null };
+  }
   // a match ended -> {ok, gained, tp, reason, rank}. team: my team in a multiplayer match (default: the record that was
   // just stored, see onRecord). A multiplayer win waits on the server for the other players' reports (pending).
   async tpClaim(mt, result, team) {
@@ -713,10 +741,7 @@ export class CloudSync {
     if (team == null && this._lastRec && this._lastRec.mode === 'mp' && this.now() - this._lastRec.at < 60000) team = this._lastRec.team;
     // (2026-11-23) pulls are 'lazy' now (up to 20 minutes old): the server builds the new ledger on the one sent here,
     // so a ledger another PC raised meanwhile is read first (1 read per match). Otherwise that PC's TP would be lost.
-    if (this.loggedIn) {
-      const fb = this.auth.user.uid;
-      try { const d = await this.fs.get(this._base() + '/meta/tp'); if (d && d.data && this.auth.user && this.auth.user.uid === fb) this._mergeLedger(d.data.s); } catch (e) { /* claim with the local one */ }
-    }
+    await this._pullRemoteLedger();
     try {
       let r;
       for (let i = 0; ; i++) {
@@ -724,27 +749,20 @@ export class CloudSync {
         if (!r.pending || i >= 20) break;
         await new Promise((res) => this.setTimer(res, Math.max(1000, Math.min(10000, (r.retryIn | 0) || 5000))));
       }
-      if (r.rank && typeof r.rank === 'object') {
-        // why a match was not rated: the server's Turkish text, shown in the player's language
-        if (typeof r.rank.reason === 'string') r.rank.reason = srvTr(r.rank.reason);
-        this._rank = r.rank;
-        this._rankTop = null;
-      }
-      if (r.ok && typeof r.ledger === 'string') {
-        const st = this._st();
-        if (r.ledger !== st.tp) { st.tp = r.ledger; st.tpDirty = true; this._save(); }
-        // the lobby shows the new TP: the server hands back a ticket with it (an older server: a fresh one is asked for)
-        if (r.gained) {
-          const t = this._tkt;
-          if (typeof r.ticket === 'string' && Number(r.exp) > this.now() && t && this.auth.user && t.fb === this.auth.user.uid && r.ident && r.ident.fb === t.fb) this._setTicket(Object.assign({}, t, { ticket: r.ticket, ident: r.ident, exp: Number(r.exp) }));
-          else this._dropTicket(true);
-        }
-        this._emit(); this.kick();
-      } else if (r.rank && typeof r.rank === 'object') {
-        this._emit();
-      }
-      return { ok: !!r.ok, gained: r.gained | 0, tp: r.tp | 0, reason: srvTr(r.reason || ''), rank: (r.rank && typeof r.rank === 'object') ? r.rank : null };
+      return this._applyClaimResult(r);
     } catch (e) { console.warn('[tp] claim', e && e.message); return { ok: false, gained: 0, tp: this.tp.tp, reason: tr('TP şu an hesaplanamadı ({0}).', (e && e.message) || e), rank: null }; }
+  }
+  // follow-up rank verdict check after an interim pending result (e.g. waiting for a leaver to time out);
+  // also applies any newly credited TP/ledger returned by the follow-up claim
+  async tpRankCheck(mt, result, team) {
+    if (!mt || !this.loggedIn || (result !== 'won' && result !== 'lost')) return null;
+    if (team == null && this._lastRec && this._lastRec.mode === 'mp' && this.now() - this._lastRec.at < 180000) team = this._lastRec.team;
+    await this._pullRemoteLedger();
+    try {
+      const r = await this._withTicket((t) => this._relay('/mp/tp/claim', { mt, result, team: Number.isInteger(team) ? team : null, ledger: this._st().tp || '' }, t.ticket));
+      const out = this._applyClaimResult(r);
+      return out.rank || out.gained ? out : null;
+    } catch (e) { console.warn('[tp] rank check', e && e.message); return null; }
   }
   get rank() { return this._rank; }
   // own server-verified skill rating summary -> {r, n, w, l, mp, mpNeed, placed, tier, ageOk, daysLeft} | null

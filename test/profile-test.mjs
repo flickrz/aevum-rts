@@ -191,5 +191,37 @@ console.log('Opponent left the match');
   ok(P.buildRecord(g2, ctx).result === 'abandoned', 'opponent only defeated without game over: still abandoned (the sim decides)');
 }
 
+console.log('Recent win rate window');
+{
+  const now = Date.UTC(2026, 11, 7);
+  const old = now - 250 * 86400000;
+  const recent = now - 10 * 86400000;
+  // 400 old losses + 300 recent wins -> last 300 window (larger than 6m=300) gives 100%, all-time is 300/700
+  const recs = [];
+  for (let i = 0; i < 400; i++) recs.push({ id: 'o' + i, result: 'lost', endedAt: old - i * 1000 });
+  for (let i = 0; i < 300; i++) recs.push({ id: 'r' + i, result: 'won', endedAt: recent - i * 1000 });
+  const rw1 = P.recentWinRate(recs, now);
+  ok(rw1.decided === 300 && rw1.wins === 300 && rw1.rate === 1 && rw1.basis === 'n', 'recentWinRate picks last 300 when older games are beyond 6 months');
+  // 350 games within 6 months -> 6-month window (350 > 300) is used
+  const recs2 = [];
+  for (let i = 0; i < 350; i++) recs2.push({ id: 'm' + i, result: i < 200 ? 'won' : 'lost', endedAt: recent - i * 1000 });
+  for (let i = 0; i < 100; i++) recs2.push({ id: 'x' + i, result: 'lost', endedAt: old - i * 1000 });
+  const rw2 = P.recentWinRate(recs2, now);
+  ok(rw2.decided === 350 && rw2.wins === 200 && rw2.basis === '6m', 'recentWinRate uses 6-month window when it has more than 300 games');
+  // F11: publicSummary + readPublic preserve the full-history recent win-rate window (not capped at PUB_RECENT=10)
+  const fullRecs = [];
+  for (let i = 0; i < 400; i++) fullRecs.push(Object.assign(mk('po-' + i, 'lost', { t: old - i * 1000 }), { endedAt: old - i * 1000 }));
+  for (let i = 0; i < 300; i++) fullRecs.push(Object.assign(mk('pr-' + i, 'won', { t: recent - i * 1000 }), { endedAt: recent - i * 1000 }));
+  const pub1 = P.readPublic(P.publicSummary(fullRecs, now), now);
+  ok(pub1 && pub1.r.length === P.PUB_RECENT && pub1.s.rw && pub1.s.rw.decided === 300 && pub1.s.rw.wins === 300 && pub1.s.rw.basis === 'n',
+    'readPublic(publicSummary(700)) keeps full 300-match recent window instead of 10');
+  const fullRecs6m = [];
+  for (let i = 0; i < 350; i++) fullRecs6m.push(Object.assign(mk('p6-' + i, i < 200 ? 'won' : 'lost', { t: recent - i * 1000 }), { endedAt: recent - i * 1000 }));
+  for (let i = 0; i < 100; i++) fullRecs6m.push(Object.assign(mk('px-' + i, 'lost', { t: old - i * 1000 }), { endedAt: old - i * 1000 }));
+  const pub2 = P.readPublic(P.publicSummary(fullRecs6m, now), now);
+  ok(pub2 && pub2.s.rw && pub2.s.rw.decided === 350 && pub2.s.rw.wins === 200 && pub2.s.rw.basis === '6m',
+    'readPublic(publicSummary(450)) keeps full 6-month window (350 matches)');
+}
+
 console.log(failed ? `\n${failed} check(s) FAILED` : '\nALL OK');
 process.exit(failed ? 1 : 0);

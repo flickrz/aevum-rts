@@ -44,13 +44,13 @@ function makeGame() {
 {
   const g = makeGame();
   clearArea(g, 50, 50, 110, 110);
-  // Pocket at (75,74) and (75,75), ringed by walls; tree at (75,77) (L ~ 2.0 < 3.5)
+  // Pocket at (75,74) and (75,75), ringed by enemy walls (not own walls, which pocket rescue now escapes); tree at (75,77) (L ~ 2.0 < 3.5)
   for (let z = 73; z <= 76; z++) {
-    g._complete(g._addBuilding('wall', 0, 74, z, true));
-    g._complete(g._addBuilding('wall', 0, 76, z, true));
+    g._complete(g._addBuilding('wall', 1, 74, z, true));
+    g._complete(g._addBuilding('wall', 1, 76, z, true));
   }
-  g._complete(g._addBuilding('wall', 0, 75, 73, true));
-  g._complete(g._addBuilding('wall', 0, 75, 76, true));
+  g._complete(g._addBuilding('wall', 1, 75, 73, true));
+  g._complete(g._addBuilding('wall', 1, 75, 76, true));
   const tree = g._addRes('tree', 75, 77, 500);
   const v1 = g._addUnit('villager', 0, 75.5, 75.8);
   const v2 = g._addUnit('villager', 0, 75.5, 75.6);

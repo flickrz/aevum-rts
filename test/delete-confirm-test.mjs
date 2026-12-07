@@ -1,6 +1,7 @@
 // Delete confirmation dialog (owner approved 2026-11-29): node test/delete-confirm-test.mjs
 import { readFileSync } from 'node:fs';
 import { ask, askOpen, deleteConfirmText } from '../src/ui/ask.js';
+import { Game } from '../src/sim/game.js';
 
 const fails = [];
 const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? '  ok   ' : '  FAIL ') + m); };
@@ -82,12 +83,42 @@ ok(deleteConfirmText([
   delete globalThis.window;
 }
 
-// 3) Both command card "Sil" (hotkey B) and Delete key route through confirmDelete
+// 3) Unit command card "Sil" and Delete key route through confirmDelete; building "Sil" shows toast hint only
 {
   const uiSrc = readFileSync(new URL('../src/ui/ui.js', import.meta.url), 'utf8');
   const inpSrc = readFileSync(new URL('../src/input.js', import.meta.url), 'utf8');
-  ok(/run:\s*\(\)\s*=>\s*this\.confirmDelete\(ids\)/.test(uiSrc), 'command card Sil button calls ui.confirmDelete(ids)');
+  ok(/run:\s*\(\)\s*=>\s*this\.confirmDelete\(ids\)/.test(uiSrc), 'unit command card Sil button calls ui.confirmDelete(ids)');
+  ok(/const delBld = \{[\s\S]{0,400}Silmek için Delete tuşuna bas/.test(uiSrc), 'building command card Sil button shows Delete key toast hint');
+  ok(/put\(delBld,\s*14\)/.test(uiSrc), 'building command card uses delBld');
   ok(/if\s*\(k === 'Delete'\)[\s\S]{0,200}confirmDelete\(app\.selection\)/.test(inpSrc), 'Delete key calls app.ui.confirmDelete(app.selection)');
+}
+
+// 4) Sim refuses to delete the owner's last town center (incl. under construction), allows second TC and units/other buildings
+{
+  const g = new Game({ mapSize: 256, mapType: 'plains', enemies: 1, difficulty: 'easy', startRes: 'high', startAge: 1, seed: 29 });
+  g.ais.length = 0;
+  const tc1 = g.buildingsOf(0).find(b => b.type === 'towncenter');
+  ok(!!tc1 && g.isLastTownCenter(tc1), 'single TC is flagged as last town center');
+  ok(g.deleteEntity(tc1.id) === false && !tc1.dead, 'deleteEntity refuses to delete last TC');
+  ok(g.execCommand(0, 'deleteEntity', [tc1.id]) === false && !tc1.dead, 'execCommand deleteEntity refuses last TC');
+
+  // add a second TC (under construction): now either can be deleted, leaving 1
+  const p = g.players[0];
+  let spot = null;
+  for (let r = 8; r < 30 && !spot; r++) for (let j = -r; j <= r && !spot; j++) for (let i = -r; i <= r && !spot; i++) {
+    if (g.canPlace('towncenter', (p.startX | 0) + i, (p.startZ | 0) + j, 0)) spot = [(p.startX | 0) + i, (p.startZ | 0) + j];
+  }
+  const tc2 = g._addBuilding('towncenter', 0, spot[0], spot[1], false);
+  ok(!g.isLastTownCenter(tc1) && !g.isLastTownCenter(tc2), 'with 2 TCs (1 unfinished), neither is last');
+  ok(g.deleteEntity(tc1.id) === true && tc1.dead, 'deleting first TC succeeds when a second (unfinished) TC exists');
+  ok(g.isLastTownCenter(tc2), 'remaining unfinished TC is now last');
+  ok(g.deleteEntity(tc2.id) === false && !tc2.dead, 'refuses deleting last remaining TC even if under construction');
+
+  // units and other buildings stay deletable
+  const v = g.unitsOf(0)[0];
+  ok(g.deleteEntity(v.id) === true && v.dead, 'units remain deletable');
+  const h = g._addBuilding('house', 0, tc1.tx, tc1.tz, true);
+  ok(g.deleteEntity(h.id) === true && h.dead, 'non-TC buildings remain deletable');
 }
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
