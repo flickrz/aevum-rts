@@ -44,6 +44,7 @@ const archers = (g, n, type = 'archer') => { const us = []; for (let i = 0; i < 
 //    wall it is shot
 {
   const g = mk(); ring(g);
+  for (const d of [...g.deer]) if (d.live) g._kill(d);   // remove seed-11 predators so archers start truly idle
   const ar = archers(g, 5), foe = g._addUnit('spearman', 1, 89.5, Z1 + 6.4);
   let left = 0; step(g, 8, () => { for (const a of ar) if (!inside(a)) left++; });
   ok(left === 0 && ar.every(a => !a.order || a.order.type !== 'attack' || Math.hypot(a.x - foe.x, a.z - foe.z) <= g._wRange(a)), 'idle archers do not chase an out-of-range foe across the wall (outside ticks ' + left + ')');
