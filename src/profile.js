@@ -292,11 +292,13 @@ function cleanRecord(r) {
 // Self-reported like games / wins already were; rank and rated wins come from the game server instead.
 export const PUB_RECENT = 10;
 export const PUB_MAX = 16000;   // characters; a longer string is not read
-export function publicSummary(records) {
-  const list = (records || []).filter((r) => !recordError(r)).sort(byNewest);
-  const t = summarize(list);
+export function publicSummary(records, now) {
+  const list = (records || []).filter((r) => !recordError(r, now)).sort(byNewest);
+  const t = summarize(list, now);
+  const rw = t.recentWin;
   const s = { games: t.games, wins: t.wins, losses: t.losses, abandoned: t.abandoned, totalTime: Math.round(t.totalTime), sp: t.sp, mp: t.mp,
     maxAge: t.maxAge, lastAge: t.lastAge, topMap: t.topMap, topN: t.topMap ? t.mapCounts[t.topMap] : 0, stats: t.stats };
+  if (rw && rw.decided > 0) s.rw = { w: rw.wins, l: rw.losses, b: rw.basis };
   // a match without ids and player uids (other players' identities stay out of a public document)
   const r = list.slice(0, PUB_RECENT).map((x) => ({ endedAt: x.endedAt, mode: x.mode, mapType: x.mapType, mapSize: x.mapSize, difficulty: x.difficulty || null,
     gameTime: Math.round(x.gameTime * 10) / 10, result: x.result, myAge: x.myAge, me: x.me | 0, stats: copyStats(x.stats),
@@ -312,6 +314,10 @@ export function readPublic(str, now) {
   const st = copyStats(validStats(x.stats) ? x.stats : null);
   const s = { games: n(x.games), wins: n(x.wins), losses: n(x.losses), abandoned: n(x.abandoned), totalTime: isNum(x.totalTime, 0, 1e10) ? x.totalTime : 0, sp: n(x.sp), mp: n(x.mp),
     maxAge: isInt(x.maxAge, 0, 10) ? x.maxAge : 0, lastAge: n(x.lastAge), topMap: MAP_TYPES.includes(x.topMap) ? x.topMap : null, topN: n(x.topN), stats: st };
+  if (x.rw && typeof x.rw === 'object') {
+    const w = n(x.rw.w), l = n(x.rw.l);
+    if (w + l > 0 && w + l <= s.wins + s.losses) s.rw = { wins: w, losses: l, decided: w + l, rate: w / (w + l), basis: x.rw.b === '6m' ? '6m' : 'n' };
+  }
   const r = [];
   for (const y of Array.isArray(o.r) ? o.r.slice(0, PUB_RECENT) : []) {
     if (!y || typeof y !== 'object') continue;

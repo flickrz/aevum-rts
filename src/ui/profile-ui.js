@@ -542,7 +542,7 @@ function buildGlance(t, recs) {
     return d;
   };
   const decided = (t.wins | 0) + (t.losses | 0);
-  const rw = P.recentWinRate(recs);
+  const rw = t.rw || { decided: 0 };
   const allPct = decided ? Math.round((t.wins / decided) * 100) : null;
   let winVal = decided ? t.wins / decided : null;
   let winSub = decided ? tr('{0} maç', fmtNum(decided)) : '';
