@@ -207,6 +207,7 @@ export default {
   "Arayüz": "Interface",
   "Grafik Kalitesi": "Graphics Quality",
   "Touchpad modu": "Touchpad mode",
+  "İzliyor": "Spectating",
   "Kapalı": "Off",
   "Açık": "On",
   "Açık: iki parmakla kaydırınca kamera kayar, parmakları açıp kapatınca yakınlaşır.": "On: two-finger scrolling pans the camera, pinching zooms.",

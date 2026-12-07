@@ -3358,7 +3358,9 @@ export class UI {
     line.append(el('span', 'ct'));
     line.firstChild.textContent = fmtTime(g?.time || 0);
     if (!m.sys) {
-      const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + ':';
+      const watching = !!(p && ((p.defeated && !p.left && p.kind !== 'ai' && !p.isAI) || p.spectator));
+      const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + (watching ? ' 👁' : '') + ':';
+      if (watching) n.title = tr('İzliyor');
       const col = p?.color ?? (pid != null ? PLAYER_COLORS[pid] : null);
       if (col != null) n.style.color = typeof col === 'number' ? hex(col) : String(col);
       line.append(n);
@@ -3472,7 +3474,9 @@ export class UI {
     for (const { p, id } of rows) {
       const ally = this._ally(me, id), you = id === me;
       const res = ((ally && !you) || isSpec) ? `<span class="sbres">${RES_LIST.map((r) => `${RES_ICON[r]}${Math.floor(p.res?.[r] || 0)}`).join(' ')}</span>` : '';
-      h += `<div class="sbrow${you ? ' you' : ally ? ' ally' : ''}${p.defeated || p.left ? ' out' : ''}" data-pid="${id}" title="${esc(tr('Köyüne git'))}"><span class="dot" style="background:${pHex(id)}"></span><span class="sbn">${esc(this._pname(id))}${p.kind === 'ai' ? ' 🤖' : ''}${p.defeated ? ' ☠' : p.left ? ' ⏏' : ''}</span><span class="sbt team${this._teamOf(id)}">T${this._teamOf(id)}</span><span class="sba">${esc((tr(AGES[p.age]?.name) || '').split(' ')[0])}</span>${res}</div>`;
+      const watching = !!(p.defeated && !p.left && p.kind !== 'ai' && !p.isAI);
+      const specMark = watching ? `<span title="${esc(tr('İzliyor'))}"> 👁</span>` : '';
+      h += `<div class="sbrow${you ? ' you' : ally ? ' ally' : ''}${p.defeated || p.left ? ' out' : ''}" data-pid="${id}" title="${esc(watching ? tr('İzliyor') : tr('Köyüne git'))}"><span class="dot" style="background:${pHex(id)}"></span><span class="sbn">${esc(this._pname(id))}${p.kind === 'ai' ? ' 🤖' : ''}${p.defeated ? ' ☠' : p.left ? ' ⏏' : ''}${specMark}</span><span class="sbt team${this._teamOf(id)}">T${this._teamOf(id)}</span><span class="sba">${esc((tr(AGES[p.age]?.name) || '').split(' ')[0])}</span>${res}</div>`;
     }
     if (h !== this.scoreSig) { this.scoreSig = h; this.scoreEl.innerHTML = h; this._chatPosDirty = true; }
   }
