@@ -482,7 +482,7 @@ export class Input {
         const sel = { villagers: false, military: false };
         for (const id of this.ownUnits()) { if (this.ent(id).type === 'villager') sel.villagers = true; else sel.military = true; }
         if (sel.villagers || sel.military) {
-          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY, { preferBehind: false }));
+          let t = this.ent(this.app.renderer.pick(e.clientX, e.clientY, { preferBehind: false, fallback: 'command' }));
           if (t && !this.game.isEntityVisible(t)) t = null;
           name = pickCursor(sel, t, this.me(), o => this.isEnemyOwner(o));
         }
@@ -591,7 +591,8 @@ export class Input {
     const queue = e.shiftKey;
     let units = this.ownUnits();
     const g = r.screenToGround(e.clientX, e.clientY);
-    let target = this.ent(r.pick(e.clientX, e.clientY, { preferBehind: false }));
+    const pickMeta = {};
+    let target = this.ent(r.pick(e.clientX, e.clientY, { preferBehind: false, fallback: 'command', meta: pickMeta }));
     if (target && (target.dead || !game.isEntityVisible(target))) target = null;
 
     if (!units.length) {
@@ -607,7 +608,7 @@ export class Input {
     }
 
     if (target) {
-      this._lastGroundR = null;
+      if (!pickMeta.fallback) this._lastGroundR = null;
     } else if (g) {
       const now = performance.now(), lr = this._lastGroundR;
       const hasMil = units.some(id => { const u = this.ent(id), d = u && UNITS[u.type]; return !!(d && d.cls !== 'civil' && d.atk > 0); });
@@ -1219,7 +1220,7 @@ export class Input {
     if (!this.active) return;
     if (this.placing || this.targeting || this.flareArmed) { this.onDown(fake(x, y, 0)); this.onUp(fake(x, y, 0)); return; }
     const app = this.app, own = this.ownUnits();
-    const target = this.ent(app.renderer.pick(x, y, { preferBehind: false }));
+    const target = this.ent(app.renderer.pick(x, y, { preferBehind: false, fallback: false }));
     const isOwnUnit = target && !target.dead && target.owner === this.me() && target.kind === 'unit';
     // own units selected and the tap is not on another own unit: that is an order (the desktop right click)
     if (own.length && !isOwnUnit) { this.contextCommand(fake(x, y, 2)); return; }

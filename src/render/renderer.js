@@ -1434,24 +1434,30 @@ export class Renderer {
         }
       }
     }
-    // Screen-space fallback for small / thin unit proxies in the open (~14 px around cursor), after resource checks
-    if (this.game.units && this.canvas && this._v && this.groundY) {
+    // Screen-space fallback for small / thin unit proxies in the open (~14 px around cursor), after resource checks.
+    // opts.fallback: 'select' (default, any visible unit), 'command' (enemy/neutral only, never own/allied), or false (skip).
+    const fb = opts && opts.fallback !== undefined ? opts.fallback : 'select';
+    if (fb !== false && this.game.units && this.canvas && this._v && this.groundY) {
       const rect = this.canvas.getBoundingClientRect();
       const me = this.game.me ?? 0, R2 = 14 * 14;
       let bestId = null, bestD2 = R2, bestEnemy = false;
       for (const u of this.game.units) {
         if (u.dead || u.aboard || u.garrisoned || !this.game.isEntityVisible(u)) continue;
+        const enemy = !!(this.game.isEnemy && this.game.isEnemy(me, u.owner));
+        if (fb === 'command' && (u.owner === me || (this.game.isAlly && this.game.isAlly(u.owner, me)))) continue;
         const v = this._v.set(u.x, this.groundY(u.x, u.z) + 0.5, u.z).project(this.camera);
         if (!(v.z > -1 && v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1)) continue;
         const sx = (v.x * 0.5 + 0.5) * rect.width + rect.left, sy = (-v.y * 0.5 + 0.5) * rect.height + rect.top;
         const dx = sx - clientX, dy = sy - clientY, d2 = dx * dx + dy * dy;
         if (d2 > R2) continue;
-        const enemy = !!(this.game.isEnemy && this.game.isEnemy(me, u.owner));
         if (bestId == null || (enemy && !bestEnemy) || (enemy === bestEnemy && d2 < bestD2)) {
           bestId = u.id; bestD2 = d2; bestEnemy = enemy;
         }
       }
-      if (bestId != null) return bestId;
+      if (bestId != null) {
+        if (opts && opts.meta) opts.meta.fallback = true;
+        return bestId;
+      }
     }
     return null;
   }
