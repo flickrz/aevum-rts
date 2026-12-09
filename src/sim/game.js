@@ -2525,7 +2525,24 @@ export class Game {
     for (const b of this.buildings) if (!b.dead && b.owner === e.owner && b.type === 'towncenter') tcs++;
     return tcs <= 1;
   }
-  deleteEntity(id) { const e = this.entities.get(id); if (!e || e.dead || e.owner < 0 || this.isLastTownCenter(e)) return false; if (e.kind === 'building') for (const q of e.queue.slice()) this._refundQ(e.owner, q); this._kill(e, null); return true; }
+  deleteEntity(id) {
+    const e = this.entities.get(id);
+    if (!e || e.dead || e.owner < 0 || this.isLastTownCenter(e)) return false;
+    if (e.kind === 'building') {
+      for (const q of e.queue.slice()) this._refundQ(e.owner, q);
+      if (!e.done) {
+        const d = BUILDINGS[e.type];
+        if (d && d.cost) {
+          const frac = !(e.progress > 0) ? 1 : Math.max(0, 1 - e.progress);
+          const ref = {};
+          for (const k in d.cost) { const a = Math.round(d.cost[k] * frac); if (a > 0) ref[k] = a; }
+          this._refund(e.owner, ref);
+        }
+      }
+    }
+    this._kill(e, null);
+    return true;
+  }
 
   // ---------- pathfinding ----------
   _findPath(sx, sz, gx, gz, half, owner) {

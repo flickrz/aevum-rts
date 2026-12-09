@@ -1482,6 +1482,20 @@ export class Renderer {
     return out;
   }
 
+  buildingsInRect(x0, y0, x1, y1, foundationsOnly = false) {
+    const out = [];
+    if (!this.game) return out;
+    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), ay = Math.min(y0, y1), by = Math.max(y0, y1);
+    const me = this.game.me ?? 0;
+    for (const e of this.game.buildings || []) {
+      if (!e || e.owner !== me || e.dead) continue;
+      if (foundationsOnly && e.done) continue;
+      const s = this.worldToScreen(e.x, this.groundY(e.x, e.z) + 0.3, e.z);
+      if (s.visible && s.x >= ax && s.x <= bx && s.y >= ay && s.y <= by) out.push(e.id);
+    }
+    return out;
+  }
+
   setSelection(ids) {
     if (this.entityView && this.entityView.setSelection) { try { this.entityView.setSelection(ids || []); } catch (e) { /* ignore */ } }
   }
