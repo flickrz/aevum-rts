@@ -104,6 +104,17 @@ ok(a.getVolume('voice') === 0.7 && a.getVolume('sfx') === 0, 'voice and sfx volu
 a.voice([4], 'move');
 ok(started === s0 + 1, 'voice plays when voice > 0 even if sfx === 0');
 
+console.log('web audio music (no HTMLAudioElement / media session)');
+const m0 = started;
+a.setVolume('music', 0.6);
+a.setMenuMusic(true);
+await sleep(25);
+ok(started === m0 + 1 && a._menuMus && a._menuMus.src && a._menuMus.src.loop === true, 'menu music plays through Web Audio BufferSource without Audio element');
+a.setMenuMusic(false);
+a.ctx.currentTime += 10;
+a._updateMusic();
+ok(a._menuMus && !a._menuMus.src, 'menu music stops and releases source after fade out');
+
 console.log('no network, no AudioContext');
 fetched.length = 0; timers.length = 0; failAll = true;
 ({ a, p } = make());
