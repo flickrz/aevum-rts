@@ -279,13 +279,18 @@ export class NetSession {
     this.t.on('sync', (d, from) => this._onSync(d, from));
     this.t.on('chat', (d, from, ident) => {
       if (!d || typeof d.text !== 'string') return;
+      const isTeam = !!d.team;
+      if (isTeam) {
+        const fromTeam = this._peerTeam(from), myTeam = this._peerTeam(this.t.id);
+        if (this.phase !== 'game' || fromTeam == null || myTeam == null || fromTeam !== myTeam) return;
+      }
       // the name of the sender's seat (or waiting place), else his verified account; the message's own name only
       // on a transport without identities (LAN)
       const s = this._slotOfPeer(from), st = this.start0 || this.state;
       const w = !s && st && Array.isArray(st.waiting) ? st.waiting.find(x => x.peer === from) : null;
       const who = !s && !w && this.verified ? this._who(null, from, ident) : null;
       const name = s ? s.name : w ? w.name : who ? who.name : this.verified ? '?' : String(d.name || '?').slice(0, 20);
-      const m = { from, name, text: clipChat(d.text) };
+      const m = { from, name, text: clipChat(d.text), team: isTeam };
       try { logChat({ room: this.room, name: m.name, text: m.text }); } catch { /* never let logging break the chat */ }
       this.emit('chat', m);
     });
@@ -750,12 +755,19 @@ export class NetSession {
     return true;
   }
 
+  _peerTeam(peer) {
+    const s = this._slotOfPeer(peer);
+    return s && !s.spectator && Number.isInteger(s.team) ? s.team : null;
+  }
+
   // opts.shot: a screenshot (JPEG data URL) for a @claude line; it goes only to the sender's cloud log, never the room
+  // opts.team: deliver only to teammates in the current match
   chat(text, opts) {
     text = clipChat(String(text || '').trim()); if (!text) return;
-    this._send('chat', { name: this.name, text });
+    const team = !!(opts && opts.team && this.phase === 'game' && this._peerTeam(this.t.id) != null);
+    this._send('chat', team ? { name: this.name, text, team: true } : { name: this.name, text });
     try { logChat({ room: this.room, name: this.name, text, mine: true, shot: opts && opts.shot }); } catch { /* never let logging break the chat */ }
-    this.emit('chat', { from: this.t.id, name: this.name, text });
+    this.emit('chat', { from: this.t.id, name: this.name, text, team });
   }
 
   static cfgFrom(start, myPeer) {

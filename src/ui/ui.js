@@ -3379,18 +3379,27 @@ export class UI {
       head.append(tg, el('span', 'chattitle', tr('Sohbet · Enter: gönder · Esc: kapat')));
       const feed = el('div', 'chatfeed', '<div class="cspacer"></div>');
       const row = el('div', 'chatin');
+      const mode = el('button', 'chatmode hidden', tr('Herkes')); mode.type = 'button';
+      mode.title = tr('Sohbet kanalı: Herkes / Takım (Tab ile değiştir, ya da /t mesaj)');
+      mode.onmousedown = (ev) => ev.preventDefault();
+      mode.onclick = () => { this._click(); this._setChatTeam(!this._chatTeam); i.focus(); };
       const i = el('input', 'mpinput'); i.maxLength = FB_MAX; i.placeholder = tr('Mesaj yaz… (@claude: hata / öneri bildir)'); i.autocomplete = 'off'; i.spellcheck = false;
       // 📷: attach a screenshot of the game to the next @claude line (2026-11-25)
       const cam = el('button', 'chatshot', '📷'); cam.type = 'button'; cam.title = tr('Ekran görüntüsü ekle (yalnız @claude mesajlarına)');
       cam.setAttribute('aria-pressed', 'false');
       cam.onmousedown = (ev) => ev.preventDefault();
       cam.onclick = () => { this._click(); this._chatShot = !this._chatShot; cam.classList.toggle('on', this._chatShot); cam.setAttribute('aria-pressed', String(this._chatShot)); i.focus(); };
-      row.append(withMention(i), cam);
+      row.append(mode, withMention(i), cam);
       d.append(head, feed, row);
       const stop = (ev) => ev.stopPropagation();
       i.addEventListener('keyup', stop); i.addEventListener('keypress', stop);
       i.onkeydown = (ev) => {
         ev.stopPropagation();
+        if (ev.key === 'Tab' && this._canTeamChat()) {
+          ev.preventDefault();
+          this._setChatTeam(!this._chatTeam);
+          return;
+        }
         if (ev.key === 'Enter') {
           ev.preventDefault();
           const raw = i.value.trim();
@@ -3407,19 +3416,47 @@ export class UI {
       d.addEventListener('wheel', (ev) => ev.stopPropagation(), { passive: true });
       window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && this.chatOpen && document.activeElement !== i) this.closeChat(); }, true);
       this.hudEl.append(d);
-      Object.assign(this, { chatDock: d, chatFeed: feed, chatInput: i, chatBadge: tg.querySelector('.chatbadge') });
-      this.chatOpen = false; this.chatUnread = 0;
+      Object.assign(this, { chatDock: d, chatFeed: feed, chatInput: i, chatModeBtn: mode, chatBadge: tg.querySelector('.chatbadge') });
+      this.chatOpen = false; this.chatUnread = 0; this._chatTeam = false;
+      this._syncChatMode();
     }
     if (this._chatSess !== this._chatKey()) this._chatReset();
     return this.chatDock;
   }
+  _canTeamChat() {
+    const s = this.app?.net, g = this.game;
+    if (!s || !g || !g.mp) return false;
+    const p = g.players?.[this._me()];
+    return !!(p && !p.spectator);
+  }
+  _setChatTeam(on) {
+    this._chatTeam = !!on && this._canTeamChat();
+    this._syncChatMode();
+  }
+  _syncChatMode() {
+    const can = this._canTeamChat();
+    if (!can) this._chatTeam = false;
+    const b = this.chatModeBtn, i = this.chatInput;
+    if (b) {
+      b.classList.toggle('hidden', !can);
+      b.classList.toggle('team', !!this._chatTeam);
+      b.textContent = this._chatTeam ? tr('Takım') : tr('Herkes');
+      b.setAttribute('aria-pressed', String(!!this._chatTeam));
+    }
+    if (i) {
+      i.placeholder = this._chatTeam
+        ? tr('Takıma yaz… (Tab: Herkes)')
+        : (can ? tr('Mesaj yaz… (Tab: Takım · @claude: hata / öneri)') : tr('Mesaj yaz… (@claude: hata / öneri bildir)'));
+    }
+  }
   _chatReset() {
-    this._chatSess = this._chatKey(); this.chatLog = []; this.chatUnread = 0;
+    this._chatSess = this._chatKey(); this.chatLog = []; this.chatUnread = 0; this._chatTeam = false;
     if (this.chatFeed) this.chatFeed.innerHTML = '<div class="cspacer"></div>';
     this._chatBadge();
+    this._syncChatMode();
     if (this.chatFeed) this._chatPush({ sys: true, text: tr('💬 Hata ya da önerin mi var? Enter ile sohbeti aç, @claude yazıp gönder; geliştiriciye gider.') });
   }
-  // a line typed into the chat -> true when it was sent. Multiplayer: to everyone in the room. Single player: only
+  // a line typed into the chat -> true when it was sent. Multiplayer: to everyone in the room (or teammates only). Single player: only
   // @claude lines go anywhere (the cloud chat log, read with tools/read-chatlog.mjs --claude)
   _chatSend(t) {
     if (/^\/(resign|ff|surrender|teslim)\s*$/i.test(t)) {
@@ -3428,11 +3465,15 @@ export class UI {
       this._askSurrender();
       return true;
     }
+    let team = !!this._chatTeam && this._canTeamChat();
+    const pm = t.match(/^(?:\/(?:t|takim|takım|team)\s+|\*\s*)(.+)$/i);
+    if (pm && this._canTeamChat()) { team = true; t = pm[1].trim(); if (!t) return false; }
     const s = this.app.net, fb = /@claude/i.test(t);
     // the screenshot is taken only when a @claude line is sent with 📷 on; then 📷 turns off again
     const shot = fb && this._chatShot ? safe(() => this.app.renderer?.snapshot?.()) || null : null;
     if (fb && this._chatShot) { this._chatShot = false; const b = this.chatDock?.querySelector('.chatshot'); if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }
-    if (s) safe(() => (s.chat || s.sendChat || s.say)?.call(s, t, shot ? { shot } : undefined));
+    const opts = (team || shot) ? Object.assign({}, team ? { team: true } : null, shot ? { shot } : null) : undefined;
+    if (s) safe(() => (s.chat || s.sendChat || s.say)?.call(s, t, opts));
     else if (fb) {
       this._chatPush({ mine: true, text: t });
       safe(() => logChat({ room: 'TEK', name: this._mpName() || '?', text: t, mine: true, shot }));
@@ -3476,10 +3517,11 @@ export class UI {
     const mine = !m.sys && (!!m.mine || (m.from != null && m.from === safe(() => s.id)));
     let pid = mine ? this._me() : safe(() => s.pidOf?.get(m.from));
     const p = pid != null ? g?.players?.[pid] : null;
-    const line = el('div', 'cl' + (m.sys ? ' sys' : '') + (mine ? ' mine' : '') + ' new live');
+    const line = el('div', 'cl' + (m.sys ? ' sys' : '') + (mine ? ' mine' : '') + (m.team ? ' team' : '') + ' new live');
     line.append(el('span', 'ct'));
     line.firstChild.textContent = fmtTime(g?.time || 0);
     if (!m.sys) {
+      if (m.team) line.append(el('span', 'ctag', '[' + tr('Takım') + ']'));
       const watching = !!(p && ((p.defeated && !p.left && p.kind !== 'ai' && !p.isAI) || p.spectator));
       const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + (watching ? ' 👁' : '') + ':';
       if (watching) n.title = tr('İzliyor');
@@ -3541,6 +3583,7 @@ export class UI {
     if (!this.chatOpen) {
       this.chatOpen = true; d.classList.add('open');
       this.chatUnread = 0; this._chatBadge();
+      this._syncChatMode();
       this.chatFeed.scrollTop = this.chatFeed.scrollHeight;
     }
     this.chatInput?.focus();   // synchronously: keys typed right after Enter must land in the input, not the game

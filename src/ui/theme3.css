@@ -737,6 +737,11 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .chatdock.open .cl.new { animation: none; }
 .theme3 .chatdock.open .chatin { padding: 4px 8px 10px; }
 .theme3 .chatin .mpinput { font-size: 15px; }
+.theme3 #ui .chatmode { padding: 0 10px; border-radius: 10px; border: 1px solid var(--t3-card-edge); background: rgba(30, 31, 33, .65); color: var(--ink); font-size: 12.5px; font-weight: 700; }
+.theme3 #ui .chatmode:hover { background: rgba(58, 59, 62, .75); }
+.theme3 #ui .chatmode.team { border-color: rgba(94, 174, 247, .65); background: rgba(74, 168, 255, .24); color: #b5ddff; }
+.theme3 .cl.team { border-left: 2px solid #6cb8ff; padding-left: 7px; }
+.theme3 .cl .ctag { color: #8ac9ff; }
 
 /* ---------- bottom-left block: next age, minimap, resources ---------- */
 .theme3 .agepanel { padding: 9px 10px 10px 15px; border-top-width: 1px; }

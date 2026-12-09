@@ -114,6 +114,33 @@ try {
   ok(A.flare(33.3, 44.4) && !A.flare(1, 1), 'flare sent; a second one within 0.5 s is dropped');
   for (let i = 0; i < 40 && !fl; i++) await sleep(25);
   ok(fl && fl.pid === started[0].me && fl.name === 'Ali' && fl.x === 33.3 && fl.z === 44.4, 'teammate got the flare from Ali at (33.3, 44.4)');
+
+  // team chat: delivered to teammates (with team: true) and NEVER relayed to opponents
+  const T1 = new NetSession(new WSTransport(BASE), { name: 'A1' });
+  const T2 = new NetSession(new WSTransport(BASE), { name: 'A2' });
+  const T3 = new NetSession(new WSTransport(BASE), { name: 'B1' });
+  let tStarted = [false, false, false];
+  [T1, T2, T3].forEach((s, i) => s.on('start', () => { tStarted[i] = true; }));
+  const tCode = await T1.host();
+  await T2.join(tCode); await T3.join(tCode);
+  T2.setTeam(1); T3.setTeam(2); T2.setReady(true); T3.setReady(true);
+  for (let i = 0; i < 50 && !T1.canStart().ok; i++) await sleep(50);
+  T1.start();
+  for (let i = 0; i < 50 && !(tStarted[0] && tStarted[1] && tStarted[2]); i++) await sleep(50);
+  ok(tStarted[0] && tStarted[1] && tStarted[2], 'team chat room started with 2 allies + 1 opponent');
+  const got2 = [], got3 = [], raw3 = [];
+  T2.on('chat', m => got2.push(m));
+  T3.on('chat', m => got3.push(m));
+  T3.t.on('chat', d => raw3.push(d));
+  T1.chat('gizli saldiri', { team: true });
+  T1.chat('herkese selam');
+  for (let i = 0; i < 40 && (got2.length < 2 || got3.length < 1); i++) await sleep(25);
+  await sleep(100);
+  ok(got2.some(m => m.text === 'gizli saldiri' && m.team === true), 'teammate received team chat with team flag');
+  ok(got2.some(m => m.text === 'herkese selam' && !m.team), 'teammate received all chat');
+  ok(got3.length === 1 && got3[0].text === 'herkese selam' && !got3[0].team, 'opponent received only all chat');
+  ok(!raw3.some(d => d && d.text === 'gizli saldiri'), 'relay never sent team chat packet to opponent');
+  T1.close(); T2.close(); T3.close();
   A.close(); B.close();
 } catch (e) {
   failed++; console.log('  FAIL ' + (e && e.stack || e));
