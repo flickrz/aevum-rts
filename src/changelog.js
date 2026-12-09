@@ -4,6 +4,28 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.26', date: '2026-12-09', title: 'Ses Ayarı, Takım Sohbeti ve Özel Odalar',
+    items: [
+      'Ayarlara ayrı bir Birim Sesleri kaydırıcısı ve kapatma düğmesi geldi: müziği ve efektleri açık bırakıp sadece askerlerin ve köylülerin konuşmalarını kısabilir ya da kapatabilirsin.',
+      'Bina taşıma alanı 3 kat genişledi: bir bina artık ilk kurulduğu yerin 36 kare çevresine taşınabilir (önceden 12).',
+      'Ana menüdeki Haftanın Oyuncuları ve Rank Sıralaması listelerinde bir oyuncuya tıklayınca profili açılıyor.',
+      'İskele yerleştirirken görünen şablon artık iskelenin gerçek boyutunda ve iskele gibi görünüyor.',
+      'Üst üste ya da yan yana çift sur çekildiğinde surdaki kapı artık kaybolmuyor.',
+      'Sur ve bina temelleri artık kutu çizerek ve çift tıklayarak toplu seçilebiliyor; henüz yapılmamış bir temeli silince harcanan kaynak geri geliyor.',
+      'Dolu bir ağıla (6 köylü) gönderilen fazla köylüler artık orada boşta beklemiyor: ağılın dolu olduğu yazıyor.',
+      'Seçili kapıya kilitle ve aç düğmesi geldi, birden fazla kapı birlikte açılıp kilitlenebiliyor.',
+      'Oyun müziği artık telefonda ve bilgisayarda medya oynatıcı kartı olarak görünmüyor.',
+      'Kamera hareket ederken bina ve birim gölgelerinin kenarlarındaki titreme giderildi.',
+      'Çok oyunculu maçlarda takım sohbeti: sohbet kutusundaki düğmeyle mesajını sadece takım arkadaşlarına gönderebilirsin, rakipler görmez.',
+      'Nakliye gemisi seçilince içindeki birimler can çubuklarıyla birlikte görünüyor.',
+      'Bir oyuncu yenildiğinde, oyundan ayrıldığında ya da teslim olduğunda ekranın üstünde büyük ve net bir uyarı çıkıyor.',
+      'Tek oyunculu maçlarda oyun hızı 1x, 1.5x ve 2x arasında değiştirilebiliyor (üst bar ve duraklat menüsü).',
+      'Çok teknolojisi olan binalarda Hepsini Araştır düğmesi geldi; bir teknolojiye Shift ile tıklamak da gücünün yettiği tüm teknolojileri sıraya koyar.',
+      'Çok oyunculuda Özel Oda kurulabiliyor: oda listesinde görünmez, sadece davetle ya da oda koduyla girilir.',
+      'Bina ve teknoloji açıklamaları tamamlandı: binanın resminin üstüne ve üretim sırasındaki öğelere gelince ne işe yaradığı yazıyor.',
+    ],
+  },
+  {
     v: '0.9.25', date: '2026-12-07', title: 'Gece Revizesi: Taşıma Sınırı ve Onlarca Düzeltme',
     thanks: ['ireliawesome'],
     items: [
