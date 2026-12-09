@@ -3169,8 +3169,8 @@ export class EntityView {
   setGhost(spec) {
     const old = this.ghosts || (this.ghosts = []);
     const specs = !spec ? [] : Array.isArray(spec) ? spec : [spec];
-    const free = new Map();   // 'type|age|mask' -> the ghosts of the last call
-    for (const g of old) { if (!g) continue; const k = g.type + '|' + g.age + '|' + g.mask, l = free.get(k); if (l) l.push(g); else free.set(k, [g]); }
+    const free = new Map();   // 'type|age|mask|glb' -> the ghosts of the last call
+    for (const g of old) { if (!g) continue; const k = g.type + '|' + g.age + '|' + g.mask + '|' + (g.glb ? 1 : 0), l = free.get(k); if (l) l.push(g); else free.set(k, [g]); }
     const pool = this.ghosts = [];
     let extra = null;
     if (specs.length > 1 || (specs[0] && MASKED[specs[0].type])) {
@@ -3178,35 +3178,49 @@ export class EntityView {
       const N = this.game.map.size; extra = new Set();
       for (const s of specs) if (s && MASKED[s.type]) extra.add(s.tz * N + s.tx);
     }
+    const cur = this._sizes || (this._sizes = { towncenter: 4, house: 2, farm: 3, barracks: 3, archery: 3, stable: 3, blacksmith: 3, market: 3, storage: 2, tower: 1, wall: 1, gate: 1, university: 3, castle: 4, siege: 3, factory: 4, mill: 3, lumbercamp: 2, minecamp: 2, temple: 3, academy: 3, bank: 3, dock: 7, pasture: 3, station: 3, rail: 1 });
     const meId = this._me(), age = this._age(meId);
     try { for (let i = 0; i < specs.length; i++) {
       const sp = specs[i]; if (!sp) continue;
-      const mask = extra ? this._maskOf({ type: sp.type, tx: sp.tx, tz: sp.tz, owner: meId }, extra) : 0;
-      const fl = free.get(sp.type + '|' + age + '|' + mask);
+      const def = BUILDINGS && BUILDINGS[sp.type];
+      const size = sp.size || (def && def.size) || cur[sp.type] || 2, bs = (def && def.baseSize) || size;
+      const mask = extra ? this._maskOf({ type: sp.type, tx: sp.tx, tz: sp.tz, size, owner: meId }, extra) : 0;
+      const glb = sp.type === 'dock' ? (hasSea(dockFile(age)) ? 1 : 0) : (hasGlb(glbKey(sp.type), age) ? 1 : 0);
+      const fl = free.get(sp.type + '|' + age + '|' + mask + '|' + glb);
       let g = pool[i] = fl && fl.length ? fl.pop() : null;
       if (!g) {
-        const cur = this._sizes || (this._sizes = { towncenter: 4, house: 2, farm: 3, barracks: 3, archery: 3, stable: 3, blacksmith: 3, market: 3, storage: 2, tower: 1, wall: 1, gate: 1, university: 3, castle: 4, siege: 3, factory: 4 });
-        const def = BUILDINGS && BUILDINGS[sp.type];
-        Object.assign(cur, { mill: 3, lumbercamp: 2, minecamp: 2, temple: 3, academy: 3, bank: 3, dock: 3, pasture: 3, station: 3, rail: 1 });
-        const size = sp.size || (def && def.size) || cur[sp.type] || 2, bs = (def && def.baseSize) || size;
         const root = makeBuilding(sp.type, bs, age, this._color(meId), mask);
         if (size !== bs) {
           root.scale.setScalar(size / bs);   // (the model at its design size, scaled to the footprint)
           if (root.userData.dockM) { root.userData.dockM.scale.divideScalar(size / bs); root.userData.dockM.position.y /= size / bs; }
         }
+        if (root.userData.dockM) {
+          const dm = root.userData.dockM;
+          root.userData.dockBaseScale = dm.scale.clone();
+          root.userData.dockBaseY = dm.position.y;
+          root.userData.dockBaseRy = root.userData.dockRy;
+        }
         // (a pasture's sheep as big as in the placed pen: see pastureSheepK)
         if (root.userData.live && root.userData.live.userData.sheep) { const shk = pastureSheepK(size / bs); for (const sh of root.userData.live.userData.sheep) sh.scale.setScalar(shk); }
-        root.userData.size = size; root.userData.scaf.visible = false;
+        root.userData.size = size; root.userData.bs = bs; root.userData.scaf.visible = false;
         // the plot it takes: the same square a selected building shows (green / red with the ghost)
         // (the shared cached square: disposeBaked leaves it alone; drawn at the design size, the root scales it to the plot)
         const ol = new THREE.Mesh(sqGeo(size), GHM[0]); ol.scale.setScalar(bs / size); ol.position.y = .14; root.add(ol);
         root.traverse(o => { if (o.isMesh || o.isInstancedMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 8; } });
         this.scene.add(root);
-        g = pool[i] = { root, type: sp.type, age, mask, valid: null };
+        g = pool[i] = { root, type: sp.type, age, mask, glb, valid: null };
       }
       const valid = !!sp.valid;
       if (valid !== g.valid) { g.valid = valid; const m = GHM[valid ? 0 : 1]; g.root.traverse(o => { if (o.isMesh) o.material = m; }); }
       const s = g.root.userData.size, x = sp.tx + s / 2, z = sp.tz + s / 2;
+      if (g.root.userData.dockM) {
+        const U = g.root.userData, dm = U.dockM, bsz = U.bs || bs;
+        dm.scale.copy(U.dockBaseScale);
+        dm.position.set(0, U.dockBaseY, 0);
+        dm.rotation.y = U.dockBaseRy;
+        U.dockRy = U.dockBaseRy;
+        dockPush(this.game.map, { x, z, tx: sp.tx, tz: sp.tz, size: s }, U, bsz, s / bsz);
+      }
       g.root.visible = true;
       g.root.position.set(x, sp.type === 'dock' ? dockY(this.game.map, x, z, sp.tx, sp.tz, s) + .03 : this.game.map.heightAt(x, z) + .03, z);
       g.root.rotation.y = bYaw(sp.type, sp.rot != null ? sp.rot : this._ghostRot);
@@ -3220,7 +3234,8 @@ export class EntityView {
     pool.length = used;
     let spare = 0;
     for (const l of free.values()) for (const g of l) {
-      if ((!used || (MASKED[g.type] && g.age === age)) && spare < GHOST_SPARE) { spare++; g.root.visible = false; pool.push(g); }
+      const stale = !g.glb && (g.type === 'dock' ? hasSea(dockFile(age)) : hasGlb(glbKey(g.type), age));
+      if (!stale && (!used || (MASKED[g.type] && g.age === age)) && spare < GHOST_SPARE) { spare++; g.root.visible = false; pool.push(g); }
       else { this.scene.remove(g.root); disposeBaked(g.root); }
     }
   }
