@@ -42,6 +42,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d13; col
 .pause-info:empty { display: none; }
 .frow input[type=range] { flex: 1; accent-color: var(--gold); }
 .frow .val { width: 40px; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
+.frow .vol-mute { flex: 0 0 28px; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--gold); }
+.frow .vol-mute:hover { border-color: var(--gold); background: rgba(232,194,106,.14); }
+.frow .vol-mute.muted { color: var(--dim); opacity: .7; }
+.frow .vol-mute svg { width: 16px; height: 16px; fill: currentColor; }
 .savelist { text-align: left; max-height: 320px; overflow: auto; }
 .saveitem { display: flex; justify-content: space-between; padding: 11px 14px; margin: 6px 0; border: 1px solid rgba(255,255,255,.1); border-radius: 7px; cursor: pointer; background: rgba(255,255,255,.03); }
 .saveitem:hover { border-color: var(--gold); background: rgba(232,194,106,.1); }

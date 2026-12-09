@@ -99,8 +99,8 @@ const REST_PAR = 3, REST_PAR_NOW = 12;   // files at a time: in the background /
 const AMBIENT = { water: 'amb_water', forest: 'amb_forest', village: 'amb_village', meadow: 'amb_meadow' };
 // (owner 2026-11-23: the meadow's wind got tiring after a while) meadow halved
 const AMB_MAX = { forest: 0.16, village: 0.13, meadow: 0.05 };
-const CATS = ['master', 'sfx', 'ambient', 'ui', 'music'];
-const DEFAULT_VOL = { master: 0.8, sfx: 0.9, ambient: 0.5, ui: 0.7, music: 0.7 };
+const CATS = ['master', 'sfx', 'voice', 'ambient', 'ui', 'music'];
+const DEFAULT_VOL = { master: 0.8, sfx: 0.9, voice: 0.9, ambient: 0.5, ui: 0.7, music: 0.7 };
 // battle music (owner 2026-11-23): starts when an enemy attacks you, stays under the game, fades out a while after the
 // fighting stops. MUSIC_LEVEL is the track's own level under the 'music' volume; the file streams (no 60 MB decode).
 const BATTLE_TRACK = 'music/empires-at-war.m4a';
@@ -167,7 +167,7 @@ export class AudioManager {
           out = comp;
         } catch (e) { /* ignore */ }
         this.gains.master.connect(out);
-        for (const c of ['sfx', 'ambient', 'ui', 'music']) {
+        for (const c of ['sfx', 'voice', 'ambient', 'ui', 'music']) {
           this.gains[c] = ctx.createGain();
           this.gains[c].connect(this.gains.master);
         }
@@ -250,7 +250,7 @@ export class AudioManager {
   _syncAudioSession() {
     if (typeof navigator === 'undefined' || !navigator.audioSession) return;
     const v = this.volumes;
-    const want = (v.master > 0 && (v.sfx > 0 || v.music > 0 || v.ambient > 0)) ? 'playback' : 'ambient';
+    const want = (v.master > 0 && (v.sfx > 0 || v.voice > 0 || v.music > 0 || v.ambient > 0)) ? 'playback' : 'ambient';
     if (navigator.audioSession.type !== want) {
       try { navigator.audioSession.type = want; } catch (e) { /* ignore */ }
     }
@@ -477,6 +477,7 @@ export class AudioManager {
     try {
       const ctx = this.ctx, g = this.game;
       if (!ctx || ctx.state !== 'running' || this.background || this.demo || !g || !ids || !ids.length) return;
+      if (this.volumes.voice <= 0 || this.volumes.master <= 0) return;
       let u = null;
       for (const id of ids) { const e = g.getEntity(id); if (e && e.kind === 'unit' && !e.dead && this._isMine(e.owner)) { u = e; break; } }
       if (!u) return;
@@ -509,7 +510,7 @@ export class AudioManager {
       if (v.src) { try { v.src.stop(); } catch (e) { /* */ } }
       const src = ctx.createBufferSource(), gn = ctx.createGain();
       src.buffer = buf; gn.gain.value = 0.85;
-      src.connect(gn); gn.connect(this.gains.sfx);
+      src.connect(gn); gn.connect(this.gains.voice || this.gains.sfx);
       src.onended = () => { try { gn.disconnect(); } catch (e) { /* */ } if (v.src === src) v.src = null; };
       src.start(now);
       v.src = src; v.at = now; v.end = now + buf.duration;

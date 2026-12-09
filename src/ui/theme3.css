@@ -287,6 +287,9 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .menu-box > .frow { min-height: 46px; margin: 0; padding: 5px 0; box-sizing: border-box; border-bottom: 1px solid rgba(201, 160, 86, .13); }
 .theme3 .menu-box > .frow > label { flex-basis: 170px; font-size: 14.5px; color: var(--ink); }
 .theme3 .menu-box > .frow .val { font-size: 15px; }
+.theme3 #ui .frow .vol-mute { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border-radius: 7px; border: 1px solid var(--t3-card-edge); background: var(--t3-card); color: var(--gold2); }
+.theme3 #ui .frow .vol-mute:hover { border-color: var(--gold); background: rgba(201, 160, 86, .16); }
+.theme3 #ui .frow .vol-mute.muted { color: var(--muted); opacity: .75; }
 .theme3 .menu-box > .frow .seg button { padding: 8px 4px; font-size: 14px; }
 
 /* ---------- Güncellemeler: the list scrolls, "Geri" stays at the top (the second one below is not needed) ---------- */

@@ -866,16 +866,34 @@ export class UI {
   }
   // opts.noLang: no language row (the lobby modal: switching the language reloads the page and leaves the room)
   _settingsBody(parent, opts = {}) {
-    const vols = [['master', tr('Ana Ses')], ['sfx', tr('Efektler')], ['ambient', tr('Ortam')], ['music', tr('Müzik')], ['ui', tr('Arayüz Sesi')]];
+    const vols = [['master', tr('Ana Ses')], ['sfx', tr('Efektler')], ['voice', tr('Birim Sesleri')], ['ambient', tr('Ortam')], ['music', tr('Müzik')], ['ui', tr('Arayüz Sesi')]];
+    const icoOn = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+    const icoOff = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
     for (const [cat, label] of vols) {
       const cur = Math.round((this.settings.vol[cat] ?? 0.8) * 100);
-      const row = el('div', 'frow', `<label>${label}</label><input type="range" min="0" max="100" value="${cur}"><span class="val">${cur}</span>`);
-      const inp = row.querySelector('input'), val = row.querySelector('.val');
-      inp.oninput = () => {
-        val.textContent = inp.value; this.settings.vol[cat] = inp.value / 100;
-        safe(() => this.app.audio?.setVolume(cat, inp.value / 100)); this._saveSettings();
+      let prev = cur > 0 ? cur : 80;
+      const row = el('div', 'frow', `<label>${label}</label><button type="button" class="vol-mute${cur === 0 ? ' muted' : ''}" aria-pressed="${cur === 0 ? 'true' : 'false'}">${cur === 0 ? icoOff : icoOn}</button><input type="range" min="0" max="100" value="${cur}"><span class="val">${cur}</span>`);
+      const mbtn = row.querySelector('.vol-mute'), inp = row.querySelector('input'), val = row.querySelector('.val');
+      const syncMute = (v) => {
+        const muted = v <= 0;
+        mbtn.classList.toggle('muted', muted);
+        mbtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+        mbtn.title = muted ? tr('Sesi aç') : tr('Sesi kapat');
+        mbtn.setAttribute('aria-label', mbtn.title);
+        mbtn.innerHTML = muted ? icoOff : icoOn;
       };
+      syncMute(cur);
+      const applyVol = (v) => {
+        const n = Math.max(0, Math.min(100, Math.round(v)));
+        if (n > 0) prev = n;
+        inp.value = n; val.textContent = n;
+        this.settings.vol[cat] = n / 100;
+        syncMute(n);
+        safe(() => this.app.audio?.setVolume(cat, n / 100)); this._saveSettings();
+      };
+      inp.oninput = () => applyVol(inp.value);
       inp.onchange = () => { if (cat === 'ui') this._click(); };
+      mbtn.onclick = () => { applyVol(+inp.value > 0 ? 0 : prev); if (cat === 'ui' && +inp.value > 0) this._click(); };
       parent.append(row);
     }
     const row = el('div', 'frow', `<label>${tr('Grafik Kalitesi')}</label>`);
@@ -982,7 +1000,7 @@ export class UI {
     return b;
   }
   _loadSettings() {
-    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
+    const def = { vol: { master: 0.8, sfx: 0.8, voice: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
     try { const o = JSON.parse(localStorage.getItem('aevum.settings')); if (o && o.vol) return { ...def, ...o, vol: { ...def.vol, ...o.vol } }; } catch (e) { /* ignore */ }
     return def;
   }
