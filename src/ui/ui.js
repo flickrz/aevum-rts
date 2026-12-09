@@ -2174,6 +2174,27 @@ export class UI {
     }
     const queuedTech = new Set();
     for (const b of safe(() => g.buildingsOf(this._me()), [])) for (const q of b.queue || []) if (q.kind === 'tech') queuedTech.add(q.id);
+    const availTechs = [];
+    for (const tid of bd.researches || []) {
+      const t = TECHS[tid]; if (!t) continue;
+      if (!p.techs?.has(tid) && !queuedTech.has(tid) && !later(t.age) && safe(() => g.isUnlocked(this._me(), 'tech', tid), true)) availTechs.push(tid);
+    }
+    const queueAllTechs = (firstId = null) => {
+      const order = firstId ? [firstId, ...availTechs.filter((x) => x !== firstId)] : availTechs.slice();
+      const rem = Object.assign({}, p.res || {});
+      let any = false;
+      for (const id of order) {
+        const tc = TECHS[id]?.cost || {};
+        let can = true;
+        for (const k in tc) if ((rem[k] || 0) < tc[k]) { can = false; break; }
+        if (!can) continue;
+        if (pool.some((b) => safe(() => g.research(b.id, id), false))) {
+          for (const k in tc) rem[k] = (rem[k] || 0) - tc[k];
+          any = true;
+        }
+      }
+      return any;
+    };
     for (const tid of bd.researches || []) {
       // a researched / queued tech leaves its slot empty, so the others keep their place and hotkey (2026-11-17
       // playtest: "the blacksmith's upgrades shift when one disappears")
@@ -2181,14 +2202,23 @@ export class UI {
       if (p.techs?.has(tid) || queuedTech.has(tid)) { put(false); continue; }
       if (later(t.age)) { put(false); continue; }
       put({
-        icon: t.icon || ico('x-tech'), name: tr(t.name), cost: t.cost, time: t.time * QUEUE_TIME_MUL / sb, desc: tr(t.desc),
+        icon: t.icon || ico('x-tech'), name: tr(t.name), cost: t.cost, time: t.time * QUEUE_TIME_MUL / sb,
+        desc: tr(t.desc) + (availTechs.length >= 2 ? tr(' · Shift: uygun tüm araştırmaları sıraya al') : ''),
         check: () => {
           if (!safe(() => g.isUnlocked(this._me(), 'tech', tid), true)) return { ok: false, locked: true, reason: tr('Gerekli çağ: ') + (tr(AGES[t.age]?.name) || t.age) };
           if (!afford(t.cost)) return { ok: false, reason: tr('Yetersiz kaynak') };
           return { ok: true };
         },
-        run: () => pool.some((b) => safe(() => g.research(b.id, tid), false)),
+        run: () => (this.app.input?.shift && availTechs.length >= 2 ? queueAllTechs(tid) : pool.some((b) => safe(() => g.research(b.id, tid), false))),
       });
+    }
+    if (availTechs.length >= 2 && slots[11] === null) {
+      put({
+        icon: ico('x-tech'), lbl: tr('Tümü'), name: tr('Tümünü Araştır'),
+        desc: tr('Bu binadaki kaynağının yettiği tüm araştırmaları sıraya alır ({0} araştırma). Herhangi bir araştırmaya Shift+tık da aynısını yapar.', availTechs.length),
+        check: () => (availTechs.some((id) => afford(TECHS[id]?.cost)) ? { ok: true } : { ok: false, reason: tr('Yetersiz kaynak') }),
+        run: () => queueAllTechs(null),
+      }, 11);
     }
     if (e.type === 'towncenter') {
       if (p.age < AGES.length - 1 && !pool.some((b) => (b.queue || []).some((q) => q.kind === 'age'))) {
