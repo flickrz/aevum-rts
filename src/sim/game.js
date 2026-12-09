@@ -4451,7 +4451,7 @@ export class Game {
           else this.events.emit('notify', meSpec ? { text: tr('{0} uygarlığı yıkıldı!', p.name), type: 'info' } : this.isAlly(p.id, this.me) ? { text: tr('Bir müttefik uygarlık yıkıldı!'), type: 'warn' } : { text: tr('Bir rakip uygarlık yıkıldı!'), type: 'good' });
         }
         if (p.id === this.me) this.reveal = true;
-        this.events.emit('playerDefeated', { id: p.id, team: p.team });
+        this.events.emit('playerDefeated', { id: p.id, team: p.team, left: !!p.left });
       }
     }
     // a team is out when none of its players has a building that trains units; the match ends when one team remains

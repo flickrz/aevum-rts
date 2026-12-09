@@ -460,6 +460,7 @@ export class UI {
   showMenu() {
     this._stopHold();
     this._clearNetBanner();
+    this._clearPlayerBanner();
     this.mode = 'menu';
     this.menuEl.classList.remove('hidden');
     this.hudEl.classList.add('hidden');
@@ -1086,6 +1087,15 @@ export class UI {
       if (p.owner === this._me()) { if (!p.dev) this.showAgeUp(p.age); }   // (developer mode switches skip the cinematic; game.js emits the single notify toast for allies/rivals)
       this.cardSig = null;
     });
+    this._leftBannered = new Set();
+    on('playerDefeated', (p) => {
+      const id = p.id;
+      if (id == null) return;
+      const nm = this._pname(id);
+      const kind = p.surrendered ? 'surrendered' : p.left ? 'left' : 'defeated';
+      if (kind === 'left' && this._leftBannered.has(nm)) return;
+      this.showPlayerBanner(nm, kind, PLAYER_COLORS[id] ?? null);
+    });
     on('gameOver', (p) => this.showGameOver(!!p.won));
     on('tribute', (p) => {
       const me = this._me(), t = `${p.amount} ${RES_ICON[p.res] || ''} ${RES_NAME[p.res] || p.res}`;
@@ -1119,6 +1129,7 @@ export class UI {
       if (this.tut && this.saveBtn) this.saveBtn.style.display = 'none';
     }
     this._clearNetBanner();
+    this._clearPlayerBanner();
     this.scoreSig = null;
     if (this.mode !== 'hud') this.showHUD();
   }
@@ -3337,6 +3348,37 @@ export class UI {
     if (this._isInMultiplayer()) return;
     import('./friends-ui.js').then((x) => x.showInvite(this, m)).catch((e) => console.warn(e));
   }
+  _clearPlayerBanner() {
+    if (this._plBannerT) { clearTimeout(this._plBannerT); this._plBannerT = 0; }
+    if (this._plBannerEl) { this._plBannerEl.remove(); this._plBannerEl = null; }
+  }
+  showPlayerBanner(name, kind = 'defeated', color = null) {
+    const host = this.hudEl || this.root;
+    if (!host) return;
+    const nm = String(name || tr('Bir oyuncu'));
+    const text = kind === 'surrendered'
+      ? tr('{0} teslim oldu!', nm)
+      : kind === 'left'
+        ? tr('{0} oyundan ayrıldı!', nm)
+        : tr('{0} yenildi!', nm);
+    if (this._plBannerT) { clearTimeout(this._plBannerT); this._plBannerT = 0; }
+    if (!this._plBannerEl || !this._plBannerEl.isConnected) {
+      this._plBannerEl = el('div', 'plbanner panel');
+      host.append(this._plBannerEl);
+    }
+    const b = this._plBannerEl;
+    b.className = 'plbanner panel ' + kind;
+    const dot = color != null ? `<i class="plb-dot" style="background:${typeof color === 'number' ? hex(color) : esc(String(color))}"></i>` : '';
+    b.innerHTML = `${dot}<span class="plb-txt">${esc(text)}</span>`;
+    void b.offsetWidth;
+    b.classList.add('show');
+    this._plBannerT = setTimeout(() => {
+      if (this._plBannerEl !== b) return;
+      b.classList.remove('show');
+      b.classList.add('out');
+      this._plBannerT = setTimeout(() => { if (this._plBannerEl === b) this._clearPlayerBanner(); }, 350);
+    }, 4500);
+  }
   _clearNetBanner() {
     if (this._netTimer) { clearTimeout(this._netTimer); this._netTimer = 0; }
     if (this.netEl) { this.netEl.remove(); this.netEl = null; }
@@ -3351,6 +3393,11 @@ export class UI {
       if (st.type === 'peerLeft') {
         // if we were only waiting on the player who just left, clear the stall banner right away
         if (this.netEl && this._netType === 'stall' && Array.isArray(this._netWait) && this._netWait.length <= 1 && (!this._netWait.length || this._netWait[0] === st.name)) this._clearNetBanner();
+        const nm = st.name || tr('Bir oyuncu');
+        if (!this._leftBannered) this._leftBannered = new Set();
+        this._leftBannered.add(nm);
+        const pid = st.pid != null ? st.pid : (this.app?.game?.players || []).findIndex((x) => x && x.name === nm);
+        this.showPlayerBanner(nm, 'left', pid >= 0 ? (PLAYER_COLORS[pid] ?? null) : null);
         return;
       }
     }
