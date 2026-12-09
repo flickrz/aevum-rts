@@ -205,6 +205,7 @@ export default {
   "Birim Sesleri": "Unit Voices",
   "Sesi kapat": "Mute",
   "Sesi aç": "Unmute",
+  "Profil bulunamadı.": "Profile not found.",
   "Ortam": "Ambient",
   "Müzik": "Music",
   "Arayüz": "Interface",

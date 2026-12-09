@@ -257,6 +257,9 @@ console.log('Server integration (server.js /mp/tp/claim -> /mp/weekly)');
     const w1 = await (await fetch(base + '/mp/weekly')).json();
     ok(w1.players.length === 2 && w1.players[0].name === 'Ali' && w1.players[0].tp === 3 && w1.players[0].avatar === 'crown' && w1.players[1].name === 'Banu' && w1.players[1].tp === 1, 'GET /mp/weekly reflects server-granted TP in desc order');
     ok(!('fb' in w1.players[0]) && !('uid' in w1.players[0]) && !('email' in w1.players[0]), 'GET /mp/weekly exposes no uids or emails');
+    const wAuthRes = await fetch(base + '/mp/weekly', { headers: { 'X-Aevum-Ticket': A.ticket } });
+    const wAuth = await wAuthRes.json();
+    ok(wAuthRes.status === 200 && /private/.test(wAuthRes.headers.get('cache-control') || '') && wAuth.players[0].fb === 'fbA' && wAuth.players[1].fb === 'fbB', 'GET /mp/weekly with ticket includes fb ids with private cache');
 
     // Graceful stop flushes weekly file; fresh server loads it back
     srv.kill('SIGINT');

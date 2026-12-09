@@ -386,6 +386,10 @@ const LEAVE_MS = 1200, LEAVE_WAIT = 1600;   // the relay's leave time in this te
     const lbTxt = await lbRes.text(); const lb = JSON.parse(lbTxt);
     ok(lbRes.status === 200 && lb.players.length === 2 && lb.players[0].name === 'Ali' && lb.players[1].name === 'Banu' && lb.players[0].tier === 'bronz', '/mp/ranks: the placed accounts by rating');
     ok(!/fb[A-D]/.test(lbTxt) && !/"fb"|"uid"/.test(lbTxt), '/mp/ranks: no account ids in the reply');
+    // authenticated leaderboard: includes fb ids so players can click to open profiles
+    const lbAuthRes = await fetch(base + '/mp/ranks', { headers: { 'X-Aevum-Ticket': A.ticket } });
+    const lbAuth = await lbAuthRes.json();
+    ok(lbAuthRes.status === 200 && /private/.test(lbAuthRes.headers.get('cache-control') || '') && lbAuth.players[0].fb === 'fbA' && lbAuth.players[1].fb === 'fbB', '/mp/ranks with ticket includes fb ids with private cache');
     // the owner resets a rank (by name); others cannot
     ok((await post('/mp/admin/rank-reset', B.ticket, { name: 'Banu' })).status === 403, 'rank-reset: not the owner -> 403');
     ok((await post('/mp/admin/rank-reset', null, { name: 'Banu' })).status === 401, 'rank-reset: no ticket -> 401');
