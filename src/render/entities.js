@@ -586,7 +586,7 @@ const BUILD = {
   // opening: a flanking tower and a door leaf only at the two ends, one bridge with battlements across, arch shoulders
   // at the towers. A lone piece (old saves) keeps both (slimmer) towers and two leaves.
   gate(c) {
-    const m = c.mask & 15, alongZ = (m & 5) && !(m & 10);
+    const alongZ = gateAlongZ(c.mask);
     const gL = !!(c.mask & (alongZ ? 128 : 256)), gR = !!(c.mask & (alongZ ? 32 : 64));
     const b0 = c.body.children.length, r0 = c.roof.children.length;
     const S = wallStyle(c), pal = !!S.pal, wm = pal ? MT.wood : S.body, rnd = wRand(c.seed * 13 + 5);
@@ -1024,10 +1024,23 @@ function wallScaf(c, scaf) {
 // walls and gates: WALL_H x taller on their 1-tile footprint (same thickness everywhere, so straight runs, corners and
 // junctions still meet flush); towers grow through their 3x3 footprint instead (data.js BUILDING_SIZES)
 const WALL_H = 3.6;   // (owner 2026-11-25: 2.5 -> 3.6, walls had fallen behind the grown buildings)
+// Gate axis from mask: explicit axis bits (1024 = Z, 2048 = X), else gate-neighbour pair, else wall-neighbour fallback.
+// Keeps a gate oriented and visible even when a second wall or gate stands right beside it.
+function gateAlongZ(mask) {
+  if (mask & 1024) return true;
+  if (mask & 2048) return false;
+  const gz = mask & 160, gx = mask & 320;
+  if (gz === 160 && gx !== 320) return true;
+  if (gx === 320 && gz !== 160) return false;
+  if (gz && !gx) return true;
+  if (gx && !gz) return false;
+  const m = mask & 15;
+  return !!((m & 5) && !(m & 10));
+}
 function bigScale(type, mask) {
   if (type === 'wall') return [1, WALL_H, 1];   // (thickness is built into wall() itself so corners still meet flush)
   if (type !== 'gate') return null;
-  const m = mask & 15, alongZ = !!((m & 5) && !(m & 10)), t = WALL_T * .6 / .7;   // the gate's .7 depth -> the wall's thickness
+  const alongZ = gateAlongZ(mask), t = WALL_T * .6 / .7;   // the gate's .7 depth -> the wall's thickness
   return alongZ ? [t, WALL_H, 1] : [1, WALL_H, t];
 }
 // generated wall pieces (see makeBuilding). Sizes are before bigScale stretches walls / gates WALL_H x upward.
@@ -1035,16 +1048,16 @@ const glbKey = (type) => type === 'wall' ? 'wallseg' : type === 'gate' ? 'gateho
 function glbWall(c, type, era, color) {
   const H = .95, D = .6 * WALL_T;   // the procedural masonry wall's body height and thickness
   if (type === 'gate') {
-    const m = c.mask & 15, alongZ = (m & 5) && !(m & 10);
+    const alongZ = gateAlongZ(c.mask);
+    if (c.mask & 512) return;   // an end piece of a 3-wide gate: the middle piece draws the whole gatehouse
     const gL = !!(c.mask & (alongZ ? 128 : 256)), gR = !!(c.mask & (alongZ ? 32 : 64));
-    if (gL !== gR) return;   // an end piece of a 3-wide gate: the middle piece draws the whole gatehouse
     // (depth: bigScale stretches a gate WALL_T * .6 / .7 across the line, so D / that = exactly the wall's thickness)
     // (owner 2026-11-18: the gatehouse sat oddly in its wall. Its towers narrow above their foot, so at their full width
     //  of three tiles they stood a little apart from the walls: it is drawn a bit wider, the towers' sides running into
     //  the wall ends, and a bit deeper, the towers standing proud of the wall faces like a real gatehouse)
     // (the Bronze Age gate keeps its first fit: the owner liked it as it was)
     const k = era >= 2 ? 1 : 0;
-    addGlbPiece(c.body, 'gatehouse', era, color, gL ? (k ? 3.22 : 3.02) : (k ? 1.1 : 1.02), 1.5, (k ? 1.2 : 1) * D / (WALL_T * .6 / .7), 0, 0, alongZ ? PI / 2 : 0);
+    addGlbPiece(c.body, 'gatehouse', era, color, (gL && gR) ? (k ? 3.22 : 3.02) : (k ? 1.1 : 1.02), 1.5, (k ? 1.2 : 1) * D / (WALL_T * .6 / .7), 0, 0, alongZ ? PI / 2 : 0);
     return;
   }
   const m0 = c.mask & 15; let m = m0; if (!m) m = 10; else if (m === 1 || m === 4) m = 5; else if (m === 2 || m === 8) m = 10;
@@ -3148,10 +3161,50 @@ export class EntityView {
       return m;
     }
     const N = this.game.map.size, L = this._links; let m = 0;
+    const gateAt = (gx, gz, owner, rot) => {
+      const nb = this.game.buildingAt ? this.game.buildingAt(gx, gz) : null;
+      if (!nb || nb.type !== 'gate' || nb.owner !== owner || nb.dead) return null;
+      if (rot && nb.rot && nb.rot !== rot) return null;
+      return nb;
+    };
+    const isGateZ = (g) => {
+      if (g.rot === 2) return true;
+      if (g.rot === 1) return false;
+      const gn = !!gateAt(g.tx, g.tz - 1, g.owner, 0), gs = !!gateAt(g.tx, g.tz + 1, g.owner, 0);
+      const ge = !!gateAt(g.tx + 1, g.tz, g.owner, 0), gw = !!gateAt(g.tx - 1, g.tz, g.owner, 0);
+      if ((gn || gs) && !(ge || gw)) return true;
+      if ((ge || gw) && !(gn || gs)) return false;
+      return gn && gs && !(ge && gw);
+    };
+    if (e.type === 'gate') {
+      if (e.rot === 2) m |= 1024;
+      else if (e.rot === 1) m |= 2048;
+    }
     for (let i = 0; i < 4; i++) {
       const x = e.tx + WDIR[i][0], z = e.tz + WDIR[i][1], k = z * N + x;
-      if ((L && L.get(k) === e.owner) || (extra && extra.has(k))) m |= 1 << i;
-      if (e.type === 'gate') { const nb = this.game.buildingAt ? this.game.buildingAt(x, z) : null; if (nb && nb.type === 'gate' && nb.owner === e.owner && !nb.dead) m |= 32 << i; }
+      let link = (L && L.get(k) === e.owner) || (extra && extra.has(k));
+      if (link && e.type === 'wall') {
+        // do not link a wall perpendicularly into the opening face of an adjacent gate (double walls)
+        const nb = this.game.buildingAt ? this.game.buildingAt(x, z) : null;
+        if (nb && nb.type === 'gate' && nb.owner === e.owner && !nb.dead) {
+          const nbZ = isGateZ(nb);
+          if (nbZ ? (i === 1 || i === 3) : (i === 0 || i === 2)) link = false;
+        }
+      }
+      if (link) m |= 1 << i;
+      if (e.type === 'gate') {
+        const sameAxis = !e.rot || (e.rot === 2 ? (i === 0 || i === 2) : (i === 1 || i === 3));
+        if (sameAxis && gateAt(x, z, e.owner, e.rot | 0)) m |= 32 << i;
+      }
+    }
+    if (e.type === 'gate') {
+      const az = gateAlongZ(m);
+      const gL = !!(m & (az ? 128 : 256)), gR = !!(m & (az ? 32 : 64));
+      // only suppress an end piece when its adjacent gate piece is actually the middle of a 3-wide gate
+      if (gL !== gR) {
+        const dx = az ? 0 : (gR ? 1 : -1), dz = az ? (gR ? -1 : 1) : 0;
+        if (gateAt(e.tx + dx, e.tz + dz, e.owner, e.rot | 0) && gateAt(e.tx + dx * 2, e.tz + dz * 2, e.owner, e.rot | 0)) m |= 512;
+      }
     }
     return m;
   }

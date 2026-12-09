@@ -1505,9 +1505,14 @@ export class Game {
     if (!w || w.dead || w.kind !== 'building' || w.type !== 'wall') return { ok: false, reason: 'Sur seç' };
     if (!w.done) return { ok: false, reason: 'Sur henüz bitmedi' };
     const own = (x, z) => { const b = this.buildingAt(x, z); return b && b.type === 'wall' && b.owner === w.owner && b.done && !b.dead ? b : null; };
-    // along the run: x if a neighbour wall sits left/right, z if up/down (prefer the wall's own straight direction)
-    const hx = !!(own(w.tx - 1, w.tz) || own(w.tx + 1, w.tz)), hz = !!(own(w.tx, w.tz - 1) || own(w.tx, w.tz + 1));
-    const dirs = hx && !hz ? [[1, 0]] : hz && !hx ? [[0, 1]] : [[1, 0], [0, 1]];
+    // along the run: prefer the longer contiguous wall axis (handles double/triple walls too)
+    const span = (dx, dz) => {
+      let n = 1;
+      for (const s of [-1, 1]) for (let k = 1; k <= 8; k++) { if (own(w.tx + dx * s * k, w.tz + dz * s * k)) n++; else break; }
+      return n;
+    };
+    const sx = span(1, 0), sz = span(0, 1);
+    const dirs = sz > sx ? [[0, 1], [1, 0]] : [[1, 0], [0, 1]];
     for (const [dx, dz] of dirs) for (const c of [0, -1, 1]) {   // the clicked piece in the middle first, else shifted one
       const cx = w.tx + dx * c, cz = w.tz + dz * c, pcs = [-1, 0, 1].map(k => own(cx + dx * k, cz + dz * k));
       if (pcs.every(Boolean)) return { ok: true, pieces: pcs, dx, dz };
@@ -1524,10 +1529,12 @@ export class Game {
     const owner = w.owner, pl = this.canOpenGate(owner, wallId); if (!pl.ok) return false;
     this._pay(owner, BUILDINGS.gate.cost);
     let mid = null;
+    const gRot = pl.dz ? 2 : 1;   // 1 = along X, 2 = along Z (keeps gate oriented & visible even next to parallel walls)
     pl.pieces.forEach((old, k) => {
       const hp = old.hp / old.maxHp, tx = old.tx, tz = old.tz;
       this._dropBuilding(old);
       const b = this._addBuilding('gate', owner, tx, tz, true);
+      b.rot = gRot;
       b.hp = Math.max(1, Math.round(b.maxHp * hp)); b.progress = 1; b.done = true; this._bFogVer++;   // (_addBuilding already announced it)
       if (k === 1) mid = b;
     });
