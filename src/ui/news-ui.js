@@ -23,6 +23,10 @@ export function allNews() {
     const r = n.changelog ? CHANGELOG.find((c) => c.v === n.changelog) : null;
     return { ...n, title: tr(n.title), body: tr(n.body), linkText: n.linkText ? tr(n.linkText) : '', release: !!r, items: r ? r.items.map((t) => tr(t)) : [] };
   });
+  // (owner 2026-12-09: "bildirim ziline tıklayınca eski güncelleme gözüküyor, son güncelleme gözüksün") the newest release
+  // from src/changelog.js is always in the list (unless an announcement already covers it), so the bell opens it first
+  const last = CHANGELOG[0];
+  if (last && !out.some((n) => n.changelog === last.v)) out.push({ id: "rel-" + last.v, date: last.date, title: tr(last.title), body: "", linkText: "", release: true, items: last.items.map((t) => tr(t)) });
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 const seen = () => { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
