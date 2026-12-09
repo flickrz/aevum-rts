@@ -40,6 +40,9 @@ export function menuUpdates(ui) {
       });
       sec.append(th);
     }
+    // (owner 2026-12-09) the players whose in-game @claude suggestions and bug reports went into this release (plain text)
+    const pl = (r.players || []).map((n) => String(n).trim().slice(0, 32)).filter(Boolean);
+    if (pl.length) sec.append(h('div', 'up-thanks up-players', tr('Önerileri ve bildirimleriyle katkı verenler:') + ' ' + pl.join(', ')));
     list.append(sec);
   });
   box.append(list);

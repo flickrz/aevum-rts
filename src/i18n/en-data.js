@@ -710,6 +710,7 @@ export default {
   'Sürüm {0}': 'Version {0}',
   'En yeni': 'Latest',
   'Katkıda bulunanlar:': 'Contributors:',
+  'Önerileri ve bildirimleriyle katkı verenler:': 'Thanks for suggestions and bug reports:',
   'Çok oyunculu odalarda bağlantısı bir anlığına kopan oyuncunun yerini, özellikle oda sahibinin yerini, başka bir hesap alamıyor.': 'In multiplayer rooms another account can no longer take the place of a player whose connection dropped for a moment, above all the host.',
   'Ocak': 'January',
   'Şubat': 'February',

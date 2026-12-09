@@ -5,6 +5,7 @@
 export const CHANGELOG = [
   {
     v: '0.9.26', date: '2026-12-09', title: 'Ses Ayarı, Takım Sohbeti ve Özel Odalar',
+    players: ['ytscript12', 'ozcanavci0242', 'cagrikizmaz', 'MAtalay83', 'hikmet4853', 'mgzsev01', 'ramazansen', 'batuhanculhacioglu', 'Mirex'],
     items: [
       'Ayarlara ayrı bir Birim Sesleri kaydırıcısı ve kapatma düğmesi geldi: müziği ve efektleri açık bırakıp sadece askerlerin ve köylülerin konuşmalarını kısabilir ya da kapatabilirsin.',
       'Bina taşıma alanı 3 kat genişledi: bir bina artık ilk kurulduğu yerin 36 kare çevresine taşınabilir (önceden 12).',
