@@ -290,6 +290,11 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 #ui .frow .vol-mute { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border-radius: 7px; border: 1px solid var(--t3-card-edge); background: var(--t3-card); color: var(--gold2); }
 .theme3 #ui .frow .vol-mute:hover { border-color: var(--gold); background: rgba(201, 160, 86, .16); }
 .theme3 #ui .frow .vol-mute.muted { color: var(--muted); opacity: .75; }
+/* volume rows (label + mute + slider + value) fit the box: the slider shrinks instead of pushing the value out (0.9.26 fix) */
+.theme3 #ui .frow input[type=range] { min-width: 0; }
+.theme3 .menu-box > .frow:has(.vol-mute) > label { flex-basis: 120px; flex-shrink: 1; min-width: 0; }
+.theme3 #ui .frow:has(.vol-mute) { gap: 8px; }
+.theme3 #ui .frow:has(.vol-mute) .val { flex: 0 0 34px; width: 34px; }
 .theme3 .menu-box > .frow .seg button { padding: 8px 4px; font-size: 14px; }
 
 /* ---------- Güncellemeler: the list scrolls, "Geri" stays at the top (the second one below is not needed) ---------- */
