@@ -680,8 +680,9 @@ export class Input {
           return;
         }
         if (target.type === 'farm' || target.type === 'pasture') {
-          game.cmdGather(villagers, target.id, queue);
-          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
+          if (game.cmdGather(villagers, target.id, queue) !== false) {
+            r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
+          } else this.sfx('error');
           return;
         }
         // carrying villagers right-clicking a matching finished drop-off building (TC, storage, lumber/mine camp, mill): drop load there

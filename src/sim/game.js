@@ -4439,9 +4439,58 @@ export class Game {
   }
 
   // ---------- pasture (Ağıl) ----------
+  _warnPastureFull(owner, t, redirected = null) {
+    if (owner !== this.me || this.time - (this._pasMsgT != null ? this._pasMsgT : -99) <= 6) return;
+    this._pasMsgT = this.time;
+    if (redirected) {
+      this.events.emit('notify', { text: tr('Bu ağıl dolu (en fazla {0} işçi): köylüler yakındaki başka bir ağıla gidiyor.', 6), type: 'info', x: redirected.x, z: redirected.z });
+    } else {
+      this.events.emit('notify', { text: tr('Bu ağıl dolu: bir ağılda en fazla {0} köylü çalışabilir. Yeni bir ağıl kur.', 6), type: 'warn', x: t.x, z: t.z });
+    }
+  }
   _pasCmd(us, t, queue = false) {
-    for (const u of us) { if (u.owner !== t.owner) continue; this._setOrder(u, t.done ? { type: 'gather', targetId: t.id, res: 'food', rt: 'pasture', x: t.x, z: t.z, acc: 0, tick: 0, dep: 0 } : { type: 'build', targetId: t.id }, queue); }
-    return true;
+    if (!t.done || queue) {
+      for (const u of us) { if (u.owner !== t.owner) continue; this._setOrder(u, t.done ? { type: 'gather', targetId: t.id, res: 'food', rt: 'pasture', x: t.x, z: t.z, acc: 0, tick: 0, dep: 0 } : { type: 'build', targetId: t.id }, queue); }
+      return true;
+    }
+    const ownUs = us.filter(u => u.owner === t.owner);
+    if (!ownUs.length) return false;
+    const inBatch = new Set(ownUs.map(u => u.id));
+    const baseLoad = (bid) => {
+      let n = 0;
+      for (const w of this.units) if (!w.dead && w.owner === t.owner && !inBatch.has(w.id) && w.order && w.order.type === 'gather' && w.order.targetId === bid) n++;
+      return n;
+    };
+    const counts = new Map([[t.id, baseLoad(t.id)]]);
+    const getLoad = (bid) => { let c = counts.get(bid); if (c === undefined) { c = baseLoad(bid); counts.set(bid, c); } return c; };
+    const findAlt = () => {
+      let best = null, bd = 16;
+      for (const o of this.buildings) {
+        if (o === t || o.dead || !o.done || o.owner !== t.owner || o.type !== 'pasture') continue;
+        if (getLoad(o.id) >= 6) continue;
+        const d = dhypot(o.x - t.x, o.z - t.z);
+        if (d <= bd) { bd = d; best = o; }
+      }
+      return best;
+    };
+    const onT = [], rest = [];
+    for (const u of ownUs) (u.order && u.order.type === 'gather' && u.order.targetId === t.id ? onT : rest).push(u);
+    let assigned = 0, redir = null, blocked = false;
+    for (const u of onT.concat(rest)) {
+      let dst = null;
+      if (getLoad(t.id) < 6) dst = t;
+      else {
+        dst = findAlt();
+        if (dst && !redir) redir = dst;
+      }
+      if (!dst) { blocked = true; continue; }
+      counts.set(dst.id, getLoad(dst.id) + 1);
+      this._setOrder(u, { type: 'gather', targetId: dst.id, res: 'food', rt: 'pasture', x: dst.x, z: dst.z, acc: 0, tick: 0, dep: 0 }, false);
+      assigned++;
+    }
+    if (blocked) this._warnPastureFull(t.owner, t, null);
+    else if (redir) this._warnPastureFull(t.owner, t, redir);
+    return assigned > 0;
   }
   // up to 6 herders work INSIDE the pen; steady food, diminishing returns, yield scales with sheep (3..8)
   // view-only warning when more than FARM_SLOTS villagers are sent to one farm (like the mine cap warning)
@@ -4516,7 +4565,23 @@ export class Game {
     if (!t.done) { u.order = { type: 'build', targetId: t.id }; return; }
     if (!t.pasture) t.pasture = { sheep: 3, g: 0 };
     if (!this._approach(u, t, dt, 1.0)) return;
-    t.nw++; if (t.nw > 6) return this._next(u);
+    t.nw++;
+    if (t.nw > 6) {
+      let best = null, bd = 16;
+      for (const o2 of this.buildings) {
+        if (o2 === t || o2.dead || !o2.done || o2.owner !== u.owner || o2.type !== 'pasture') continue;
+        if (this._resWorkers(o2.id, u.owner) >= 6) continue;
+        const d = dhypot(o2.x - t.x, o2.z - t.z);
+        if (d <= bd) { bd = d; best = o2; }
+      }
+      if (best) {
+        o.targetId = best.id; u.targetId = best.id; o.x = best.x; o.z = best.z; u.path = null; u.pk = null;
+        this._warnPastureFull(u.owner, t, best);
+        return;
+      }
+      this._warnPastureFull(u.owner, t, null);
+      return this._next(u);
+    }
     const si = t.nw - 1, FO = [-0.9, -0.9, 0.9, 0.9, 0.9, -0.9, -0.9, 0.9, 0, -0.9, 0, 0.9];
     const k = Math.max(1, (t.size - 3) / 3);   // (the herders spread with the pen: as before in a 6x6 one, 2x in the 9x9 of 2026-11-20)
     const sx = t.x + FO[si * 2] * k + dsin(this.time * 0.12 + si * 2.1) * 0.3, sz = t.z + FO[si * 2 + 1] * k + dcos(this.time * 0.1 + si * 1.7) * 0.3;

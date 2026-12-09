@@ -129,6 +129,36 @@ console.log('rally flag and overflow on full mine / tree obey explored + radius 
   ok(nv2 && nv2.order && nv2.order.type === 'gather' && nt2 && nt2.type === 'tree' && nt2.id !== tree.id, 'full tree rally -> new villager gathers another nearby explored tree');
 }
 
+console.log('pasture: full capacity refuse, redirect, and warning');
+{
+  const { g, b, vs, ids } = setup('pasture', 9, 15);
+  const notes = [];
+  g.events.on('notify', (n) => { if (n && n.text && n.text.includes('ağıl')) notes.push(n); });
+  // send 6 villagers -> fills pasture, no warning
+  ok(g.cmdGather(ids.slice(0, 6), b.id) === true, 'first 6 villagers accepted at pasture');
+  ok(notes.length === 0, 'no warning at 6 workers');
+  // send 2 more to full pasture (no other pasture nearby) -> refused, do not walk there, warn emitted
+  ok(g.cmdGather(ids.slice(6, 8), b.id) === false, 'overflow villagers refused when pasture full and none nearby');
+  ok(!vs[6].order && !vs[7].order, 'refused villagers do not get gather order to walk to full pasture');
+  ok(notes.length === 1 && notes[0].type === 'warn' && notes[0].text.includes('6'), 'full pasture warning emitted');
+  step(g, 2);
+  ok(!vs[6].order && Math.hypot(vs[6].x - b.x, vs[6].z - b.z) > 10, 'refused villager stays away instead of walking to full pasture');
+  // re-ordering existing workers on the same full pasture still works without false warning
+  step(g, 7);
+  ok(g.cmdGather(ids.slice(0, 4), b.id) === true && notes.length === 1, 're-clicking full pasture with its own workers gives no false warning');
+  // add a second nearby pasture within 16 tiles -> overflow redirects there with info notice
+  let spot2 = null;
+  for (let r = 8; r <= 15 && !spot2; r++) for (let dz = -r; dz <= r && !spot2; dz++) for (let dx = -r; dx <= r && !spot2; dx++) {
+    const tx = b.tx + dx, tz = b.tz + dz;
+    if (Math.hypot(dx, dz) <= 15 && g.canPlace('pasture', tx, tz, 0)) spot2 = [tx, tz];
+  }
+  ok(!!spot2, 'found spot for second nearby pasture');
+  const b2 = g._addBuilding('pasture', 0, spot2[0], spot2[1], true); g._complete(b2);
+  ok(g.cmdGather(ids.slice(6, 9), b.id) === true, 'overflow villagers accepted via redirect to second pasture');
+  ok(vs[6].order?.targetId === b2.id && vs[7].order?.targetId === b2.id && vs[8].order?.targetId === b2.id, 'overflow villagers redirected to nearby open pasture');
+  ok(notes.length === 2 && notes[1].type === 'info', 'redirect info warning emitted');
+}
+
 console.log('determinism');
 {
   const run = () => { const { g, b, ids } = setup('pasture', 4, 12); g.cmdGather(ids, b.id); step(g, 6); g.cmdMove(ids.slice(0, 2), b.x - 10, b.z); step(g, 10); return g.hash(); };

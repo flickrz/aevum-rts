@@ -185,6 +185,8 @@ export default {
   'Saldırı altındasın!': 'You are under attack!',
   'Bu maden dolu (en fazla {0} işçi): köylüler yakındaki başka bir madene gidiyor.': 'This mine is full (at most {0} workers): the villagers are heading to another mine nearby.',
   'Bu maden dolu: bir madende en fazla {0} işçi çalışabilir. Yeni bir maden bul.': 'This mine is full: at most {0} workers can work one mine. Find another mine.',
+  'Bu ağıl dolu (en fazla {0} işçi): köylüler yakındaki başka bir ağıla gidiyor.': 'This pasture is full (at most {0} workers): the villagers are heading to another pasture nearby.',
+  'Bu ağıl dolu: bir ağılda en fazla {0} köylü çalışabilir. Yeni bir ağıl kur.': 'This pasture is full: at most {0} villagers can work one pasture. Build a new pasture.',
   '{0} tamamlandı': '{0} completed',
   'Nüfus sınırı dolu (1000)!': 'Population limit reached (1000)!',
   '{0} araştırıldı': '{0} researched',
