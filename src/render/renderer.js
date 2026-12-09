@@ -1621,10 +1621,22 @@ export class Renderer {
       sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half;
       sc.updateProjectionMatrix();
     }
-    // focus slightly ahead of the target (toward the far side of the view)
-    const fx = c.tx - Math.sin(c.yaw) * half * 0.25, fz = c.tz - Math.cos(c.yaw) * half * 0.25;
-    this.sun.target.position.set(fx, ty, fz);
-    this.sun.position.set(fx + this.sunDir.x * 140, ty + this.sunDir.y * 140, fz + this.sunDir.z * 140);
+    // focus slightly ahead of the target (toward the far side of the view), snapped to shadow-map texel increments
+    // in light space so shadow edges stay stable instead of shimmering while the camera pans
+    const sh = this._shadowHalf || half;
+    const fx = c.tx - Math.sin(c.yaw) * sh * 0.25, fz = c.tz - Math.cos(c.yaw) * sh * 0.25;
+    const zx = this.sunDir.x, zy = this.sunDir.y, zz = this.sunDir.z;
+    const rl = Math.hypot(zz, zx) || 1, rx = zz / rl, rz = -zx / rl;
+    const ux = zy * rz, uy = zz * rx - zx * rz, uz = -zy * rx;
+    const texel = (2 * sh) / ((this.sun.shadow.mapSize && this.sun.shadow.mapSize.x) || 2048);
+    const sr = Math.round((fx * rx + fz * rz) / texel) * texel;
+    const su = Math.round((fx * ux + ty * uy + fz * uz) / texel) * texel;
+    const sw = fx * zx + ty * zy + fz * zz;
+    const sx = sr * rx + su * ux + sw * zx;
+    const sy = su * uy + sw * zy;
+    const sz = sr * rz + su * uz + sw * zz;
+    this.sun.target.position.set(sx, sy, sz);
+    this.sun.position.set(sx + zx * 140, sy + zy * 140, sz + zz * 140);
     this.sun.target.updateMatrixWorld();
   }
 
