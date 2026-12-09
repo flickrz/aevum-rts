@@ -1,7 +1,7 @@
 // Aevum audio manager. Web Audio API, real recorded samples only (see assets/sfx/LICENSES.md).
 // Never throws: missing files / missing AudioContext simply result in silence.
 
-import { fetchAsset, assetUrls, cdnFailed } from './cdn.js';
+import { fetchAsset } from './cdn.js';
 import { tr, LANG } from './i18n.js';
 import { VO_GROUPS, VO_COUNTS } from './voice-lines.js';
 
@@ -99,8 +99,8 @@ const REST_PAR = 3, REST_PAR_NOW = 12;   // files at a time: in the background /
 const AMBIENT = { water: 'amb_water', forest: 'amb_forest', village: 'amb_village', meadow: 'amb_meadow' };
 // (owner 2026-11-23: the meadow's wind got tiring after a while) meadow halved
 const AMB_MAX = { forest: 0.16, village: 0.13, meadow: 0.05 };
-const CATS = ['master', 'sfx', 'ambient', 'ui', 'music'];
-const DEFAULT_VOL = { master: 0.8, sfx: 0.9, ambient: 0.5, ui: 0.7, music: 0.7 };
+const CATS = ['master', 'sfx', 'voice', 'ambient', 'ui', 'music'];
+const DEFAULT_VOL = { master: 0.8, sfx: 0.9, voice: 0.9, ambient: 0.5, ui: 0.7, music: 0.7 };
 // battle music (owner 2026-11-23): starts when an enemy attacks you, stays under the game, fades out a while after the
 // fighting stops. MUSIC_LEVEL is the track's own level under the 'music' volume; the file streams (no 60 MB decode).
 const BATTLE_TRACK = 'music/empires-at-war.m4a';
@@ -167,7 +167,7 @@ export class AudioManager {
           out = comp;
         } catch (e) { /* ignore */ }
         this.gains.master.connect(out);
-        for (const c of ['sfx', 'ambient', 'ui', 'music']) {
+        for (const c of ['sfx', 'voice', 'ambient', 'ui', 'music']) {
           this.gains[c] = ctx.createGain();
           this.gains[c].connect(this.gains.master);
         }
@@ -250,7 +250,7 @@ export class AudioManager {
   _syncAudioSession() {
     if (typeof navigator === 'undefined' || !navigator.audioSession) return;
     const v = this.volumes;
-    const want = (v.master > 0 && (v.sfx > 0 || v.music > 0 || v.ambient > 0)) ? 'playback' : 'ambient';
+    const want = (v.master > 0 && (v.sfx > 0 || v.voice > 0 || v.music > 0 || v.ambient > 0)) ? 'playback' : 'ambient';
     if (navigator.audioSession.type !== want) {
       try { navigator.audioSession.type = want; } catch (e) { /* ignore */ }
     }
@@ -290,6 +290,7 @@ export class AudioManager {
       this.volumes[cat] = v;
       if (this.gains[cat] && this.ctx) this.gains[cat].gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
       this._syncAudioSession();
+      if ((cat === 'music' || cat === 'master') && v > 0 && this._menuWanted) this._menuApply();
       try { localStorage.setItem(LS_KEY, JSON.stringify(this.volumes)); } catch (e) { /* ignore */ }
     } catch (e) { /* ignore */ }
   }
@@ -304,39 +305,77 @@ export class AudioManager {
     this._updateMusic();
   }
 
-  // ---------- battle music ----------
-  _streamTrack(rel) {
-    const urls = assetUrls(rel);
-    const el = new Audio(); el.crossOrigin = 'anonymous'; el.loop = true; el.preload = 'auto'; el.playsInline = true;
-    try { el.setAttribute('playsinline', ''); } catch (e) { /* ignore */ }
-    let i = 0;
-    el.addEventListener('error', () => { if (i + 1 < urls.length) { if (i === 0 && urls.length > 1) cdnFailed(); el.src = urls[++i]; } });
-    el.src = urls[0];
+  // ---------- battle & menu music (Web Audio BufferSource: avoids OS / Android media notification cards) ----------
+  _webTrack(rel) {
     const g = this.ctx.createGain(); g.gain.value = 0;
-    this.ctx.createMediaElementSource(el).connect(g); g.connect(this.gains.music);
-    return { el, g, on: false, stopT: 0 };
+    g.connect(this.gains.music);
+    return { rel, g, buf: null, loading: false, src: null, on: false, stopT: 0, wantLevel: 0, wantTau: 1 };
+  }
+  _trackPlayBuf(m) {
+    if (!m || !m.buf || !m.on || !this.ctx || this.ctx.state !== 'running') return;
+    if (!m.src) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = m.buf; src.loop = true;
+      src.connect(m.g);
+      src.onended = () => { if (m.src === src) m.src = null; try { src.disconnect(); } catch (e) { /* */ } };
+      src.start(0);
+      m.src = src;
+    }
+    const now = this.ctx.currentTime;
+    m.g.gain.cancelScheduledValues(now);
+    m.g.gain.setTargetAtTime(m.wantLevel, now, m.wantTau);
+  }
+  _trackStart(m, level, tau) {
+    if (!m || !this.ctx) return;
+    m.on = true; m.stopT = 0; m.wantLevel = level; m.wantTau = tau;
+    if (m.buf) { this._trackPlayBuf(m); return; }
+    if (m.loading) return;
+    m.loading = true;
+    (async () => {
+      try {
+        const res = await fetchAsset(m.rel);
+        if (!res.ok) return;
+        const arr = await res.arrayBuffer();
+        const buf = await new Promise((ok, fail) => {
+          try {
+            const p = this.ctx.decodeAudioData(arr, ok, fail);
+            if (p && p.then) p.then(ok, fail);
+          } catch (e) { fail(e); }
+        });
+        if (buf) { m.buf = buf; this._trackPlayBuf(m); }
+      } catch (e) { /* missing file: silent */ } finally { m.loading = false; }
+    })();
+  }
+  _trackStop(m, tau, delay) {
+    if (!m || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    m.on = false; m.stopT = now + delay;
+    m.g.gain.cancelScheduledValues(now);
+    m.g.gain.setTargetAtTime(0, now, tau);
+  }
+  _trackHalt(m) {
+    if (!m) return;
+    m.stopT = 0;
+    if (m.src) { const s = m.src; m.src = null; try { s.stop(); s.disconnect(); } catch (e) { /* */ } }
   }
   // the menu track on (the menu is up) or off (a game started); waits for the audio to be allowed
   setMenuMusic(on) { this._menuWanted = !!on; this._menuApply(); }
   _menuApply() {
     try {
-      if (!this.ctx || this.ctx.state !== 'running' || typeof Audio === 'undefined') return;
-      if (!this._menuMus) { if (!this._menuWanted) return; this._menuMus = this._streamTrack(MENU_TRACK); }
-      const m = this._menuMus, now = this.ctx.currentTime;
-      m.g.gain.cancelScheduledValues(now);
-      if (this._menuWanted) {
-        m.on = true; m.stopT = 0;
-        if (m.el.paused) { const p = m.el.play(); if (p && p.catch) p.catch(() => {}); }
-        m.g.gain.setTargetAtTime(MENU_LEVEL, now, 1.2);
-      } else if (m.on) {
-        m.on = false; m.stopT = now + 6;
-        m.g.gain.setTargetAtTime(0, now, 1.0);
+      if (!this.ctx || this.ctx.state !== 'running') return;
+      if (!this._menuMus) {
+        if (!this._menuWanted || this.volumes.music <= 0 || this.volumes.master <= 0) return;
+        this._menuMus = this._webTrack(MENU_TRACK);
       }
+      const m = this._menuMus;
+      if (this._menuWanted) this._trackStart(m, MENU_LEVEL, 1.2);
+      else if (m.on) this._trackStop(m, 1.0, 6);
     } catch (e) { /* never break the game for music */ }
   }
   _musicEnsure() {
-    if (this._mus || !this.ctx || typeof Audio === 'undefined') return this._mus || null;
-    try { this._mus = this._streamTrack(BATTLE_TRACK); } catch (e) { this._mus = null; }
+    if (this._mus || !this.ctx) return this._mus || null;
+    if (this.volumes.music <= 0 || this.volumes.master <= 0) return null;
+    try { this._mus = this._webTrack(BATTLE_TRACK); } catch (e) { this._mus = null; }
     return this._mus;
   }
   // a fight between you (or an ally) and an enemy player: start the music if this is the start of one, keep it going
@@ -346,28 +385,20 @@ export class AudioManager {
       this._lastFight = this.ctx.currentTime;
       if (!start) return;
       const m = this._musicEnsure(); if (!m) return;
-      if (!m.on) {
-        m.on = true; m.stopT = 0;
-        if (m.el.paused) { try { m.el.currentTime = 0; } catch (e) { /* */ } const p = m.el.play(); if (p && p.catch) p.catch(() => { m.on = false; }); }
-      }
-      m.g.gain.cancelScheduledValues(this.ctx.currentTime);
-      m.g.gain.setTargetAtTime(MUSIC_LEVEL, this.ctx.currentTime, MUSIC_IN / 3);
+      this._trackStart(m, MUSIC_LEVEL, MUSIC_IN / 3);
     } catch (e) { /* never break the game for music */ }
   }
   _musicStop(fast) {
-    const m = this._mus; if (!m || !this.ctx) return;
-    m.on = false; m.stopT = this.ctx.currentTime + (fast ? 1.5 : MUSIC_OUT * 3);
-    m.g.gain.cancelScheduledValues(this.ctx.currentTime);
-    m.g.gain.setTargetAtTime(0, this.ctx.currentTime, fast ? 0.4 : MUSIC_OUT);
+    this._trackStop(this._mus, fast ? 0.4 : MUSIC_OUT, fast ? 1.5 : MUSIC_OUT * 3);
   }
   _updateMusic() {
     try {
       const mm = this._menuMus;
-      if (mm && !mm.on && mm.stopT && this.ctx && this.ctx.currentTime > mm.stopT) { mm.stopT = 0; try { mm.el.pause(); mm.el.currentTime = 0; } catch (e) { /* */ } }
+      if (mm && !mm.on && mm.stopT && this.ctx && this.ctx.currentTime > mm.stopT) this._trackHalt(mm);
       const m = this._mus; if (!m || !this.ctx) return;
       const now = this.ctx.currentTime;
       if (m.on && (!this.game || this.game.over || now - (this._lastFight || 0) > MUSIC_HOLD)) this._musicStop(!this.game || this.game.over);
-      if (!m.on && m.stopT && now > m.stopT) { m.stopT = 0; try { m.el.pause(); } catch (e) { /* */ } }
+      if (!m.on && m.stopT && now > m.stopT) this._trackHalt(m);
     } catch (e) { /* ignore */ }
   }
 
@@ -477,6 +508,7 @@ export class AudioManager {
     try {
       const ctx = this.ctx, g = this.game;
       if (!ctx || ctx.state !== 'running' || this.background || this.demo || !g || !ids || !ids.length) return;
+      if (this.volumes.voice <= 0 || this.volumes.master <= 0) return;
       let u = null;
       for (const id of ids) { const e = g.getEntity(id); if (e && e.kind === 'unit' && !e.dead && this._isMine(e.owner)) { u = e; break; } }
       if (!u) return;
@@ -509,7 +541,7 @@ export class AudioManager {
       if (v.src) { try { v.src.stop(); } catch (e) { /* */ } }
       const src = ctx.createBufferSource(), gn = ctx.createGain();
       src.buffer = buf; gn.gain.value = 0.85;
-      src.connect(gn); gn.connect(this.gains.sfx);
+      src.connect(gn); gn.connect(this.gains.voice || this.gains.sfx);
       src.onended = () => { try { gn.disconnect(); } catch (e) { /* */ } if (v.src === src) v.src = null; };
       src.start(now);
       v.src = src; v.at = now; v.end = now + buf.duration;

@@ -532,10 +532,18 @@ export class Input {
     if (!this.active) return;
     const app = this.app;
     if (d.active) {
-      const ids = app.renderer.unitsInRect(Math.min(d.x0, e.clientX), Math.min(d.y0, e.clientY),
-        Math.max(d.x0, e.clientX), Math.max(d.y0, e.clientY)) || [];
-      if (e.shiftKey) app.select(app.selection.concat(ids));
-      else app.select(ids);
+      const rx0 = Math.min(d.x0, e.clientX), ry0 = Math.min(d.y0, e.clientY);
+      const rx1 = Math.max(d.x0, e.clientX), ry1 = Math.max(d.y0, e.clientY);
+      const curBld = e.shiftKey && app.selection.length > 0 && app.selection.every(i => { const x = this.ent(i); return x && x.owner === this.me() && x.kind === 'building'; });
+      let ids = curBld ? [] : (app.renderer.unitsInRect(rx0, ry0, rx1, ry1) || []);
+      if (!ids.length && app.renderer.buildingsInRect) {
+        ids = app.renderer.buildingsInRect(rx0, ry0, rx1, ry1, true) || [];
+      }
+      if (e.shiftKey) {
+        const wantKind = ids.length ? this.ent(ids[0])?.kind : null;
+        const base = wantKind ? app.selection.filter(i => { const x = this.ent(i); return x && x.owner === this.me() && x.kind === wantKind; }) : app.selection;
+        app.select(base.concat(ids));
+      } else app.select(ids);
       return;
     }
     const id = app.renderer.pick(e.clientX, e.clientY);
@@ -553,9 +561,10 @@ export class Input {
     if (!this.active || this.placing || e.button !== 0) return;
     const ent = this.ent(this.app.renderer.pick(e.clientX, e.clientY));
     if (ent && ent.owner === this.me() && ent.kind === 'building' && !ent.dead) {
-      // all own finished buildings of the same type on screen
+      // all own buildings of the same type and completion state (finished with finished, foundations with foundations) on screen
       const r = this.app.renderer, W = window.innerWidth, H = window.innerHeight;
-      const ids = this.game.buildingsOf(this.me()).filter(b => !b.dead && b.done && b.type === ent.type && (() => { const s = r.worldToScreen(b.x, r.groundY ? r.groundY(b.x, b.z) : 0, b.z); return s.visible && s.x >= 0 && s.y >= 0 && s.x <= W && s.y <= H; })()).map(b => b.id);
+      const wantDone = !!ent.done;
+      const ids = this.game.buildingsOf(this.me()).filter(b => !b.dead && !!b.done === wantDone && b.type === ent.type && (() => { const s = r.worldToScreen(b.x, r.groundY ? r.groundY(b.x, b.z) : 0, b.z); return s.visible && s.x >= 0 && s.y >= 0 && s.x <= W && s.y <= H; })()).map(b => b.id);
       if (!ids.includes(ent.id)) ids.unshift(ent.id);
       this.app.select(ids);
       return;
@@ -671,8 +680,9 @@ export class Input {
           return;
         }
         if (target.type === 'farm' || target.type === 'pasture') {
-          game.cmdGather(villagers, target.id, queue);
-          r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
+          if (game.cmdGather(villagers, target.id, queue) !== false) {
+            r.addMarker(target.x, target.z, C_GATHER, rad); this.flash(target.id, C_GATHER); this.sfx('command', target.type === 'farm' ? 'gather:food' : 'gather:wildfood');
+          } else this.sfx('error');
           return;
         }
         // carrying villagers right-clicking a matching finished drop-off building (TC, storage, lumber/mine camp, mill): drop load there

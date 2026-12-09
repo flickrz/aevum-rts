@@ -118,7 +118,20 @@ ok(deleteConfirmText([
   const v = g.unitsOf(0)[0];
   ok(g.deleteEntity(v.id) === true && v.dead, 'units remain deletable');
   const h = g._addBuilding('house', 0, tc1.tx, tc1.tz, true);
-  ok(g.deleteEntity(h.id) === true && h.dead, 'non-TC buildings remain deletable');
+  const woodBeforeFinished = p.res.wood;
+  ok(g.deleteEntity(h.id) === true && h.dead && p.res.wood === woodBeforeFinished, 'finished non-TC building deletes with no resource refund');
+
+  // 5) Deleting an unbuilt foundation refunds its cost; partially built refunds remaining share
+  p.res.stone = 500;
+  const wallIds = g.placeLine(0, 'wall', [[tc1.tx, tc1.tz], [tc1.tx + 1, tc1.tz], [tc1.tx + 2, tc1.tz]]);
+  ok(wallIds.length === 3 && p.res.stone === 350, 'placing 3 wall foundations costs 150 stone');
+  ok(g.deleteEntity(wallIds[0]) === true && p.res.stone === 400, 'deleting unbuilt wall foundation refunds full 50 stone');
+  const partial = g.getEntity(wallIds[1]);
+  partial.progress = 0.4;
+  ok(g.deleteEntity(wallIds[1]) === true && p.res.stone === 430, 'deleting 40% built wall foundation refunds 30 stone');
+  const doneWall = g.getEntity(wallIds[2]);
+  g._complete(doneWall);
+  ok(g.deleteEntity(wallIds[2]) === true && p.res.stone === 430, 'deleting finished wall gives no refund');
 }
 
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');

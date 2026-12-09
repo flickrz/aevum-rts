@@ -582,18 +582,24 @@ export function createRanks({
     return { rated: true, placement: false, reason: '', changes };
   }
 
-  // Public leaderboard: top 50 placed, non-banned accounts, sorted by rating desc. Never exposes fb/uid/email.
-  function top(limit = TOP_LIMIT) {
+  // Public leaderboard: top 50 placed, non-banned accounts, sorted by rating desc.
+  // Never exposes fb/uid/email by default; signed-in requests may opt in to fb via { withFb: true } to open profiles.
+  function top(limit = TOP_LIMIT, opts = null) {
     const n = Math.max(1, Math.min(TOP_LIMIT, limit | 0));
+    const withFb = !!(opts && opts.withFb);
+    const fmt = (list) => (withFb
+      ? list.slice(0, n).map(({ fb, name, avatar, r, tier, w, l }) => ({ fb, name, avatar, r, tier, w, l }))
+      : list.slice(0, n).map(({ name, avatar, r, tier, w, l }) => ({ name, avatar, r, tier, w, l })));
     const t = now();
     if (topCache && t - topCache.t >= 0 && t - topCache.t < CACHE_MS && topCache.limit >= n) {
-      return { updated: topCache.out.updated, players: topCache.out.players.slice(0, n) };
+      return { updated: topCache.out.updated, players: fmt(topCache.out.rows) };
     }
     const rows = [];
     for (const [fb, rec] of players) {
       if (isBanned(fb)) continue;
       if (!isPlaced(rec, t)) continue;
       rows.push({
+        fb,
         name: rec.name || 'Oyuncu',
         avatar: rec.av || null,
         r: rec.r | 0,
@@ -603,9 +609,9 @@ export function createRanks({
       });
     }
     rows.sort((a, b) => (b.r - a.r) || (b.w - a.w) || a.name.localeCompare(b.name, 'tr'));
-    const out = { updated: t, players: rows.slice(0, TOP_LIMIT) };
+    const out = { updated: t, rows: rows.slice(0, TOP_LIMIT) };
     topCache = { t, limit: TOP_LIMIT, out };
-    return { updated: out.updated, players: out.players.slice(0, n) };
+    return { updated: out.updated, players: fmt(out.rows) };
   }
 
   function findByName(name) {

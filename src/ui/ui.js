@@ -185,9 +185,17 @@ export class UI {
     this.ageEl = el('div', 'agebox', '<span class="n"></span><div class="agebar"><i></i></div>');
     this._ageNameEl = this.ageEl.querySelector('.n'); this._ageBarEl = this.ageEl.querySelector('i');
     this.clockEl = el('div', 'clock', '00:00');
+    this.speedBtn = el('button', 'tbtn spdbtn', '1x');
+    this.speedBtn.type = 'button';
+    this.speedBtn.onclick = () => {
+      this._click();
+      const opts = [1, 1.5, 2], cur = this.app.simSpeed || 1;
+      this.app.setSimSpeed?.(opts[(opts.indexOf(cur) + 1) % opts.length]);
+    };
+    this._tip(this.speedBtn, () => ({ name: tr('Oyun Hızı'), desc: tr('Tek oyunculuda oyun hızını değiştirir (1x / 1.5x / 2x).') }));
     this.peaceEl = el('div', 'peace-badge hidden', '');
     this._tip(this.peaceEl, () => ({ name: tr('Barış Süresi'), desc: tr('Bu süre bitene kadar kimse başka takımlara saldıramaz veya hasar veremez.') }));
-    top.append(this.ageEl, el('div', 'sep'), this.clockEl, this.peaceEl, el('div', 'sep'));
+    top.append(this.ageEl, el('div', 'sep'), this.clockEl, this.speedBtn, this.peaceEl, el('div', 'sep'));
     const tb = (icon, name, desc, fn) => {
       const b = el('button', 'tbtn', icon);
       b.onclick = () => { this._click(); fn(); };
@@ -460,6 +468,7 @@ export class UI {
   showMenu() {
     this._stopHold();
     this._clearNetBanner();
+    this._clearPlayerBanner();
     this.mode = 'menu';
     this.menuEl.classList.remove('hidden');
     this.hudEl.classList.add('hidden');
@@ -866,16 +875,34 @@ export class UI {
   }
   // opts.noLang: no language row (the lobby modal: switching the language reloads the page and leaves the room)
   _settingsBody(parent, opts = {}) {
-    const vols = [['master', tr('Ana Ses')], ['sfx', tr('Efektler')], ['ambient', tr('Ortam')], ['music', tr('Müzik')], ['ui', tr('Arayüz Sesi')]];
+    const vols = [['master', tr('Ana Ses')], ['sfx', tr('Efektler')], ['voice', tr('Birim Sesleri')], ['ambient', tr('Ortam')], ['music', tr('Müzik')], ['ui', tr('Arayüz Sesi')]];
+    const icoOn = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+    const icoOff = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
     for (const [cat, label] of vols) {
       const cur = Math.round((this.settings.vol[cat] ?? 0.8) * 100);
-      const row = el('div', 'frow', `<label>${label}</label><input type="range" min="0" max="100" value="${cur}"><span class="val">${cur}</span>`);
-      const inp = row.querySelector('input'), val = row.querySelector('.val');
-      inp.oninput = () => {
-        val.textContent = inp.value; this.settings.vol[cat] = inp.value / 100;
-        safe(() => this.app.audio?.setVolume(cat, inp.value / 100)); this._saveSettings();
+      let prev = cur > 0 ? cur : 80;
+      const row = el('div', 'frow', `<label>${label}</label><button type="button" class="vol-mute${cur === 0 ? ' muted' : ''}" aria-pressed="${cur === 0 ? 'true' : 'false'}">${cur === 0 ? icoOff : icoOn}</button><input type="range" min="0" max="100" value="${cur}"><span class="val">${cur}</span>`);
+      const mbtn = row.querySelector('.vol-mute'), inp = row.querySelector('input'), val = row.querySelector('.val');
+      const syncMute = (v) => {
+        const muted = v <= 0;
+        mbtn.classList.toggle('muted', muted);
+        mbtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+        mbtn.title = muted ? tr('Sesi aç') : tr('Sesi kapat');
+        mbtn.setAttribute('aria-label', mbtn.title);
+        mbtn.innerHTML = muted ? icoOff : icoOn;
       };
+      syncMute(cur);
+      const applyVol = (v) => {
+        const n = Math.max(0, Math.min(100, Math.round(v)));
+        if (n > 0) prev = n;
+        inp.value = n; val.textContent = n;
+        this.settings.vol[cat] = n / 100;
+        syncMute(n);
+        safe(() => this.app.audio?.setVolume(cat, n / 100)); this._saveSettings();
+      };
+      inp.oninput = () => applyVol(inp.value);
       inp.onchange = () => { if (cat === 'ui') this._click(); };
+      mbtn.onclick = () => { applyVol(+inp.value > 0 ? 0 : prev); if (cat === 'ui' && +inp.value > 0) this._click(); };
       parent.append(row);
     }
     const row = el('div', 'frow', `<label>${tr('Grafik Kalitesi')}</label>`);
@@ -982,7 +1009,7 @@ export class UI {
     return b;
   }
   _loadSettings() {
-    const def = { vol: { master: 0.8, sfx: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
+    const def = { vol: { master: 0.8, sfx: 0.8, voice: 0.8, ambient: 0.5, music: 0.7, ui: 0.6 }, quality: 'high', touchpad: false, edgePan: true, menuSpin: true, blockInvites: false, uiScale: 1 };
     try { const o = JSON.parse(localStorage.getItem('aevum.settings')); if (o && o.vol) return { ...def, ...o, vol: { ...def.vol, ...o.vol } }; } catch (e) { /* ignore */ }
     return def;
   }
@@ -1068,6 +1095,15 @@ export class UI {
       if (p.owner === this._me()) { if (!p.dev) this.showAgeUp(p.age); }   // (developer mode switches skip the cinematic; game.js emits the single notify toast for allies/rivals)
       this.cardSig = null;
     });
+    this._leftBannered = new Set();
+    on('playerDefeated', (p) => {
+      const id = p.id;
+      if (id == null) return;
+      const nm = this._pname(id);
+      const kind = p.surrendered ? 'surrendered' : p.left ? 'left' : 'defeated';
+      if (kind === 'left' && this._leftBannered.has(nm)) return;
+      this.showPlayerBanner(nm, kind, PLAYER_COLORS[id] ?? null);
+    });
     on('gameOver', (p) => this.showGameOver(!!p.won));
     on('tribute', (p) => {
       const me = this._me(), t = `${p.amount} ${RES_ICON[p.res] || ''} ${RES_NAME[p.res] || p.res}`;
@@ -1093,6 +1129,7 @@ export class UI {
     if (this.pauseBtn) this.pauseBtn.style.display = '';
     if (this.saveBtn) { this.saveBtn.style.display = isSpec ? 'none' : ''; this.saveBtn.title = mp ? tr('Maçı kaydet: herkes aynı anda kaydeder (Çok Oyunculu → Kayıtlı Maça Devam Et)') : this.saveBtn.title; }
     if (this.chatBtn) this.chatBtn.style.display = mp ? '' : 'none';
+    this.syncSpeed();
     if (isSpec) this.toast(tr('👁 İzleme modu: tüm harita görünür.'), 'info');
     // tutorial mode: the guide's panel and highlights; no saving there (main.js saveGame)
     if (this.tut) { safe(() => this.tut.destroy()); this.tut = null; }
@@ -1101,6 +1138,7 @@ export class UI {
       if (this.tut && this.saveBtn) this.saveBtn.style.display = 'none';
     }
     this._clearNetBanner();
+    this._clearPlayerBanner();
     this.scoreSig = null;
     if (this.mode !== 'hud') this.showHUD();
   }
@@ -1627,7 +1665,7 @@ export class UI {
   _refreshSel() {
     const ents = this._ents();
     const qSig = (x) => x.kind === 'unit'
-      ? (x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '')
+      ? ((x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '') + (x.cargo?.length ? '|c:' + x.cargo.join(',') : ''))
       : (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u');
     const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? qSig(ents[0]) : ents.map((x) => (x.kind === 'building' ? qSig(x) : '')).join(','));
     if (sig !== this.selSig) { this.selSig = sig; if (!(this._pruned && this._pruneSel(ents))) this._buildSel(ents); }
@@ -1771,7 +1809,9 @@ export class UI {
       const e = ents[0], d = this._def(e);
       const owner = e.owner === this._me() ? '' : e.owner >= 0 && this._ally(this._me(), e.owner) ? `<small class="allytag" style="color:${pHex(e.owner)}">${tr('Müttefik: {0}', esc(this._pname(e.owner)))}</small>` : e.owner >= 0 ? `<small style="color:${pHex(e.owner)}">${tr('Düşman')}${this.game?.mp ? ': ' + esc(this._pname(e.owner)) : ''}</small>` : tr('<small>Doğa</small>');
       const sub = e.kind === 'unit' ? CLS_TR[d.cls] || '' : e.kind === 'building' ? tr('Bina') : tr('Kaynak');
-      p.append(el('div', 'portrait', d.icon || ico('x-unknown')));
+      const port = el('div', 'portrait', d.icon || ico('x-unknown'));
+      if (d.desc) this._tip(port, () => ({ name: tr(d.name), desc: tr(d.desc) }));
+      p.append(port);
       const info = el('div', 'selinfo', `<div class="selname">${esc(tr(d.name))}<small>${sub}</small>${owner}</div><div class="hpbar"><i></i></div><div class="hptxt"></div><div class="stats"></div><div class="seldesc${e.kind === 'building' && tr(d.desc) ? ' bfx' : ''}">${esc(tr(d.desc) || '')}</div>`);
       if (e.kind === 'building' && e.owner === this._me() && e.queue?.length) {
         const q = el('div', 'queue');
@@ -1793,12 +1833,15 @@ export class UI {
             if (ok) this._click(); else this._error();
             this.selSig = null; this.cardSig = null; this._hideTip();
           };
-          this._tip(b, () => ({
-            name: label,
-            desc: canPromote
-              ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
-              : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.'),
-          }));
+          this._tip(b, () => {
+            const qDesc = qd?.desc ? tr(qd.desc) + ' — ' : '';
+            return {
+              name: label,
+              desc: qDesc + (canPromote
+                ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
+                : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.')),
+            };
+          });
           b.oncontextmenu = (ev) => { ev.preventDefault(); if (canPromote) promote(); };
           b.onauxclick = (ev) => { if (ev.button === 1) { ev.preventDefault(); if (canPromote) promote(); } };
           b.onclick = (ev) => {
@@ -1843,6 +1886,19 @@ export class UI {
         });
         if (e.queue.length > 6) list.append(el('div', 'vq-more', `+${e.queue.length - 6}`));
         info.append(list);
+      } else if (e.kind === 'unit' && (e.type === 'transport' || Array.isArray(e.cargo)) && (e.owner === this._me() || this._ally(this._me(), e.owner))) {
+        const cargo = (e.cargo || []).map((id) => safe(() => this.game.getEntity(id), null)).filter((u) => u && !u.dead);
+        if (cargo.length) {
+          const list = el('div', 'cargo-list');
+          for (const u of cargo) {
+            const ud = this._def(u);
+            const frac = Math.max(0, Math.min(1, u.hp / (u.maxHp || 1)));
+            const tile = el('div', 'mu cargo-u', `${ud.icon || ico('x-unknown')}<i style="transform:scaleX(${frac.toFixed(3)})"></i>`);
+            this._tip(tile, () => ({ name: tr(ud.name), desc: tr('{0} / {1} can · Geminin içinde', Math.ceil(u.hp), Math.ceil(u.maxHp)) }));
+            list.append(tile);
+          }
+          info.append(list);
+        }
       }
       p.append(info);
       this._selBar = p.querySelector('.hpbar');
@@ -1949,7 +2005,7 @@ export class UI {
     const g = this.game, p = g.players[this._me()], ents = this._ents();
     let sig = this.page + '|' + (p?.age ?? 0) + '|' + (p?.techs?.size ?? 0) + '|' + (p?.bell ? 1 : 0) + '|' + ents.length + '|';
     if (ents.length) {
-      sig += ents.map((x) => x.id + ':' + x.type + (x.done ? 'd' : 'u') + (x.queue ? x.queue.map((q) => q.kind + q.id).join(';') : '') + (x.form || '')).join(',');
+      sig += ents.map((x) => x.id + ':' + x.type + (x.done ? 'd' : 'u') + (x.locked ? 'L' : '') + (x.queue ? x.queue.map((q) => q.kind + q.id).join(';') : '') + (x.form || '')).join(',');
     }
     if (sig !== this.cardSig) { this.cardSig = sig; this._renderCard(ents); if (this.tut) safe(() => this.tut.applyHl()); }
     for (const b of this.buttons) {
@@ -2078,12 +2134,24 @@ export class UI {
       put({ icon: ico('x-back'), name: tr('Geri'), desc: tr('Pazar menüsüne dön. (Sağ tık ya da Esc de döner.)'), run: () => { this.page = 'root'; return true; } }, 14);
       return slots;
     }
-    if (e.type === 'wall' && ents.length === 1) {
+    if (e.type === 'wall') {
       const gd = BUILDINGS.gate;
+      const pick = pool.length === 1 ? e : (pool.find((b) => safe(() => g.canOpenGate(this._me(), b.id)?.ok, false)) || pool[Math.floor(pool.length / 2)] || e);
       put({
         icon: gd.icon || ico('b-gate'), name: tr('Kapı Aç'), cost: gd.cost,
         desc: tr('Bu sur parçasını ve iki yanını 3 kare genişliğinde bir kapıya çevirir, hemen açılır. Kapıdan yalnızca senin ve müttefiklerinin birlikleri geçer.'),
-        check: () => { const c = safe(() => g.canOpenGate(this._me(), e.id), { ok: true }); return c.ok ? { ok: true } : { ok: false, reason: c.reason }; },
+        check: () => { const c = safe(() => g.canOpenGate(this._me(), pick.id), { ok: true }); return c.ok ? { ok: true } : { ok: false, reason: c.reason }; },
+        run: () => !!safe(() => g.cmdOpenGate(pick.id), false),
+      }, 0);
+    }
+    if (e.type === 'gate') {
+      const locked = !!e.locked;
+      put({
+        icon: ico('b-gate'), name: locked ? tr('Kapıyı Aç') : tr('Kapıyı Kilitle'),
+        desc: locked
+          ? tr('Kapı şu an kilitli. Tıklayınca açılır: senin ve müttefiklerinin birlikleri geçebilir, düşman geçemez.')
+          : tr('Kapı şu an açık (sen ve müttefiklerin geçebilir). Tıklayınca kilitlenir: kimse geçemez.'),
+        active: () => !!e.locked,
         run: () => !!safe(() => g.cmdOpenGate(e.id), false),
       }, 0);
     }
@@ -2111,6 +2179,27 @@ export class UI {
     }
     const queuedTech = new Set();
     for (const b of safe(() => g.buildingsOf(this._me()), [])) for (const q of b.queue || []) if (q.kind === 'tech') queuedTech.add(q.id);
+    const availTechs = [];
+    for (const tid of bd.researches || []) {
+      const t = TECHS[tid]; if (!t) continue;
+      if (!p.techs?.has(tid) && !queuedTech.has(tid) && !later(t.age) && safe(() => g.isUnlocked(this._me(), 'tech', tid), true)) availTechs.push(tid);
+    }
+    const queueAllTechs = (firstId = null) => {
+      const order = firstId ? [firstId, ...availTechs.filter((x) => x !== firstId)] : availTechs.slice();
+      const rem = Object.assign({}, p.res || {});
+      let any = false;
+      for (const id of order) {
+        const tc = TECHS[id]?.cost || {};
+        let can = true;
+        for (const k in tc) if ((rem[k] || 0) < tc[k]) { can = false; break; }
+        if (!can) continue;
+        if (pool.some((b) => safe(() => g.research(b.id, id), false))) {
+          for (const k in tc) rem[k] = (rem[k] || 0) - tc[k];
+          any = true;
+        }
+      }
+      return any;
+    };
     for (const tid of bd.researches || []) {
       // a researched / queued tech leaves its slot empty, so the others keep their place and hotkey (2026-11-17
       // playtest: "the blacksmith's upgrades shift when one disappears")
@@ -2118,14 +2207,23 @@ export class UI {
       if (p.techs?.has(tid) || queuedTech.has(tid)) { put(false); continue; }
       if (later(t.age)) { put(false); continue; }
       put({
-        icon: t.icon || ico('x-tech'), name: tr(t.name), cost: t.cost, time: t.time * QUEUE_TIME_MUL / sb, desc: tr(t.desc),
+        icon: t.icon || ico('x-tech'), name: tr(t.name), cost: t.cost, time: t.time * QUEUE_TIME_MUL / sb,
+        desc: tr(t.desc) + (availTechs.length >= 2 ? tr(' · Shift: uygun tüm araştırmaları sıraya al') : ''),
         check: () => {
           if (!safe(() => g.isUnlocked(this._me(), 'tech', tid), true)) return { ok: false, locked: true, reason: tr('Gerekli çağ: ') + (tr(AGES[t.age]?.name) || t.age) };
           if (!afford(t.cost)) return { ok: false, reason: tr('Yetersiz kaynak') };
           return { ok: true };
         },
-        run: () => pool.some((b) => safe(() => g.research(b.id, tid), false)),
+        run: () => (this.app.input?.shift && availTechs.length >= 2 ? queueAllTechs(tid) : pool.some((b) => safe(() => g.research(b.id, tid), false))),
       });
+    }
+    if (availTechs.length >= 2 && slots[11] === null) {
+      put({
+        icon: ico('x-tech'), lbl: tr('Tümü'), name: tr('Tümünü Araştır'),
+        desc: tr('Bu binadaki kaynağının yettiği tüm araştırmaları sıraya alır ({0} araştırma). Herhangi bir araştırmaya Shift+tık da aynısını yapar.', availTechs.length),
+        check: () => (availTechs.some((id) => afford(TECHS[id]?.cost)) ? { ok: true } : { ok: false, reason: tr('Yetersiz kaynak') }),
+        run: () => queueAllTechs(null),
+      }, 11);
     }
     if (e.type === 'towncenter') {
       if (p.age < AGES.length - 1 && !pool.some((b) => (b.queue || []).some((q) => q.kind === 'age'))) {
@@ -2601,6 +2699,16 @@ export class UI {
   // ------------------------------------------------------------------ overlays
   // The in-game menu (Esc / the ⏸ button). Single player: it pauses the game. Multiplayer: the match goes on
   // while it is open; "Oyunu Duraklat" pauses it for everybody (a lockstep command, see NetSession.requestPause).
+  syncSpeed() {
+    const b = this.speedBtn; if (!b) return;
+    const g = this.app?.game;
+    const isSpec = !!(g && g.players && g.players[this._me()] && g.players[this._me()].spectator);
+    const sp = !!(g && !g.mp && !this.app?.net && !this.app?.demo && !isSpec);
+    b.style.display = sp ? '' : 'none';
+    const v = sp ? (this.app.simSpeed || 1) : 1;
+    b.textContent = v + 'x';
+    b.classList.toggle('on', v > 1);
+  }
   _buildPause() {
     this.pauseEl.innerHTML = '';
     const net = this.app.net, mpPaused = !!(net && net.paused), over = !!(this.game && this.game.over);
@@ -2625,6 +2733,24 @@ export class UI {
     btn(tr('İstatistik'), () => this.showStats());
     btn(tr('Kontroller'), () => this.showHowto());
     const sbox = el('div', 't3-set'); sbox.style.margin = '14px 0';
+    if (!net && !over && !isSpec) {
+      const srow = el('div', 'frow', `<label>${tr('Oyun Hızı')}</label>`);
+      const sseg = el('div', 'seg');
+      const curSpd = this.app.simSpeed || 1;
+      for (const v of [1, 1.5, 2]) {
+        const sb = el('button', curSpd === v ? 'on' : '', v + 'x');
+        sb.type = 'button';
+        sb.onclick = () => {
+          this._click();
+          this.app.setSimSpeed?.(v);
+          sseg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+          sb.classList.add('on');
+        };
+        sseg.append(sb);
+      }
+      srow.append(sseg);
+      sbox.append(srow);
+    }
     this._settingsBody(sbox); m.append(sbox);
     if (this._canSurrender()) btn(tr('Teslim Ol'), () => { this._askSurrender(); });
     if (over) btn(tr('Ana Menü'), () => {
@@ -3024,18 +3150,41 @@ export class UI {
     const btns = [];
     // (btns.cur: the pressed button, it shows the ring instead of fading; btns.joining: its room, the list is redrawn every 4 s)
     const busy = (b) => { btns.on = b; if (!b) btns.cur = btns.joining = null; btns.forEach((x) => { x.disabled = b && x !== btns.cur; if (!b) hideBusy(x); }); };
-    const go = async (code) => {
+    const go = async (code, hostOpts) => {
       err.classList.add('hidden'); busy(true);
       this._closeLobby();
       try {
         const s = await this._mpSession();
         if (!box.isConnected) { safe(() => s.close?.()); return; }
-        if (code) await s.join(code); else await s.host();
+        if (code) await s.join(code); else await s.host(hostOpts);
         if (!box.isConnected) { safe(() => s.close?.()); return; }
         this.showLobby(s);
       } catch (e) { if (box.isConnected) fail(e); }
     };
-    btns.push(this._mbtn(box, tr('Oda Kur'), () => { btns.cur = btns[0]; return go(null); }, 'primary'));
+    const hostRow = el('div', 'mp-hostrow');
+    const pubBtn = el('button', 'mbtn primary', tr('Oda Kur')); pubBtn.type = 'button';
+    pubBtn.onclick = () => { this._click(); btns.cur = pubBtn; showBusy(pubBtn); go(null, { private: false }); };
+    const privBtn = el('button', 'mbtn', tr('Özel Oda Kur')); privBtn.type = 'button';
+    privBtn.title = tr('Oda listesinde görünmez; yalnızca davet veya oda koduyla katılınabilir.');
+    privBtn.onclick = () => { this._click(); btns.cur = privBtn; showBusy(privBtn); go(null, { private: true }); };
+    hostRow.append(pubBtn, privBtn);
+    box.append(hostRow);
+    btns.push(pubBtn, privBtn);
+    const codeRow = el('form', 'mp-coderow');
+    const codeInp = el('input', 'mpinput mp-codeinp'); codeInp.maxLength = 5; codeInp.autocomplete = 'off'; codeInp.spellcheck = false;
+    codeInp.placeholder = tr('Oda kodu ile katıl (5 karakter)');
+    codeInp.onkeydown = (ev) => ev.stopPropagation();
+    codeInp.oninput = () => { codeInp.value = codeInp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); };
+    const codeBtn = el('button', 'mbtn small', tr('Kodla Katıl')); codeBtn.type = 'submit';
+    codeRow.onsubmit = (ev) => {
+      ev.preventDefault();
+      const c = codeInp.value.trim().toUpperCase();
+      if (c.length !== 5) { err.textContent = tr('Oda kodu 5 karakter olmalı.'); err.classList.remove('hidden'); codeInp.focus(); return; }
+      this._click(); btns.cur = codeBtn; showBusy(codeBtn); go(c);
+    };
+    codeRow.append(codeInp, codeBtn);
+    box.append(codeRow);
+    btns.push(codeBtn);
     this._mbtn(box, tr('Arkadaşlar · Davet Et'), () => import('./friends-ui.js').then((m) => m.menuFriends(this)));
     // continue a saved multiplayer match (src/ui/mp-resume.js)
     btns.push(this._mbtn(box, tr('Kayıtlı Maça Devam Et'), () => import('./mp-resume.js').then((m) => m.menuResume(this)).catch((e) => fail(e))));
@@ -3161,8 +3310,21 @@ export class UI {
       lastKey = key;
       const nmFocused = !!(document.activeElement && document.activeElement.classList?.contains('lb-myname'));
       const host = session.isHost ?? (st.hostPeer != null && st.hostPeer === me);
-      head.innerHTML = '<div class="lb-head-row"><h2>' + tr('Lobi') + '</h2></div><div class="lb-hint">' + tr('Soldaki listeden çevrimiçi oyuncuları davet et; daveti kabul eden lobine girer.') + '</div>';
-      head.querySelector('.lb-head-row').append(this._lobbySettingsBtn());
+      const priv = st.listed === false;
+      const roomCode = st.code || session.room || '';
+      head.innerHTML = '<div class="lb-head-row"><h2>' + tr('Lobi') + '</h2></div><div class="lb-hint">' + (priv ? tr('Özel oda: listede görünmez, yalnızca davet veya oda koduyla katılınabilir.') : tr('Soldaki listeden çevrimiçi oyuncuları davet et; daveti kabul eden lobine girer.')) + '</div>';
+      const hrow = head.querySelector('.lb-head-row');
+      if (roomCode) {
+        const cb = el('button', 'lb-code' + (priv ? ' priv' : ''), (priv ? '🔒 ' + tr('Özel Oda') + ' · ' : '') + tr('Kod: {0}', roomCode));
+        cb.type = 'button'; cb.title = tr('Oda kodunu kopyala');
+        cb.onclick = () => {
+          this._click();
+          try { navigator.clipboard?.writeText(roomCode); } catch (e) { /* ignore */ }
+          this._lobbyNote(tr('Oda kodu kopyalandı: {0}', roomCode));
+        };
+        hrow.append(cb);
+      }
+      hrow.append(this._lobbySettingsBtn());
       body.innerHTML = '';
       const list = el('div', 'lb-slots');
       slots.forEach((s, i) => {
@@ -3222,7 +3384,7 @@ export class UI {
         srow(tr('Harita'), sel([['explored', tr('Keşfedilmiş')], ['dark', tr('Karanlık')]], sets.fog ?? 'explored', (v) => call('setSettings', { fog: v })));
         srow(tr('Barış Süresi'), sel(PEACE_UI_OPTS, sets.peaceTime ?? 0, (v) => call('setSettings', { peaceTime: +v })));
         srow(tr('Oyun Hızı'), sel(SPEED_UI_OPTS, sets.ecoSpeed ?? 1, (v) => call('setSettings', { ecoSpeed: +v })));
-        srow(tr('Oda Listesi'), sel([['1', tr('Herkese açık')], ['0', tr('Sadece davetle')]], st.listed === false ? '0' : '1', (v) => call('setListed', v === '1')));
+        srow(tr('Oda Listesi'), sel([['1', tr('Herkese açık')], ['0', tr('Özel Oda (sadece davet / kodla)')]], st.listed === false ? '0' : '1', (v) => call('setListed', v === '1')));
         body.append(sg);
       } else {
         const sets = st.settings || {}, activeN = slots.filter((s) => !s.spectator).length;
@@ -3294,6 +3456,37 @@ export class UI {
     if (this._isInMultiplayer()) return;
     import('./friends-ui.js').then((x) => x.showInvite(this, m)).catch((e) => console.warn(e));
   }
+  _clearPlayerBanner() {
+    if (this._plBannerT) { clearTimeout(this._plBannerT); this._plBannerT = 0; }
+    if (this._plBannerEl) { this._plBannerEl.remove(); this._plBannerEl = null; }
+  }
+  showPlayerBanner(name, kind = 'defeated', color = null) {
+    const host = this.hudEl || this.root;
+    if (!host) return;
+    const nm = String(name || tr('Bir oyuncu'));
+    const text = kind === 'surrendered'
+      ? tr('{0} teslim oldu!', nm)
+      : kind === 'left'
+        ? tr('{0} oyundan ayrıldı!', nm)
+        : tr('{0} yenildi!', nm);
+    if (this._plBannerT) { clearTimeout(this._plBannerT); this._plBannerT = 0; }
+    if (!this._plBannerEl || !this._plBannerEl.isConnected) {
+      this._plBannerEl = el('div', 'plbanner panel');
+      host.append(this._plBannerEl);
+    }
+    const b = this._plBannerEl;
+    b.className = 'plbanner panel ' + kind;
+    const dot = color != null ? `<i class="plb-dot" style="background:${typeof color === 'number' ? hex(color) : esc(String(color))}"></i>` : '';
+    b.innerHTML = `${dot}<span class="plb-txt">${esc(text)}</span>`;
+    void b.offsetWidth;
+    b.classList.add('show');
+    this._plBannerT = setTimeout(() => {
+      if (this._plBannerEl !== b) return;
+      b.classList.remove('show');
+      b.classList.add('out');
+      this._plBannerT = setTimeout(() => { if (this._plBannerEl === b) this._clearPlayerBanner(); }, 350);
+    }, 4500);
+  }
   _clearNetBanner() {
     if (this._netTimer) { clearTimeout(this._netTimer); this._netTimer = 0; }
     if (this.netEl) { this.netEl.remove(); this.netEl = null; }
@@ -3308,6 +3501,11 @@ export class UI {
       if (st.type === 'peerLeft') {
         // if we were only waiting on the player who just left, clear the stall banner right away
         if (this.netEl && this._netType === 'stall' && Array.isArray(this._netWait) && this._netWait.length <= 1 && (!this._netWait.length || this._netWait[0] === st.name)) this._clearNetBanner();
+        const nm = st.name || tr('Bir oyuncu');
+        if (!this._leftBannered) this._leftBannered = new Set();
+        this._leftBannered.add(nm);
+        const pid = st.pid != null ? st.pid : (this.app?.game?.players || []).findIndex((x) => x && x.name === nm);
+        this.showPlayerBanner(nm, 'left', pid >= 0 ? (PLAYER_COLORS[pid] ?? null) : null);
         return;
       }
     }
@@ -3349,18 +3547,27 @@ export class UI {
       head.append(tg, el('span', 'chattitle', tr('Sohbet · Enter: gönder · Esc: kapat')));
       const feed = el('div', 'chatfeed', '<div class="cspacer"></div>');
       const row = el('div', 'chatin');
+      const mode = el('button', 'chatmode hidden', tr('Herkes')); mode.type = 'button';
+      mode.title = tr('Sohbet kanalı: Herkes / Takım (Tab ile değiştir, ya da /t mesaj)');
+      mode.onmousedown = (ev) => ev.preventDefault();
+      mode.onclick = () => { this._click(); this._setChatTeam(!this._chatTeam); i.focus(); };
       const i = el('input', 'mpinput'); i.maxLength = FB_MAX; i.placeholder = tr('Mesaj yaz… (@claude: hata / öneri bildir)'); i.autocomplete = 'off'; i.spellcheck = false;
       // 📷: attach a screenshot of the game to the next @claude line (2026-11-25)
       const cam = el('button', 'chatshot', '📷'); cam.type = 'button'; cam.title = tr('Ekran görüntüsü ekle (yalnız @claude mesajlarına)');
       cam.setAttribute('aria-pressed', 'false');
       cam.onmousedown = (ev) => ev.preventDefault();
       cam.onclick = () => { this._click(); this._chatShot = !this._chatShot; cam.classList.toggle('on', this._chatShot); cam.setAttribute('aria-pressed', String(this._chatShot)); i.focus(); };
-      row.append(withMention(i), cam);
+      row.append(mode, withMention(i), cam);
       d.append(head, feed, row);
       const stop = (ev) => ev.stopPropagation();
       i.addEventListener('keyup', stop); i.addEventListener('keypress', stop);
       i.onkeydown = (ev) => {
         ev.stopPropagation();
+        if (ev.key === 'Tab' && this._canTeamChat()) {
+          ev.preventDefault();
+          this._setChatTeam(!this._chatTeam);
+          return;
+        }
         if (ev.key === 'Enter') {
           ev.preventDefault();
           const raw = i.value.trim();
@@ -3377,19 +3584,47 @@ export class UI {
       d.addEventListener('wheel', (ev) => ev.stopPropagation(), { passive: true });
       window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && this.chatOpen && document.activeElement !== i) this.closeChat(); }, true);
       this.hudEl.append(d);
-      Object.assign(this, { chatDock: d, chatFeed: feed, chatInput: i, chatBadge: tg.querySelector('.chatbadge') });
-      this.chatOpen = false; this.chatUnread = 0;
+      Object.assign(this, { chatDock: d, chatFeed: feed, chatInput: i, chatModeBtn: mode, chatBadge: tg.querySelector('.chatbadge') });
+      this.chatOpen = false; this.chatUnread = 0; this._chatTeam = false;
+      this._syncChatMode();
     }
     if (this._chatSess !== this._chatKey()) this._chatReset();
     return this.chatDock;
   }
+  _canTeamChat() {
+    const s = this.app?.net, g = this.game;
+    if (!s || !g || !g.mp) return false;
+    const p = g.players?.[this._me()];
+    return !!(p && !p.spectator);
+  }
+  _setChatTeam(on) {
+    this._chatTeam = !!on && this._canTeamChat();
+    this._syncChatMode();
+  }
+  _syncChatMode() {
+    const can = this._canTeamChat();
+    if (!can) this._chatTeam = false;
+    const b = this.chatModeBtn, i = this.chatInput;
+    if (b) {
+      b.classList.toggle('hidden', !can);
+      b.classList.toggle('team', !!this._chatTeam);
+      b.textContent = this._chatTeam ? tr('Takım') : tr('Herkes');
+      b.setAttribute('aria-pressed', String(!!this._chatTeam));
+    }
+    if (i) {
+      i.placeholder = this._chatTeam
+        ? tr('Takıma yaz… (Tab: Herkes)')
+        : (can ? tr('Mesaj yaz… (Tab: Takım · @claude: hata / öneri)') : tr('Mesaj yaz… (@claude: hata / öneri bildir)'));
+    }
+  }
   _chatReset() {
-    this._chatSess = this._chatKey(); this.chatLog = []; this.chatUnread = 0;
+    this._chatSess = this._chatKey(); this.chatLog = []; this.chatUnread = 0; this._chatTeam = false;
     if (this.chatFeed) this.chatFeed.innerHTML = '<div class="cspacer"></div>';
     this._chatBadge();
+    this._syncChatMode();
     if (this.chatFeed) this._chatPush({ sys: true, text: tr('💬 Hata ya da önerin mi var? Enter ile sohbeti aç, @claude yazıp gönder; geliştiriciye gider.') });
   }
-  // a line typed into the chat -> true when it was sent. Multiplayer: to everyone in the room. Single player: only
+  // a line typed into the chat -> true when it was sent. Multiplayer: to everyone in the room (or teammates only). Single player: only
   // @claude lines go anywhere (the cloud chat log, read with tools/read-chatlog.mjs --claude)
   _chatSend(t) {
     if (/^\/(resign|ff|surrender|teslim)\s*$/i.test(t)) {
@@ -3398,11 +3633,15 @@ export class UI {
       this._askSurrender();
       return true;
     }
+    let team = !!this._chatTeam && this._canTeamChat();
+    const pm = t.match(/^(?:\/(?:t|takim|takım|team)\s+|\*\s*)(.+)$/i);
+    if (pm && this._canTeamChat()) { team = true; t = pm[1].trim(); if (!t) return false; }
     const s = this.app.net, fb = /@claude/i.test(t);
     // the screenshot is taken only when a @claude line is sent with 📷 on; then 📷 turns off again
     const shot = fb && this._chatShot ? safe(() => this.app.renderer?.snapshot?.()) || null : null;
     if (fb && this._chatShot) { this._chatShot = false; const b = this.chatDock?.querySelector('.chatshot'); if (b) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); } }
-    if (s) safe(() => (s.chat || s.sendChat || s.say)?.call(s, t, shot ? { shot } : undefined));
+    const opts = (team || shot) ? Object.assign({}, team ? { team: true } : null, shot ? { shot } : null) : undefined;
+    if (s) safe(() => (s.chat || s.sendChat || s.say)?.call(s, t, opts));
     else if (fb) {
       this._chatPush({ mine: true, text: t });
       safe(() => logChat({ room: 'TEK', name: this._mpName() || '?', text: t, mine: true, shot }));
@@ -3446,10 +3685,11 @@ export class UI {
     const mine = !m.sys && (!!m.mine || (m.from != null && m.from === safe(() => s.id)));
     let pid = mine ? this._me() : safe(() => s.pidOf?.get(m.from));
     const p = pid != null ? g?.players?.[pid] : null;
-    const line = el('div', 'cl' + (m.sys ? ' sys' : '') + (mine ? ' mine' : '') + ' new live');
+    const line = el('div', 'cl' + (m.sys ? ' sys' : '') + (mine ? ' mine' : '') + (m.team ? ' team' : '') + ' new live');
     line.append(el('span', 'ct'));
     line.firstChild.textContent = fmtTime(g?.time || 0);
     if (!m.sys) {
+      if (m.team) line.append(el('span', 'ctag', '[' + tr('Takım') + ']'));
       const watching = !!(p && ((p.defeated && !p.left && p.kind !== 'ai' && !p.isAI) || p.spectator));
       const n = el('b', 'cn'); n.textContent = (mine ? tr('Sen') : (m.name || (pid != null ? this._pname(pid) : '?'))) + (watching ? ' 👁' : '') + ':';
       if (watching) n.title = tr('İzliyor');
@@ -3511,6 +3751,7 @@ export class UI {
     if (!this.chatOpen) {
       this.chatOpen = true; d.classList.add('open');
       this.chatUnread = 0; this._chatBadge();
+      this._syncChatMode();
       this.chatFeed.scrollTop = this.chatFeed.scrollHeight;
     }
     this.chatInput?.focus();   // synchronously: keys typed right after Enter must land in the input, not the game

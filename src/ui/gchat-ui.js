@@ -183,7 +183,7 @@ export async function showPlayer(ui, m) {
     });
   };
 
-  if (cloud && cloud.loggedIn && typeof cloud.playerProfile === 'function') {
+  if (cloud && cloud.loggedIn && typeof cloud.playerProfile === 'function' && m.fb) {
     safe(() => cloud.playerProfile(m.fb).then((c) => {
       if (!p.isConnected) return;
       if (c && c.avatar && !m.av) { m.av = c.avatar; drawAv(); }
@@ -201,10 +201,10 @@ export async function showPlayer(ui, m) {
       import('./profile-ui.js').then((pu) => { puMod = pu; return pu.ownPublic(ui.app); })
         .then((lp) => { if (!p.isConnected) return; pubData = lp || null; profDone = true; drawBody(); }, showErr);
     }));
-  } else { body.textContent = ''; body.append(h('div', 'prof-empty', tr('Profilleri görmek için giriş yap.'))); }
+  } else { body.textContent = ''; body.append(h('div', 'prof-empty', cloud && cloud.loggedIn ? tr('Profil bulunamadı.') : tr('Profilleri görmek için giriş yap.'))); }
 
   // online state, rank and TP from the game server (used for both own profile and other players)
-  if (cloud && cloud.loggedIn && typeof cloud.playerInfo === 'function') {
+  if (cloud && cloud.loggedIn && typeof cloud.playerInfo === 'function' && m.fb) {
     safe(() => cloud.playerInfo(m.fb).then((r) => {
       if (!r || !p.isConnected) return;
       infoData = r;
@@ -233,6 +233,7 @@ export async function showPlayer(ui, m) {
     acts.append(edit, h('div', 'prof-dim pf-ownnote', tr('Diğer oyuncular seni böyle görür.')));
     return;
   }
+  if (!m.fb || !cloud || !cloud.loggedIn) return;
   const card = { fb: m.fb, name: m.name, get avatar() { return m.av || null; } };   // (the avatar may arrive with the profile)
 
   const dm = h('button', 'mbtn small gc-pdm', tr('Mesaj Gönder')); dm.type = 'button';
@@ -350,6 +351,21 @@ export function gchatPanel(ui, opts) {
   if (showWeekly && weeklyBox) {
     let wSeq = 0, wDone = false, rDone = false, wTab = 'weekly';
     const showWait = () => { weeklyBox.textContent = ''; const w = h('div', 'gc-wait'); w.append(h('i'), h('i'), h('i')); weeklyBox.append(w); };
+    const bindRowProfile = (row, p) => {
+      row.classList.add('clickable');
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
+      row.title = tr('Profili gör');
+      const open = () => showPlayer(ui, {
+        fb: p.fb || '',
+        name: p.name,
+        av: p.avatar || null,
+        rt: p.tier || undefined,
+        rr: p.r != null ? p.r : undefined,
+      });
+      row.onclick = open;
+      row.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } };
+    };
     const renderWeekly = (rows) => {
       weeklyBox.textContent = '';
       if (!rows.length) { weeklyBox.append(h('div', 'prof-dim gc-empty', tr('Son 7 günde henüz TP kazanan oyuncu yok.'))); return; }
@@ -360,6 +376,7 @@ export function gchatPanel(ui, opts) {
         row.append(avatarEl(p.avatar, p.name || String(rank), 'av-sm'));
         row.append(h('span', 'gc-wname', pn(p.name) || tr('Oyuncu')));
         row.append(h('span', 'gc-wtp', tr('{0} TP', p.tp | 0)));
+        bindRowProfile(row, p);
         weeklyBox.append(row);
       });
     };
@@ -374,6 +391,7 @@ export function gchatPanel(ui, opts) {
         row.append(h('span', 'gc-wname', pn(p.name) || tr('Oyuncu')));
         const tb = rankBadge(p.tier, 'gc-wtier'); if (tb) row.append(tb);
         row.append(h('span', 'gc-wtp', String(p.r | 0)));
+        bindRowProfile(row, p);
         weeklyBox.append(row);
       });
     };

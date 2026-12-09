@@ -287,6 +287,9 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .menu-box > .frow { min-height: 46px; margin: 0; padding: 5px 0; box-sizing: border-box; border-bottom: 1px solid rgba(201, 160, 86, .13); }
 .theme3 .menu-box > .frow > label { flex-basis: 170px; font-size: 14.5px; color: var(--ink); }
 .theme3 .menu-box > .frow .val { font-size: 15px; }
+.theme3 #ui .frow .vol-mute { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border-radius: 7px; border: 1px solid var(--t3-card-edge); background: var(--t3-card); color: var(--gold2); }
+.theme3 #ui .frow .vol-mute:hover { border-color: var(--gold); background: rgba(201, 160, 86, .16); }
+.theme3 #ui .frow .vol-mute.muted { color: var(--muted); opacity: .75; }
 .theme3 .menu-box > .frow .seg button { padding: 8px 4px; font-size: 14px; }
 
 /* ---------- Güncellemeler: the list scrolls, "Geri" stays at the top (the second one below is not needed) ---------- */
@@ -458,6 +461,9 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .lb-slot.mine { border-color: var(--edge-hi); border-left-color: var(--tt, #888); box-shadow: inset 0 0 0 1px rgba(242, 197, 82, .35); }
 .theme3 .lb-name { font-size: 15.5px; font-weight: 700; }
 .theme3 .lb-name small { font-weight: 600; color: var(--muted); }
+.theme3 #ui .lb-code { padding: 5px 11px; border-radius: 8px; border: 1px solid var(--t3-card-edge); background: var(--t3-card); color: var(--gold2); font-size: 12.5px; font-weight: 800; }
+.theme3 #ui .lb-code:hover { border-color: var(--gold); background: rgba(201, 160, 86, .16); }
+.theme3 #ui .lb-code.priv { border-color: rgba(201, 160, 86, .55); background: rgba(242, 197, 82, .14); color: var(--gold-hi); }
 .theme3 .lb-kind { padding: 2px 9px; font-size: 11.5px; font-weight: 800; }
 .theme3 .lb-kind.ai { background: rgba(185, 178, 162, .14); }
 .theme3 .lb-kind.wait { background: var(--t3-on); }
@@ -646,6 +652,8 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 }
 .theme3 .tbtn:hover { background: var(--t3-card-hot); }
 .theme3 .topbar .tbtn { width: 36px; height: 34px; }
+.theme3 #ui .topbar .tbtn.spdbtn { width: auto; min-width: 40px; padding: 0 8px; font-size: 13px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.theme3 #ui .topbar .tbtn.spdbtn.on { color: var(--gold-hi); }
 .theme3 .tbtn:active { transform: translateY(1px); }
 .theme3 .topbar .tbtn .gi, .theme3 .respanel .tbtn .gi { fill: var(--gold); }
 .theme3 .tbtn.fsbtn.on, .theme3 .tbtn.on { border-color: var(--gold); background: var(--t3-on); }
@@ -734,6 +742,21 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .chatdock.open .cl.new { animation: none; }
 .theme3 .chatdock.open .chatin { padding: 4px 8px 10px; }
 .theme3 .chatin .mpinput { font-size: 15px; }
+.theme3 #ui .chatmode { padding: 0 10px; border-radius: 10px; border: 1px solid var(--t3-card-edge); background: rgba(30, 31, 33, .65); color: var(--ink); font-size: 12.5px; font-weight: 700; }
+.theme3 #ui .chatmode:hover { background: rgba(58, 59, 62, .75); }
+.theme3 #ui .chatmode.team { border-color: rgba(94, 174, 247, .65); background: rgba(74, 168, 255, .24); color: #b5ddff; }
+.theme3 .cl.team { border-left: 2px solid #6cb8ff; padding-left: 7px; }
+.theme3 .cl .ctag { color: #8ac9ff; }
+.theme3 .plbanner {
+  border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px;
+  background: linear-gradient(180deg, rgba(40, 42, 46, .78), rgba(22, 23, 26, .84));
+  -webkit-backdrop-filter: blur(14px) saturate(1.18); backdrop-filter: blur(14px) saturate(1.18);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .38);
+}
+.theme3 .plbanner.defeated { border-color: rgba(235, 110, 95, .42); }
+.theme3 .plbanner.surrendered { border-color: rgba(232, 194, 106, .38); }
+.theme3 .plbanner.left { border-color: rgba(160, 180, 205, .36); }
+.theme3 .plbanner .plb-txt { font-family: var(--serif); font-size: 21px; font-weight: 700; color: #f6f1e4; text-shadow: 0 1px 3px rgba(0, 0, 0, .65); }
 
 /* ---------- bottom-left block: next age, minimap, resources ---------- */
 .theme3 .agepanel { padding: 9px 10px 10px 15px; border-top-width: 1px; }
@@ -814,6 +837,8 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .mg:hover { border-color: transparent; background: var(--t3-card-hot); }
 .theme3 .mg b { font-weight: 800; }
 .theme3 .vq-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; max-height: 92px; overflow-y: auto; }
+.theme3 .cargo-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.theme3 .cargo-list .mu.cargo-u { width: 32px; height: 34px; cursor: default; }
 .theme3 .vq-row { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 7px; background: linear-gradient(180deg, rgba(40, 41, 44, .55), rgba(20, 21, 23, .6)); font-size: 11.5px; color: var(--ink); }
 .theme3 .vq-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .theme3 #ui .vq-btn { padding: 1px 6px; min-width: 22px; height: 20px; border-radius: 6px; border: 1px solid transparent; background: rgba(255, 255, 255, .07); color: var(--gold-hi); font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer; }

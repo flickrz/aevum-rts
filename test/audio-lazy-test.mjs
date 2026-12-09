@@ -89,6 +89,32 @@ ok(a._ready, 'and everything is loaded');
 timers.shift()(); await sleep(10);
 ok(new Set(sfx(fetched)).size === sfx(fetched).length, 'the late timer fetches nothing twice');
 
+console.log('unit voice volume and mute');
+for (let i = 0; i < 600 && !a.buffers.has('vo/vm1_tr_move1'); i++) await sleep(5);
+const fakeGame = { me: 0, getEntity(id) { return id === 4 ? { id: 4, kind: 'unit', type: 'villager', owner: 0, dead: false } : null; } };
+a.game = fakeGame;
+const s0 = started;
+a.setVolume('voice', 0);
+ok(a.getVolume('voice') === 0, 'voice volume sets to 0');
+a.voice([4], 'move');
+ok(started === s0, 'muted voice plays nothing');
+a.setVolume('sfx', 0);
+a.setVolume('voice', 0.7);
+ok(a.getVolume('voice') === 0.7 && a.getVolume('sfx') === 0, 'voice and sfx volumes are independent');
+a.voice([4], 'move');
+ok(started === s0 + 1, 'voice plays when voice > 0 even if sfx === 0');
+
+console.log('web audio music (no HTMLAudioElement / media session)');
+const m0 = started;
+a.setVolume('music', 0.6);
+a.setMenuMusic(true);
+await sleep(25);
+ok(started === m0 + 1 && a._menuMus && a._menuMus.src && a._menuMus.src.loop === true, 'menu music plays through Web Audio BufferSource without Audio element');
+a.setMenuMusic(false);
+a.ctx.currentTime += 10;
+a._updateMusic();
+ok(a._menuMus && !a._menuMus.src, 'menu music stops and releases source after fade out');
+
 console.log('no network, no AudioContext');
 fetched.length = 0; timers.length = 0; failAll = true;
 ({ a, p } = make());

@@ -967,28 +967,32 @@ export class CloudSync {
   async playerInfo(fb) {
     return this._dmCall('/mp/player?fb=' + encodeURIComponent(String(fb || '')), null, 'GET');
   }
-  // weekly top players (server.js GET /mp/weekly, rolling 7 days, cached 1 min) -> {updated, players: [{name, avatar, tp}]}
+  // weekly top players (server.js GET /mp/weekly, rolling 7 days, cached 1 min) -> {updated, players: [{fb?, name, avatar, tp}]}
   async weeklyTop() {
-    const now = this.now();
-    if (this._weekly && now - this._weekly.at >= 0 && now - this._weekly.at < 60000) return this._weekly.data;
+    const now = this.now(), auth = !!this.loggedIn;
+    if (this._weekly && this._weekly.auth === auth && now - this._weekly.at >= 0 && now - this._weekly.at < 60000) return this._weekly.data;
+    const t = auth ? await this.relayTicket().catch(() => null) : null;
+    const init = t && t.ticket ? { cache: 'no-store', headers: { 'X-Aevum-Ticket': t.ticket } } : undefined;
     let r;
-    try { r = await this.relayFetch(this.relayBase + '/mp/weekly'); } catch (e) { throw new CloudError('network', 'NETWORK', tr('Oyun sunucusuna ulaşılamadı.')); }
+    try { r = await this.relayFetch(this.relayBase + '/mp/weekly', init); } catch (e) { throw new CloudError('network', 'NETWORK', tr('Oyun sunucusuna ulaşılamadı.')); }
     if (!r.ok) throw new CloudError('server', 'WEEKLY_' + r.status, tr('Sıralama alınamadı ({0}).', r.status), r.status);
     const j = await r.json();
     const data = { updated: Number(j && j.updated) || now, players: Array.isArray(j && j.players) ? j.players : [] };
-    this._weekly = { at: now, data };
+    this._weekly = { at: now, auth: !!(t && t.ticket), data };
     return data;
   }
-  // ranked top 50 placed players by skill rating (server.js GET /mp/ranks, cached 1 min) -> {updated, players: [{name, avatar, r, tier, w, l}]}
+  // ranked top 50 placed players by skill rating (server.js GET /mp/ranks, cached 1 min) -> {updated, players: [{fb?, name, avatar, r, tier, w, l}]}
   async rankTop() {
-    const now = this.now();
-    if (this._rankTop && now - this._rankTop.at >= 0 && now - this._rankTop.at < 60000) return this._rankTop.data;
+    const now = this.now(), auth = !!this.loggedIn;
+    if (this._rankTop && this._rankTop.auth === auth && now - this._rankTop.at >= 0 && now - this._rankTop.at < 60000) return this._rankTop.data;
+    const t = auth ? await this.relayTicket().catch(() => null) : null;
+    const init = t && t.ticket ? { cache: 'no-store', headers: { 'X-Aevum-Ticket': t.ticket } } : undefined;
     let r;
-    try { r = await this.relayFetch(this.relayBase + '/mp/ranks'); } catch (e) { throw new CloudError('network', 'NETWORK', tr('Oyun sunucusuna ulaşılamadı.')); }
+    try { r = await this.relayFetch(this.relayBase + '/mp/ranks', init); } catch (e) { throw new CloudError('network', 'NETWORK', tr('Oyun sunucusuna ulaşılamadı.')); }
     if (!r.ok) throw new CloudError('server', 'RANKS_' + r.status, tr('Sıralama alınamadı ({0}).', r.status), r.status);
     const j = await r.json();
     const data = { updated: Number(j && j.updated) || now, players: Array.isArray(j && j.players) ? j.players : [] };
-    this._rankTop = { at: now, data };
+    this._rankTop = { at: now, auth: !!(t && t.ticket), data };
     return data;
   }
   // a player's public card (name, avatar, games, wins) by account id, or null

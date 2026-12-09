@@ -161,7 +161,7 @@ const CMD_SET = new Set(CMD_METHODS);
 export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock']);   // (the renderer never turns a tower or a dock)
 // buildings that cannot be moved after construction (line / segment pieces and fortifications)
 export const NO_MOVE = new Set(['wall', 'gate', 'rail', 'tower', 'castle']);
-export const MOVE_RANGE = 12;
+export const MOVE_RANGE = 36;
 export const LEFT_DEFEAT_S = 60;
 // open-ended orders never finish on their own, so they stay at the tail of a unit's shift queue
 export const isOpenOrder = (q) => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat));
@@ -1208,7 +1208,7 @@ export class Game {
     this.events.emit('terrain', { x0: x0 - R, z0: z0 - R, x1: x1 + R, z1: z1 + R });
   }
   // what a finished building writes into map.blocked
-  _solidV(b) { const t = b.type; return t === 'farm' || t === 'pasture' || t === 'rail' ? 3 : t === 'gate' ? 10 + b.owner : 1; }
+  _solidV(b) { const t = b.type; return t === 'farm' || t === 'pasture' || t === 'rail' ? 3 : t === 'gate' ? (b.locked ? 1 : 10 + b.owner) : 1; }
   _block(b, v, quiet) {
     const N = this.map.size;
     for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) this.map.blocked[(b.tz + j) * N + b.tx + i] = v;
@@ -1505,9 +1505,14 @@ export class Game {
     if (!w || w.dead || w.kind !== 'building' || w.type !== 'wall') return { ok: false, reason: 'Sur seç' };
     if (!w.done) return { ok: false, reason: 'Sur henüz bitmedi' };
     const own = (x, z) => { const b = this.buildingAt(x, z); return b && b.type === 'wall' && b.owner === w.owner && b.done && !b.dead ? b : null; };
-    // along the run: x if a neighbour wall sits left/right, z if up/down (prefer the wall's own straight direction)
-    const hx = !!(own(w.tx - 1, w.tz) || own(w.tx + 1, w.tz)), hz = !!(own(w.tx, w.tz - 1) || own(w.tx, w.tz + 1));
-    const dirs = hx && !hz ? [[1, 0]] : hz && !hx ? [[0, 1]] : [[1, 0], [0, 1]];
+    // along the run: prefer the longer contiguous wall axis (handles double/triple walls too)
+    const span = (dx, dz) => {
+      let n = 1;
+      for (const s of [-1, 1]) for (let k = 1; k <= 8; k++) { if (own(w.tx + dx * s * k, w.tz + dz * s * k)) n++; else break; }
+      return n;
+    };
+    const sx = span(1, 0), sz = span(0, 1);
+    const dirs = sz > sx ? [[0, 1], [1, 0]] : [[1, 0], [0, 1]];
     for (const [dx, dz] of dirs) for (const c of [0, -1, 1]) {   // the clicked piece in the middle first, else shifted one
       const cx = w.tx + dx * c, cz = w.tz + dz * c, pcs = [-1, 0, 1].map(k => own(cx + dx * k, cz + dz * k));
       if (pcs.every(Boolean)) return { ok: true, pieces: pcs, dx, dz };
@@ -1519,15 +1524,42 @@ export class Game {
     if (!this.canAfford(owner, BUILDINGS.gate.cost)) return { ok: false, reason: 'Yetersiz kaynak' };
     return pl;
   }
+  _gateGroup(g) {
+    if (!g || g.dead || g.kind !== 'building' || g.type !== 'gate') return [];
+    const seen = new Set([g.id]), out = [g];
+    const dirs = g.rot === 2 ? [[0, 1], [0, -1]] : g.rot === 1 ? [[1, 0], [-1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let i = 0; i < out.length; i++) {
+      const c = out[i];
+      for (const [dx, dz] of dirs) {
+        const nb = this.buildingAt(c.tx + dx, c.tz + dz);
+        if (!nb || nb.dead || nb.type !== 'gate' || nb.owner !== g.owner || seen.has(nb.id)) continue;
+        if (g.rot && nb.rot && nb.rot !== g.rot) continue;
+        seen.add(nb.id); out.push(nb);
+      }
+    }
+    return out;
+  }
   cmdOpenGate(wallId) {
-    const w = this.entities.get(wallId); if (!w) return false;
+    const w = this.entities.get(wallId); if (!w || w.dead || w.kind !== 'building') return false;
+    if (w.type === 'gate' && w.done) {
+      const grp = this._gateGroup(w), nextLocked = !w.locked;
+      for (const b of grp) {
+        b.locked = nextLocked;
+        this._block(b, this._solidV(b));
+        this._repathAround(b);
+        if (nextLocked) this._pushOut(b);
+      }
+      return true;
+    }
     const owner = w.owner, pl = this.canOpenGate(owner, wallId); if (!pl.ok) return false;
     this._pay(owner, BUILDINGS.gate.cost);
     let mid = null;
+    const gRot = pl.dz ? 2 : 1;   // 1 = along X, 2 = along Z (keeps gate oriented & visible even next to parallel walls)
     pl.pieces.forEach((old, k) => {
       const hp = old.hp / old.maxHp, tx = old.tx, tz = old.tz;
       this._dropBuilding(old);
       const b = this._addBuilding('gate', owner, tx, tz, true);
+      b.rot = gRot;
       b.hp = Math.max(1, Math.round(b.maxHp * hp)); b.progress = 1; b.done = true; this._bFogVer++;   // (_addBuilding already announced it)
       if (k === 1) mid = b;
     });
@@ -2518,7 +2550,24 @@ export class Game {
     for (const b of this.buildings) if (!b.dead && b.owner === e.owner && b.type === 'towncenter') tcs++;
     return tcs <= 1;
   }
-  deleteEntity(id) { const e = this.entities.get(id); if (!e || e.dead || e.owner < 0 || this.isLastTownCenter(e)) return false; if (e.kind === 'building') for (const q of e.queue.slice()) this._refundQ(e.owner, q); this._kill(e, null); return true; }
+  deleteEntity(id) {
+    const e = this.entities.get(id);
+    if (!e || e.dead || e.owner < 0 || this.isLastTownCenter(e)) return false;
+    if (e.kind === 'building') {
+      for (const q of e.queue.slice()) this._refundQ(e.owner, q);
+      if (!e.done) {
+        const d = BUILDINGS[e.type];
+        if (d && d.cost) {
+          const frac = !(e.progress > 0) ? 1 : Math.max(0, 1 - e.progress);
+          const ref = {};
+          for (const k in d.cost) { const a = Math.round(d.cost[k] * frac); if (a > 0) ref[k] = a; }
+          this._refund(e.owner, ref);
+        }
+      }
+    }
+    this._kill(e, null);
+    return true;
+  }
 
   // ---------- pathfinding ----------
   _findPath(sx, sz, gx, gz, half, owner) {
@@ -4402,7 +4451,7 @@ export class Game {
           else this.events.emit('notify', meSpec ? { text: tr('{0} uygarlığı yıkıldı!', p.name), type: 'info' } : this.isAlly(p.id, this.me) ? { text: tr('Bir müttefik uygarlık yıkıldı!'), type: 'warn' } : { text: tr('Bir rakip uygarlık yıkıldı!'), type: 'good' });
         }
         if (p.id === this.me) this.reveal = true;
-        this.events.emit('playerDefeated', { id: p.id, team: p.team });
+        this.events.emit('playerDefeated', { id: p.id, team: p.team, left: !!p.left });
       }
     }
     // a team is out when none of its players has a building that trains units; the match ends when one team remains
@@ -4415,9 +4464,58 @@ export class Game {
   }
 
   // ---------- pasture (Ağıl) ----------
+  _warnPastureFull(owner, t, redirected = null) {
+    if (owner !== this.me || this.time - (this._pasMsgT != null ? this._pasMsgT : -99) <= 6) return;
+    this._pasMsgT = this.time;
+    if (redirected) {
+      this.events.emit('notify', { text: tr('Bu ağıl dolu (en fazla {0} işçi): köylüler yakındaki başka bir ağıla gidiyor.', 6), type: 'info', x: redirected.x, z: redirected.z });
+    } else {
+      this.events.emit('notify', { text: tr('Bu ağıl dolu: bir ağılda en fazla {0} köylü çalışabilir. Yeni bir ağıl kur.', 6), type: 'warn', x: t.x, z: t.z });
+    }
+  }
   _pasCmd(us, t, queue = false) {
-    for (const u of us) { if (u.owner !== t.owner) continue; this._setOrder(u, t.done ? { type: 'gather', targetId: t.id, res: 'food', rt: 'pasture', x: t.x, z: t.z, acc: 0, tick: 0, dep: 0 } : { type: 'build', targetId: t.id }, queue); }
-    return true;
+    if (!t.done || queue) {
+      for (const u of us) { if (u.owner !== t.owner) continue; this._setOrder(u, t.done ? { type: 'gather', targetId: t.id, res: 'food', rt: 'pasture', x: t.x, z: t.z, acc: 0, tick: 0, dep: 0 } : { type: 'build', targetId: t.id }, queue); }
+      return true;
+    }
+    const ownUs = us.filter(u => u.owner === t.owner);
+    if (!ownUs.length) return false;
+    const inBatch = new Set(ownUs.map(u => u.id));
+    const baseLoad = (bid) => {
+      let n = 0;
+      for (const w of this.units) if (!w.dead && w.owner === t.owner && !inBatch.has(w.id) && w.order && w.order.type === 'gather' && w.order.targetId === bid) n++;
+      return n;
+    };
+    const counts = new Map([[t.id, baseLoad(t.id)]]);
+    const getLoad = (bid) => { let c = counts.get(bid); if (c === undefined) { c = baseLoad(bid); counts.set(bid, c); } return c; };
+    const findAlt = () => {
+      let best = null, bd = 16;
+      for (const o of this.buildings) {
+        if (o === t || o.dead || !o.done || o.owner !== t.owner || o.type !== 'pasture') continue;
+        if (getLoad(o.id) >= 6) continue;
+        const d = dhypot(o.x - t.x, o.z - t.z);
+        if (d <= bd) { bd = d; best = o; }
+      }
+      return best;
+    };
+    const onT = [], rest = [];
+    for (const u of ownUs) (u.order && u.order.type === 'gather' && u.order.targetId === t.id ? onT : rest).push(u);
+    let assigned = 0, redir = null, blocked = false;
+    for (const u of onT.concat(rest)) {
+      let dst = null;
+      if (getLoad(t.id) < 6) dst = t;
+      else {
+        dst = findAlt();
+        if (dst && !redir) redir = dst;
+      }
+      if (!dst) { blocked = true; continue; }
+      counts.set(dst.id, getLoad(dst.id) + 1);
+      this._setOrder(u, { type: 'gather', targetId: dst.id, res: 'food', rt: 'pasture', x: dst.x, z: dst.z, acc: 0, tick: 0, dep: 0 }, false);
+      assigned++;
+    }
+    if (blocked) this._warnPastureFull(t.owner, t, null);
+    else if (redir) this._warnPastureFull(t.owner, t, redir);
+    return assigned > 0;
   }
   // up to 6 herders work INSIDE the pen; steady food, diminishing returns, yield scales with sheep (3..8)
   // view-only warning when more than FARM_SLOTS villagers are sent to one farm (like the mine cap warning)
@@ -4492,7 +4590,23 @@ export class Game {
     if (!t.done) { u.order = { type: 'build', targetId: t.id }; return; }
     if (!t.pasture) t.pasture = { sheep: 3, g: 0 };
     if (!this._approach(u, t, dt, 1.0)) return;
-    t.nw++; if (t.nw > 6) return this._next(u);
+    t.nw++;
+    if (t.nw > 6) {
+      let best = null, bd = 16;
+      for (const o2 of this.buildings) {
+        if (o2 === t || o2.dead || !o2.done || o2.owner !== u.owner || o2.type !== 'pasture') continue;
+        if (this._resWorkers(o2.id, u.owner) >= 6) continue;
+        const d = dhypot(o2.x - t.x, o2.z - t.z);
+        if (d <= bd) { bd = d; best = o2; }
+      }
+      if (best) {
+        o.targetId = best.id; u.targetId = best.id; o.x = best.x; o.z = best.z; u.path = null; u.pk = null;
+        this._warnPastureFull(u.owner, t, best);
+        return;
+      }
+      this._warnPastureFull(u.owner, t, null);
+      return this._next(u);
+    }
     const si = t.nw - 1, FO = [-0.9, -0.9, 0.9, 0.9, 0.9, -0.9, -0.9, 0.9, 0, -0.9, 0, 0.9];
     const k = Math.max(1, (t.size - 3) / 3);   // (the herders spread with the pen: as before in a 6x6 one, 2x in the 9x9 of 2026-11-20)
     const sx = t.x + FO[si * 2] * k + dsin(this.time * 0.12 + si * 2.1) * 0.3, sz = t.z + FO[si * 2 + 1] * k + dcos(this.time * 0.1 + si * 1.7) * 0.3;

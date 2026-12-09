@@ -249,23 +249,27 @@ export function createWeekly({
     return changed;
   }
 
-  function top(limit = TOP_LIMIT) {
+  function top(limit = TOP_LIMIT, opts = null) {
     const n = Math.max(1, Math.min(TOP_LIMIT, limit | 0));
+    const withFb = !!(opts && opts.withFb);
+    const fmt = (list) => (withFb
+      ? list.slice(0, n).map(({ fb, name, avatar, tp }) => ({ fb, name, avatar, tp }))
+      : list.slice(0, n).map(({ name, avatar, tp }) => ({ name, avatar, tp })));
     const t = now(), d = dayOf(t);
     if (cache && cache.day === d && t - cache.t >= 0 && t - cache.t < CACHE_MS && cache.limit >= n) {
-      return { updated: cache.out.updated, players: cache.out.players.slice(0, n) };
+      return { updated: cache.out.updated, players: fmt(cache.out.rows) };
     }
     prune(t);
     const valid = windowDays(t);
     const rows = [];
-    for (const p of players.values()) {
+    for (const [fb, p] of players) {
       const tp = sumDays(p.days, valid);
-      if (tp > 0) rows.push({ name: p.name || 'Oyuncu', avatar: p.av || null, tp });
+      if (tp > 0) rows.push({ fb, name: p.name || 'Oyuncu', avatar: p.av || null, tp });
     }
     rows.sort((a, b) => (b.tp - a.tp) || a.name.localeCompare(b.name, 'tr'));
-    const out = { updated: t, players: rows.slice(0, TOP_LIMIT) };
+    const out = { updated: t, rows: rows.slice(0, TOP_LIMIT) };
     cache = { day: d, t, limit: TOP_LIMIT, out };
-    return { updated: out.updated, players: out.players.slice(0, n) };
+    return { updated: out.updated, players: fmt(out.rows) };
   }
 
   async function flush() {

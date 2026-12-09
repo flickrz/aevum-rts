@@ -854,6 +854,14 @@
           }
           r.startSlots = slots;
         }
+        const pt = new Map(), ft = new Map();
+        for (const s of sl) {
+          if (!s || typeof s !== 'object' || s.spectator || s.kind !== 'human' || typeof s.peer !== 'string' || !Number.isInteger(s.team)) continue;
+          pt.set(s.peer, s.team);
+          const o = r.get(s.peer);
+          if (o && o.ident && o.ident.fb) ft.set(o.ident.fb, s.team);
+        }
+        r.peerTeams = pt; r.fbTeams = ft;
       }
       return;
     }
@@ -910,9 +918,18 @@
     // hot match topics (turn/sync/flare) do not need verified identity repeated on every packet (sent on hello/joined/lobby/chat)
     const hot = m.topic === 'turn' || m.topic === 'sync' || m.topic === 'flare';
     const msg = hot ? { type: 'msg', topic: m.topic, data: m.data, from: peer } : { type: 'msg', topic: m.topic, data: m.data, from: peer, id: pub(sender && sender.ident) };
+    // team chat in MP matches: deliver only to teammates (never to opponents or spectators)
+    let teamFilter = null;
+    if (m.topic === 'chat' && m.data && m.data.team) {
+      const teamOfPeer = (p, o) => (r.peerTeams && r.peerTeams.has(p) ? r.peerTeams.get(p) : (o && o.ident && o.ident.fb && r.fbTeams && r.fbTeams.has(o.ident.fb) ? r.fbTeams.get(o.ident.fb) : null));
+      const myTeam = teamOfPeer(peer, sender);
+      if (myTeam == null) return;
+      teamFilter = (p, o) => teamOfPeer(p, o) === myTeam;
+    }
     let wsBuf = null;
     for (const [p, o] of r) {
       if (p === peer) continue;
+      if (teamFilter && !teamFilter(p, o)) continue;
       if (o.ws) {
         if (!wsBuf) wsBuf = wsFrame(1, Buffer.from(JSON.stringify(msg)));
         try { o.sendRaw(wsBuf); } catch (e) { logErr('send', e); }
@@ -1254,14 +1271,18 @@
       loadPhoto(id).then(servePhoto, (e) => { logErr('photo get', e); reply(res, 500, { 'Cache-Control': 'no-store' }, ''); });
       return;
     }
-    // ---- weekly top players (last 7 days TP gained, srv/weekly.mjs): public top 50 {name, avatar, tp}, cached 1 min ----
+    // ---- weekly top players (last 7 days TP gained, srv/weekly.mjs): public top 50 {name, avatar, tp}, cached 1 min; signed-in requests also receive fb to open profiles ----
     if (url.pathname === '/mp/weekly' && req.method === 'GET') {
-      reply(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }, JSON.stringify(WEEKLY.top()));
+      const me = identOf(req, url);
+      const hdr = me ? { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } : { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' };
+      reply(res, 200, hdr, JSON.stringify(WEEKLY.top(undefined, me ? { withFb: true } : null)));
       return;
     }
-    // ---- ranked leaderboard (Elo skill rating, srv/ranks.mjs): public top 50 placed accounts, no fb ids, cached 1 min ----
+    // ---- ranked leaderboard (Elo skill rating, srv/ranks.mjs): public top 50 placed accounts, no fb ids when unauthenticated, cached 1 min ----
     if (url.pathname === '/mp/ranks' && req.method === 'GET') {
-      reply(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' }, JSON.stringify(RANKS.top()));
+      const me = identOf(req, url);
+      const hdr = me ? { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } : { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' };
+      reply(res, 200, hdr, JSON.stringify(RANKS.top(undefined, me ? { withFb: true } : null)));
       return;
     }
     if (url.pathname === '/mp/rank/me' && req.method === 'GET') {

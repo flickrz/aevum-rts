@@ -103,6 +103,11 @@ const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? '  ok   ' : '  FA
   ok(!!ui.netEl && ui.root.children.includes(ui.netEl), 'stall banner shown');
   ui.netStatus({ type: 'peerLeft', name: 'Ali', text: 'Ali oyundan ayrıldı.' });
   ok(ui.netEl === null && ui.root.children.length === 0, 'peerLeft clears stall banner that only waited for the leaver');
+  ok(!!ui._plBannerEl && ui._plBannerEl.innerHTML.includes('Ali oyundan ayrıldı!'), 'peerLeft shows player-left banner in HUD');
+  ui.showPlayerBanner('Veli', 'defeated', 0x4aa8ff);
+  ok(ui._plBannerEl.classList.contains('defeated') && ui._plBannerEl.innerHTML.includes('Veli yenildi!'), 'showPlayerBanner shows defeat banner');
+  ui.showPlayerBanner('Can', 'surrendered', 0xf2c552);
+  ok(ui._plBannerEl.classList.contains('surrendered') && ui._plBannerEl.innerHTML.includes('Can teslim oldu!'), 'showPlayerBanner shows surrender banner');
 
   // Sticky desync has a close button that dismisses it
   ui.netStatus({ type: 'desync', text: 'Senkron ayrıldı', sticky: true });
