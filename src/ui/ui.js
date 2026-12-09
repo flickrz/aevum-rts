@@ -3145,18 +3145,41 @@ export class UI {
     const btns = [];
     // (btns.cur: the pressed button, it shows the ring instead of fading; btns.joining: its room, the list is redrawn every 4 s)
     const busy = (b) => { btns.on = b; if (!b) btns.cur = btns.joining = null; btns.forEach((x) => { x.disabled = b && x !== btns.cur; if (!b) hideBusy(x); }); };
-    const go = async (code) => {
+    const go = async (code, hostOpts) => {
       err.classList.add('hidden'); busy(true);
       this._closeLobby();
       try {
         const s = await this._mpSession();
         if (!box.isConnected) { safe(() => s.close?.()); return; }
-        if (code) await s.join(code); else await s.host();
+        if (code) await s.join(code); else await s.host(hostOpts);
         if (!box.isConnected) { safe(() => s.close?.()); return; }
         this.showLobby(s);
       } catch (e) { if (box.isConnected) fail(e); }
     };
-    btns.push(this._mbtn(box, tr('Oda Kur'), () => { btns.cur = btns[0]; return go(null); }, 'primary'));
+    const hostRow = el('div', 'mp-hostrow');
+    const pubBtn = el('button', 'mbtn primary', tr('Oda Kur')); pubBtn.type = 'button';
+    pubBtn.onclick = () => { this._click(); btns.cur = pubBtn; showBusy(pubBtn); go(null, { private: false }); };
+    const privBtn = el('button', 'mbtn', tr('Özel Oda Kur')); privBtn.type = 'button';
+    privBtn.title = tr('Oda listesinde görünmez; yalnızca davet veya oda koduyla katılınabilir.');
+    privBtn.onclick = () => { this._click(); btns.cur = privBtn; showBusy(privBtn); go(null, { private: true }); };
+    hostRow.append(pubBtn, privBtn);
+    box.append(hostRow);
+    btns.push(pubBtn, privBtn);
+    const codeRow = el('form', 'mp-coderow');
+    const codeInp = el('input', 'mpinput mp-codeinp'); codeInp.maxLength = 5; codeInp.autocomplete = 'off'; codeInp.spellcheck = false;
+    codeInp.placeholder = tr('Oda kodu ile katıl (5 karakter)');
+    codeInp.onkeydown = (ev) => ev.stopPropagation();
+    codeInp.oninput = () => { codeInp.value = codeInp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); };
+    const codeBtn = el('button', 'mbtn small', tr('Kodla Katıl')); codeBtn.type = 'submit';
+    codeRow.onsubmit = (ev) => {
+      ev.preventDefault();
+      const c = codeInp.value.trim().toUpperCase();
+      if (c.length !== 5) { err.textContent = tr('Oda kodu 5 karakter olmalı.'); err.classList.remove('hidden'); codeInp.focus(); return; }
+      this._click(); btns.cur = codeBtn; showBusy(codeBtn); go(c);
+    };
+    codeRow.append(codeInp, codeBtn);
+    box.append(codeRow);
+    btns.push(codeBtn);
     this._mbtn(box, tr('Arkadaşlar · Davet Et'), () => import('./friends-ui.js').then((m) => m.menuFriends(this)));
     // continue a saved multiplayer match (src/ui/mp-resume.js)
     btns.push(this._mbtn(box, tr('Kayıtlı Maça Devam Et'), () => import('./mp-resume.js').then((m) => m.menuResume(this)).catch((e) => fail(e))));
@@ -3282,8 +3305,21 @@ export class UI {
       lastKey = key;
       const nmFocused = !!(document.activeElement && document.activeElement.classList?.contains('lb-myname'));
       const host = session.isHost ?? (st.hostPeer != null && st.hostPeer === me);
-      head.innerHTML = '<div class="lb-head-row"><h2>' + tr('Lobi') + '</h2></div><div class="lb-hint">' + tr('Soldaki listeden çevrimiçi oyuncuları davet et; daveti kabul eden lobine girer.') + '</div>';
-      head.querySelector('.lb-head-row').append(this._lobbySettingsBtn());
+      const priv = st.listed === false;
+      const roomCode = st.code || session.room || '';
+      head.innerHTML = '<div class="lb-head-row"><h2>' + tr('Lobi') + '</h2></div><div class="lb-hint">' + (priv ? tr('Özel oda: listede görünmez, yalnızca davet veya oda koduyla katılınabilir.') : tr('Soldaki listeden çevrimiçi oyuncuları davet et; daveti kabul eden lobine girer.')) + '</div>';
+      const hrow = head.querySelector('.lb-head-row');
+      if (roomCode) {
+        const cb = el('button', 'lb-code' + (priv ? ' priv' : ''), (priv ? '🔒 ' + tr('Özel Oda') + ' · ' : '') + tr('Kod: {0}', roomCode));
+        cb.type = 'button'; cb.title = tr('Oda kodunu kopyala');
+        cb.onclick = () => {
+          this._click();
+          try { navigator.clipboard?.writeText(roomCode); } catch (e) { /* ignore */ }
+          this._lobbyNote(tr('Oda kodu kopyalandı: {0}', roomCode));
+        };
+        hrow.append(cb);
+      }
+      hrow.append(this._lobbySettingsBtn());
       body.innerHTML = '';
       const list = el('div', 'lb-slots');
       slots.forEach((s, i) => {
@@ -3343,7 +3379,7 @@ export class UI {
         srow(tr('Harita'), sel([['explored', tr('Keşfedilmiş')], ['dark', tr('Karanlık')]], sets.fog ?? 'explored', (v) => call('setSettings', { fog: v })));
         srow(tr('Barış Süresi'), sel(PEACE_UI_OPTS, sets.peaceTime ?? 0, (v) => call('setSettings', { peaceTime: +v })));
         srow(tr('Oyun Hızı'), sel(SPEED_UI_OPTS, sets.ecoSpeed ?? 1, (v) => call('setSettings', { ecoSpeed: +v })));
-        srow(tr('Oda Listesi'), sel([['1', tr('Herkese açık')], ['0', tr('Sadece davetle')]], st.listed === false ? '0' : '1', (v) => call('setListed', v === '1')));
+        srow(tr('Oda Listesi'), sel([['1', tr('Herkese açık')], ['0', tr('Özel Oda (sadece davet / kodla)')]], st.listed === false ? '0' : '1', (v) => call('setListed', v === '1')));
         body.append(sg);
       } else {
         const sets = st.settings || {}, activeN = slots.filter((s) => !s.spectator).length;

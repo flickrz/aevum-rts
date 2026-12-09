@@ -117,6 +117,21 @@ try {
   const rRe2 = await fetch(base + '/mp/events?room=KKKKK&peer=pg2&tk=' + encodeURIComponent(B.ticket));
   ok(rRe1.status === 403 && rRe2.status === 403, 'kick: kicked player cannot rejoin room (neither same peer nor new peer of same account)');
   kh.abort();
+
+  // NetSession.host({ private: true }) creates a private room hidden from /mp/rooms, joinable by code
+  const { NetSession } = await import('../src/net/session.js');
+  const { WSTransport } = await import('../src/net/transport-ws.js');
+  if (typeof WebSocket !== 'undefined') {
+    const ph = new NetSession(new WSTransport(base, { ticket: () => A.ticket }), { name: 'Ali' });
+    const pj = new NetSession(new WSTransport(base, { ticket: () => B.ticket }), { name: 'Banu' });
+    const pCode = await ph.host({ private: true });
+    await wait(150);
+    ok(ph.state.listed === false, 'private host sets state.listed = false immediately');
+    ok(!(await list(C.ticket)).some((r) => r.code === pCode), 'private room is hidden from /mp/rooms');
+    await pj.join(pCode);
+    ok(ph.state.slots.length === 2, 'guest can join private room directly by code');
+    ph.close(); pj.close();
+  }
 } finally { for (const c of ctls) try { c.abort(); } catch { /* ignore */ } srv.kill(); }
 
 console.log(`rooms-test: ${passes} passed, ${fails} failed`);

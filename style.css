@@ -618,6 +618,13 @@ button.gbtn, button.gbtn .gbtn-t { color: #1f1f1f !important; text-shadow: none 
 .av-pick:hover { transform: scale(1.07); border-color: var(--gold2); }
 .av-pick.on { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(232,194,106,.35); }
 .mp-who { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 0 0 12px; }
+.mp-hostrow { display: flex; gap: 8px; margin: 8px 0; }
+.mp-hostrow > .mbtn { flex: 1; margin: 0; }
+.mp-coderow { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+.mp-coderow .mp-codeinp { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; }
+.mp-coderow .mbtn { flex: none; margin: 0; }
+.lb-code { margin-left: auto; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--gold); font-size: 12.5px; font-weight: 700; letter-spacing: .5px; cursor: pointer; }
+.lb-code.priv { border-color: rgba(232,194,106,.55); background: rgba(232,194,106,.14); }
 .mp-who-name { font-weight: 600; }
 .mp-who small { flex-basis: 100%; font-size: 12px; }
 .lb-tp { font-size: 12px; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }

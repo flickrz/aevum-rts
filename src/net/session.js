@@ -338,12 +338,13 @@ export class NetSession {
   }
 
   // ---------- lobby ----------
-  async host() {
+  async host(opts = null) {
     const code = randCode();
     await this._connect(code); this.room = code;
     this.isHost = true; this.phase = 'lobby';
+    const listed = !(opts && (opts.private || opts.listed === false));
     this.state = {
-      code, hostPeer: this.t.id, listed: true,   // listed: shown in the open rooms list (server.js /mp/rooms)
+      code, hostPeer: this.t.id, listed,   // listed: shown in the open rooms list (server.js /mp/rooms)
       settings: { mapSize: 320, mapType: 'random', climate: 'random', startRes: 'normal', startAge: 0, fog: 'explored', peaceTime: 0, ecoSpeed: 1, seed: null },
       slots: [{ kind: 'human', peer: this.t.id, fb: cleanFb(this.ident && this.ident.fb), uid: this.uid, name: this.name, av: cleanAv(this.ident && this.ident.av), tp: cleanTp(this.ident && this.ident.tp), team: 1, ready: true }],
     };

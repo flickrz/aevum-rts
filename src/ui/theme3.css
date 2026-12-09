@@ -461,6 +461,9 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .lb-slot.mine { border-color: var(--edge-hi); border-left-color: var(--tt, #888); box-shadow: inset 0 0 0 1px rgba(242, 197, 82, .35); }
 .theme3 .lb-name { font-size: 15.5px; font-weight: 700; }
 .theme3 .lb-name small { font-weight: 600; color: var(--muted); }
+.theme3 #ui .lb-code { padding: 5px 11px; border-radius: 8px; border: 1px solid var(--t3-card-edge); background: var(--t3-card); color: var(--gold2); font-size: 12.5px; font-weight: 800; }
+.theme3 #ui .lb-code:hover { border-color: var(--gold); background: rgba(201, 160, 86, .16); }
+.theme3 #ui .lb-code.priv { border-color: rgba(201, 160, 86, .55); background: rgba(242, 197, 82, .14); color: var(--gold-hi); }
 .theme3 .lb-kind { padding: 2px 9px; font-size: 11.5px; font-weight: 800; }
 .theme3 .lb-kind.ai { background: rgba(185, 178, 162, .14); }
 .theme3 .lb-kind.wait { background: var(--t3-on); }
