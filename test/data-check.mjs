@@ -1,6 +1,7 @@
 // Data integrity + new building/tech effects. Run from ROOT: node test/data-check.mjs
 import fs from 'node:fs';
 import { UNITS, BUILDINGS, TECHS } from '../src/data.js';
+import EN_DATA from '../src/i18n/en-data.js';
 import { applyIcons, IMG_ICONS } from '../src/icons.js';
 import { Game } from '../src/sim/game.js';
 
@@ -16,6 +17,15 @@ for (const [tid, t] of Object.entries(TECHS)) {
   if (t.id !== tid) fail('tech id mismatch ' + tid);
   if (!where[tid] && !TECHS[tid].legacy) fail('tech not researchable anywhere: ' + tid);
   if (!t.name || !t.desc || !t.icon || !t.fx) fail('tech incomplete: ' + tid);
+}
+// every non-legacy building, unit and tech must have a description and TR -> EN translations
+for (const [kind, tbl] of [['unit', UNITS], ['building', BUILDINGS], ['tech', TECHS]]) {
+  for (const [id, d] of Object.entries(tbl)) {
+    if (d.legacy) continue;
+    if (!d.name || !d.desc || !String(d.desc).trim()) fail(`${kind} ${id} missing name/desc`);
+    if (!(d.name in EN_DATA)) fail(`${kind} ${id} missing EN name: ${d.name}`);
+    if (d.desc && !(d.desc in EN_DATA)) fail(`${kind} ${id} missing EN desc: ${d.desc}`);
+  }
 }
 // a building's command card has 14 places (the 15th is the delete button)
 for (const [k, b] of Object.entries(BUILDINGS)) if ((b.trains || []).length + (b.researches || []).length > 14) fail('too many buttons on ' + k);

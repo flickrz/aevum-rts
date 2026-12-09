@@ -1809,7 +1809,9 @@ export class UI {
       const e = ents[0], d = this._def(e);
       const owner = e.owner === this._me() ? '' : e.owner >= 0 && this._ally(this._me(), e.owner) ? `<small class="allytag" style="color:${pHex(e.owner)}">${tr('Müttefik: {0}', esc(this._pname(e.owner)))}</small>` : e.owner >= 0 ? `<small style="color:${pHex(e.owner)}">${tr('Düşman')}${this.game?.mp ? ': ' + esc(this._pname(e.owner)) : ''}</small>` : tr('<small>Doğa</small>');
       const sub = e.kind === 'unit' ? CLS_TR[d.cls] || '' : e.kind === 'building' ? tr('Bina') : tr('Kaynak');
-      p.append(el('div', 'portrait', d.icon || ico('x-unknown')));
+      const port = el('div', 'portrait', d.icon || ico('x-unknown'));
+      if (d.desc) this._tip(port, () => ({ name: tr(d.name), desc: tr(d.desc) }));
+      p.append(port);
       const info = el('div', 'selinfo', `<div class="selname">${esc(tr(d.name))}<small>${sub}</small>${owner}</div><div class="hpbar"><i></i></div><div class="hptxt"></div><div class="stats"></div><div class="seldesc${e.kind === 'building' && tr(d.desc) ? ' bfx' : ''}">${esc(tr(d.desc) || '')}</div>`);
       if (e.kind === 'building' && e.owner === this._me() && e.queue?.length) {
         const q = el('div', 'queue');
@@ -1831,12 +1833,15 @@ export class UI {
             if (ok) this._click(); else this._error();
             this.selSig = null; this.cardSig = null; this._hideTip();
           };
-          this._tip(b, () => ({
-            name: label,
-            desc: canPromote
-              ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
-              : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.'),
-          }));
+          this._tip(b, () => {
+            const qDesc = qd?.desc ? tr(qd.desc) + ' — ' : '';
+            return {
+              name: label,
+              desc: qDesc + (canPromote
+                ? tr('İptal etmek için tıkla (Shift: 5 iptal). Öne almak için sağ tık / orta tık.')
+                : tr('İptal etmek için tıkla (iade edilir). Shift: 5 tanesini iptal et.')),
+            };
+          });
           b.oncontextmenu = (ev) => { ev.preventDefault(); if (canPromote) promote(); };
           b.onauxclick = (ev) => { if (ev.button === 1) { ev.preventDefault(); if (canPromote) promote(); } };
           b.onclick = (ev) => {
