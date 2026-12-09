@@ -161,7 +161,7 @@ const CMD_SET = new Set(CMD_METHODS);
 export const NO_ROTATE = new Set(['wall', 'gate', 'farm', 'rail', 'tower', 'dock']);   // (the renderer never turns a tower or a dock)
 // buildings that cannot be moved after construction (line / segment pieces and fortifications)
 export const NO_MOVE = new Set(['wall', 'gate', 'rail', 'tower', 'castle']);
-export const MOVE_RANGE = 12;
+export const MOVE_RANGE = 36;
 export const LEFT_DEFEAT_S = 60;
 // open-ended orders never finish on their own, so they stay at the tail of a unit's shift queue
 export const isOpenOrder = (q) => !!q && (q.type === 'gather' || q.type === 'trade' || q.type === 'fish' || (q.type === 'move' && !!q.pat));

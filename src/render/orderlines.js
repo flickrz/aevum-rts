@@ -212,7 +212,7 @@ export class OrderLines {
       if (this._range(game, { type: ghost.type, owner: me, done: true, size: sz, x: ghost.tx + sz / 2, z: ghost.tz + sz / 2 }, hf)) nr++;
     }
     if (hasMove) {
-      const [mx, mz] = ghost.moveHome, pts = [], segs = 64;
+      const [mx, mz] = ghost.moveHome, pts = [], segs = 128;
       for (let i = 0; i < segs; i++) { const a = i / segs * Math.PI * 2; pts.push([mx + Math.cos(a) * MOVE_RANGE, mz + Math.sin(a) * MOVE_RANGE]); }
       this._loop(this.rMove, pts, hf);
     }
