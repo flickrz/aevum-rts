@@ -19,7 +19,6 @@ export const CHANGELOG = [
       'Çok oyunculu maçlarda takım sohbeti: sohbet kutusundaki düğmeyle mesajını sadece takım arkadaşlarına gönderebilirsin, rakipler görmez.',
       'Nakliye gemisi seçilince içindeki birimler can çubuklarıyla birlikte görünüyor.',
       'Bir oyuncu yenildiğinde, oyundan ayrıldığında ya da teslim olduğunda ekranın üstünde büyük ve net bir uyarı çıkıyor.',
-      'Tek oyunculu maçlarda oyun hızı 1x, 1.5x ve 2x arasında değiştirilebiliyor (üst bar ve duraklat menüsü).',
       'Çok teknolojisi olan binalarda Hepsini Araştır düğmesi geldi; bir teknolojiye Shift ile tıklamak da gücünün yettiği tüm teknolojileri sıraya koyar.',
       'Çok oyunculuda Özel Oda kurulabiliyor: oda listesinde görünmez, sadece davetle ya da oda koduyla girilir.',
       'Bina ve teknoloji açıklamaları tamamlandı: binanın resminin üstüne ve üretim sırasındaki öğelere gelince ne işe yaradığı yazıyor.',
