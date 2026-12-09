@@ -56,5 +56,15 @@ const wallLine = (g, owner) => { const ws = []; for (let x = X0; x <= X1; x++) {
   ok(placed.length === 2 && g.buildingAt(80, 70)?.type === 'gate' && g.buildingAt(81, 70)?.type === 'gate', 'overlapping wall line skips existing gates without replacing them');
   const loaded = Game.deserialize(g.serializeText());
   ok(loaded.buildingAt(80, 70)?.rot === 2 && loaded.buildingAt(81, 70)?.rot === 2, 'gate axis survives save/load');
+
+  // locking and unlocking an own gate via cmdOpenGate (and execCommand)
+  const gateMid = g.buildingAt(80, 70);
+  ok(g.execCommand(0, 'cmdOpenGate', [gateMid.id]) === true, 'execCommand cmdOpenGate locks an own gate');
+  ok(g1.every(b => b.locked === true && g.map.blocked[b.tz * g.map.size + b.tx] === 1), 'all 3 gate pieces locked and solid');
+  ok(!g.execCommand(1, 'cmdOpenGate', [gateMid.id]), 'enemy cannot toggle my gate');
+  const savedLocked = Game.deserialize(g.serializeText());
+  ok(savedLocked.buildingAt(80, 70)?.locked === true && savedLocked.map.blocked[70 * savedLocked.map.size + 80] === 1, 'locked gate survives save/load');
+  ok(g.execCommand(0, 'cmdOpenGate', [gateMid.id]) === true, 'second cmdOpenGate unlocks the gate');
+  ok(g1.every(b => b.locked === false && g.map.blocked[b.tz * g.map.size + b.tx] === 10), 'unlocked gate passes own units again');
 }
 if (fails.length) { console.log('FAIL', fails); process.exit(1); } else console.log('ALL OK');

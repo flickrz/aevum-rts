@@ -1208,7 +1208,7 @@ export class Game {
     this.events.emit('terrain', { x0: x0 - R, z0: z0 - R, x1: x1 + R, z1: z1 + R });
   }
   // what a finished building writes into map.blocked
-  _solidV(b) { const t = b.type; return t === 'farm' || t === 'pasture' || t === 'rail' ? 3 : t === 'gate' ? 10 + b.owner : 1; }
+  _solidV(b) { const t = b.type; return t === 'farm' || t === 'pasture' || t === 'rail' ? 3 : t === 'gate' ? (b.locked ? 1 : 10 + b.owner) : 1; }
   _block(b, v, quiet) {
     const N = this.map.size;
     for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) this.map.blocked[(b.tz + j) * N + b.tx + i] = v;
@@ -1524,8 +1524,33 @@ export class Game {
     if (!this.canAfford(owner, BUILDINGS.gate.cost)) return { ok: false, reason: 'Yetersiz kaynak' };
     return pl;
   }
+  _gateGroup(g) {
+    if (!g || g.dead || g.kind !== 'building' || g.type !== 'gate') return [];
+    const seen = new Set([g.id]), out = [g];
+    const dirs = g.rot === 2 ? [[0, 1], [0, -1]] : g.rot === 1 ? [[1, 0], [-1, 0]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let i = 0; i < out.length; i++) {
+      const c = out[i];
+      for (const [dx, dz] of dirs) {
+        const nb = this.buildingAt(c.tx + dx, c.tz + dz);
+        if (!nb || nb.dead || nb.type !== 'gate' || nb.owner !== g.owner || seen.has(nb.id)) continue;
+        if (g.rot && nb.rot && nb.rot !== g.rot) continue;
+        seen.add(nb.id); out.push(nb);
+      }
+    }
+    return out;
+  }
   cmdOpenGate(wallId) {
-    const w = this.entities.get(wallId); if (!w) return false;
+    const w = this.entities.get(wallId); if (!w || w.dead || w.kind !== 'building') return false;
+    if (w.type === 'gate' && w.done) {
+      const grp = this._gateGroup(w), nextLocked = !w.locked;
+      for (const b of grp) {
+        b.locked = nextLocked;
+        this._block(b, this._solidV(b));
+        this._repathAround(b);
+        if (nextLocked) this._pushOut(b);
+      }
+      return true;
+    }
     const owner = w.owner, pl = this.canOpenGate(owner, wallId); if (!pl.ok) return false;
     this._pay(owner, BUILDINGS.gate.cost);
     let mid = null;

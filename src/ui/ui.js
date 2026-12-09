@@ -1967,7 +1967,7 @@ export class UI {
     const g = this.game, p = g.players[this._me()], ents = this._ents();
     let sig = this.page + '|' + (p?.age ?? 0) + '|' + (p?.techs?.size ?? 0) + '|' + (p?.bell ? 1 : 0) + '|' + ents.length + '|';
     if (ents.length) {
-      sig += ents.map((x) => x.id + ':' + x.type + (x.done ? 'd' : 'u') + (x.queue ? x.queue.map((q) => q.kind + q.id).join(';') : '') + (x.form || '')).join(',');
+      sig += ents.map((x) => x.id + ':' + x.type + (x.done ? 'd' : 'u') + (x.locked ? 'L' : '') + (x.queue ? x.queue.map((q) => q.kind + q.id).join(';') : '') + (x.form || '')).join(',');
     }
     if (sig !== this.cardSig) { this.cardSig = sig; this._renderCard(ents); if (this.tut) safe(() => this.tut.applyHl()); }
     for (const b of this.buttons) {
@@ -2096,12 +2096,24 @@ export class UI {
       put({ icon: ico('x-back'), name: tr('Geri'), desc: tr('Pazar menüsüne dön. (Sağ tık ya da Esc de döner.)'), run: () => { this.page = 'root'; return true; } }, 14);
       return slots;
     }
-    if (e.type === 'wall' && ents.length === 1) {
+    if (e.type === 'wall') {
       const gd = BUILDINGS.gate;
+      const pick = pool.length === 1 ? e : (pool.find((b) => safe(() => g.canOpenGate(this._me(), b.id)?.ok, false)) || pool[Math.floor(pool.length / 2)] || e);
       put({
         icon: gd.icon || ico('b-gate'), name: tr('Kapı Aç'), cost: gd.cost,
         desc: tr('Bu sur parçasını ve iki yanını 3 kare genişliğinde bir kapıya çevirir, hemen açılır. Kapıdan yalnızca senin ve müttefiklerinin birlikleri geçer.'),
-        check: () => { const c = safe(() => g.canOpenGate(this._me(), e.id), { ok: true }); return c.ok ? { ok: true } : { ok: false, reason: c.reason }; },
+        check: () => { const c = safe(() => g.canOpenGate(this._me(), pick.id), { ok: true }); return c.ok ? { ok: true } : { ok: false, reason: c.reason }; },
+        run: () => !!safe(() => g.cmdOpenGate(pick.id), false),
+      }, 0);
+    }
+    if (e.type === 'gate') {
+      const locked = !!e.locked;
+      put({
+        icon: ico('b-gate'), name: locked ? tr('Kapıyı Aç') : tr('Kapıyı Kilitle'),
+        desc: locked
+          ? tr('Kapı şu an kilitli. Tıklayınca açılır: senin ve müttefiklerinin birlikleri geçebilir, düşman geçemez.')
+          : tr('Kapı şu an açık (sen ve müttefiklerin geçebilir). Tıklayınca kilitlenir: kimse geçemez.'),
+        active: () => !!e.locked,
         run: () => !!safe(() => g.cmdOpenGate(e.id), false),
       }, 0);
     }
