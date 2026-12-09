@@ -70,8 +70,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0d13; col
 .clock { font-variant-numeric: tabular-nums; color: var(--dim); padding: 0 8px; }
 .peace-badge { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; color: #e2c97a; background: rgba(255,255,255,.06); border: 1px solid rgba(226,201,122,.35); border-radius: 5px; padding: 2px 7px; margin-left: 2px; white-space: nowrap; }
 .tbtn { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 7px; width: 34px; height: 32px; font-size: 16px; transition: all .12s; }
-.tbtn.spdbtn { width: auto; min-width: 38px; padding: 0 7px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tbtn.spdbtn.on { border-color: var(--gold); color: var(--gold); background: rgba(232,194,106,.16); }
 .tbtn:hover { border-color: var(--gold); background: rgba(232,194,106,.16); }
 .fps { position: absolute; top: 6px; left: 8px; font-size: 11px; color: rgba(255,255,255,.45); font-variant-numeric: tabular-nums; pointer-events: auto; cursor: pointer; }
 

@@ -657,8 +657,6 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 }
 .theme3 .tbtn:hover { background: var(--t3-card-hot); }
 .theme3 .topbar .tbtn { width: 36px; height: 34px; }
-.theme3 #ui .topbar .tbtn.spdbtn { width: auto; min-width: 40px; padding: 0 8px; font-size: 13px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-.theme3 #ui .topbar .tbtn.spdbtn.on { color: var(--gold-hi); }
 .theme3 .tbtn:active { transform: translateY(1px); }
 .theme3 .topbar .tbtn .gi, .theme3 .respanel .tbtn .gi { fill: var(--gold); }
 .theme3 .tbtn.fsbtn.on, .theme3 .tbtn.on { border-color: var(--gold); background: var(--t3-on); }

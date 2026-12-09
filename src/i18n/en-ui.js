@@ -219,7 +219,6 @@ export default {
   "{0} yenildi!": "{0} was defeated!",
   "{0} teslim oldu!": "{0} surrendered!",
   "{0} oyundan ayrıldı!": "{0} left the game!",
-  "Tek oyunculuda oyun hızını değiştirir (1x / 1.5x / 2x).": "Changes single-player game speed (1x / 1.5x / 2x).",
   " · Shift: uygun tüm araştırmaları sıraya al": " · Shift: queue all affordable researches",
   "Tümü": "All",
   "Tümünü Araştır": "Research All",
