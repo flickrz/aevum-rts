@@ -215,6 +215,7 @@ export default {
   "Sohbet kanalı: Herkes / Takım (Tab ile değiştir, ya da /t mesaj)": "Chat channel: All / Team (press Tab to toggle, or /t message)",
   "Takıma yaz… (Tab: Herkes)": "Message team… (Tab: All)",
   "Mesaj yaz… (Tab: Takım · @claude: hata / öneri)": "Type a message… (Tab: Team · @claude: bug / idea)",
+  "{0} / {1} can · Geminin içinde": "{0} / {1} HP · Inside transport",
   "Ortam": "Ambient",
   "Müzik": "Music",
   "Arayüz": "Interface",

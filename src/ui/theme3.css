@@ -822,6 +822,8 @@ html:not(.touch).theme3 .menu-box.setup { max-height: calc(94vh / var(--zv, 1));
 .theme3 .mg:hover { border-color: transparent; background: var(--t3-card-hot); }
 .theme3 .mg b { font-weight: 800; }
 .theme3 .vq-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; max-height: 92px; overflow-y: auto; }
+.theme3 .cargo-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.theme3 .cargo-list .mu.cargo-u { width: 32px; height: 34px; cursor: default; }
 .theme3 .vq-row { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 7px; background: linear-gradient(180deg, rgba(40, 41, 44, .55), rgba(20, 21, 23, .6)); font-size: 11.5px; color: var(--ink); }
 .theme3 .vq-txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .theme3 #ui .vq-btn { padding: 1px 6px; min-width: 22px; height: 20px; border-radius: 6px; border: 1px solid transparent; background: rgba(255, 255, 255, .07); color: var(--gold-hi); font-size: 11px; font-weight: 800; line-height: 1; cursor: pointer; }

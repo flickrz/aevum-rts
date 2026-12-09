@@ -1645,7 +1645,7 @@ export class UI {
   _refreshSel() {
     const ents = this._ents();
     const qSig = (x) => x.kind === 'unit'
-      ? (x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '')
+      ? ((x.queue?.map((q) => (q.type || '') + ':' + (q.targetId ?? '') + ':' + (q.x != null ? (q.x | 0) : '') + ',' + (q.z != null ? (q.z | 0) : '')).join(';') ?? '') + (x.cargo?.length ? '|c:' + x.cargo.join(',') : ''))
       : (x.queue?.map((q) => q.kind + q.id).join(';') ?? '') + (x.done ? 'd' : 'u');
     const sig = ents.map((e) => e.id).join(',') + '|' + (ents.length === 1 ? qSig(ents[0]) : ents.map((x) => (x.kind === 'building' ? qSig(x) : '')).join(','));
     if (sig !== this.selSig) { this.selSig = sig; if (!(this._pruned && this._pruneSel(ents))) this._buildSel(ents); }
@@ -1861,6 +1861,19 @@ export class UI {
         });
         if (e.queue.length > 6) list.append(el('div', 'vq-more', `+${e.queue.length - 6}`));
         info.append(list);
+      } else if (e.kind === 'unit' && (e.type === 'transport' || Array.isArray(e.cargo)) && (e.owner === this._me() || this._ally(this._me(), e.owner))) {
+        const cargo = (e.cargo || []).map((id) => safe(() => this.game.getEntity(id), null)).filter((u) => u && !u.dead);
+        if (cargo.length) {
+          const list = el('div', 'cargo-list');
+          for (const u of cargo) {
+            const ud = this._def(u);
+            const frac = Math.max(0, Math.min(1, u.hp / (u.maxHp || 1)));
+            const tile = el('div', 'mu cargo-u', `${ud.icon || ico('x-unknown')}<i style="transform:scaleX(${frac.toFixed(3)})"></i>`);
+            this._tip(tile, () => ({ name: tr(ud.name), desc: tr('{0} / {1} can · Geminin içinde', Math.ceil(u.hp), Math.ceil(u.maxHp)) }));
+            list.append(tile);
+          }
+          info.append(list);
+        }
       }
       p.append(info);
       this._selBar = p.querySelector('.hpbar');
