@@ -185,9 +185,17 @@ export class UI {
     this.ageEl = el('div', 'agebox', '<span class="n"></span><div class="agebar"><i></i></div>');
     this._ageNameEl = this.ageEl.querySelector('.n'); this._ageBarEl = this.ageEl.querySelector('i');
     this.clockEl = el('div', 'clock', '00:00');
+    this.speedBtn = el('button', 'tbtn spdbtn', '1x');
+    this.speedBtn.type = 'button';
+    this.speedBtn.onclick = () => {
+      this._click();
+      const opts = [1, 1.5, 2], cur = this.app.simSpeed || 1;
+      this.app.setSimSpeed?.(opts[(opts.indexOf(cur) + 1) % opts.length]);
+    };
+    this._tip(this.speedBtn, () => ({ name: tr('Oyun Hızı'), desc: tr('Tek oyunculuda oyun hızını değiştirir (1x / 1.5x / 2x).') }));
     this.peaceEl = el('div', 'peace-badge hidden', '');
     this._tip(this.peaceEl, () => ({ name: tr('Barış Süresi'), desc: tr('Bu süre bitene kadar kimse başka takımlara saldıramaz veya hasar veremez.') }));
-    top.append(this.ageEl, el('div', 'sep'), this.clockEl, this.peaceEl, el('div', 'sep'));
+    top.append(this.ageEl, el('div', 'sep'), this.clockEl, this.speedBtn, this.peaceEl, el('div', 'sep'));
     const tb = (icon, name, desc, fn) => {
       const b = el('button', 'tbtn', icon);
       b.onclick = () => { this._click(); fn(); };
@@ -1121,6 +1129,7 @@ export class UI {
     if (this.pauseBtn) this.pauseBtn.style.display = '';
     if (this.saveBtn) { this.saveBtn.style.display = isSpec ? 'none' : ''; this.saveBtn.title = mp ? tr('Maçı kaydet: herkes aynı anda kaydeder (Çok Oyunculu → Kayıtlı Maça Devam Et)') : this.saveBtn.title; }
     if (this.chatBtn) this.chatBtn.style.display = mp ? '' : 'none';
+    this.syncSpeed();
     if (isSpec) this.toast(tr('👁 İzleme modu: tüm harita görünür.'), 'info');
     // tutorial mode: the guide's panel and highlights; no saving there (main.js saveGame)
     if (this.tut) { safe(() => this.tut.destroy()); this.tut = null; }
@@ -2655,6 +2664,16 @@ export class UI {
   // ------------------------------------------------------------------ overlays
   // The in-game menu (Esc / the ⏸ button). Single player: it pauses the game. Multiplayer: the match goes on
   // while it is open; "Oyunu Duraklat" pauses it for everybody (a lockstep command, see NetSession.requestPause).
+  syncSpeed() {
+    const b = this.speedBtn; if (!b) return;
+    const g = this.app?.game;
+    const isSpec = !!(g && g.players && g.players[this._me()] && g.players[this._me()].spectator);
+    const sp = !!(g && !g.mp && !this.app?.net && !this.app?.demo && !isSpec);
+    b.style.display = sp ? '' : 'none';
+    const v = sp ? (this.app.simSpeed || 1) : 1;
+    b.textContent = v + 'x';
+    b.classList.toggle('on', v > 1);
+  }
   _buildPause() {
     this.pauseEl.innerHTML = '';
     const net = this.app.net, mpPaused = !!(net && net.paused), over = !!(this.game && this.game.over);
@@ -2679,6 +2698,24 @@ export class UI {
     btn(tr('İstatistik'), () => this.showStats());
     btn(tr('Kontroller'), () => this.showHowto());
     const sbox = el('div', 't3-set'); sbox.style.margin = '14px 0';
+    if (!net && !over && !isSpec) {
+      const srow = el('div', 'frow', `<label>${tr('Oyun Hızı')}</label>`);
+      const sseg = el('div', 'seg');
+      const curSpd = this.app.simSpeed || 1;
+      for (const v of [1, 1.5, 2]) {
+        const sb = el('button', curSpd === v ? 'on' : '', v + 'x');
+        sb.type = 'button';
+        sb.onclick = () => {
+          this._click();
+          this.app.setSimSpeed?.(v);
+          sseg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+          sb.classList.add('on');
+        };
+        sseg.append(sb);
+      }
+      srow.append(sseg);
+      sbox.append(srow);
+    }
     this._settingsBody(sbox); m.append(sbox);
     if (this._canSurrender()) btn(tr('Teslim Ol'), () => { this._askSurrender(); });
     if (over) btn(tr('Ana Menü'), () => {

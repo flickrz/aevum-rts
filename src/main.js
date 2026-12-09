@@ -385,6 +385,15 @@ const app = {
     app.paused = !!b && !(app.game && app.game.mp);
     try { app.ui.onPaused?.(app.paused); } catch (err) { /* optional */ }
   },
+
+  simSpeed: 1,
+  setSimSpeed(v) {
+    const allowed = [1, 1.5, 2];
+    const ok = !(app.net || app.demo || (app.game && app.game.mp));
+    app.simSpeed = ok && allowed.includes(v) ? v : 1;
+    try { app.ui.syncSpeed?.(); } catch (err) { /* optional */ }
+    return app.simSpeed;
+  },
 };
 window.app = app;
 
@@ -602,6 +611,7 @@ function attachGame(game, demo) {
   app.me = game.me != null ? game.me : 0;
   app.selection = [];
   app.paused = false;
+  app.simSpeed = 1;
   app.lastAlert = null;
   acc = 0; autosaveT = 0; warmDone = null;
   app.input?.reset();
@@ -806,9 +816,11 @@ function frame(now) {
         app.net.advance(game, rawDt, CATCHUP_MS);
         mpAutosave(game);
       } else if (!app.paused && !game.over) {
-        acc += dt;
+        const spd = app.demo ? 1 : (app.simSpeed || 1);
+        acc += dt * spd;
+        const maxSteps = Math.max(4, Math.ceil(4 * spd));
         let steps = 0;
-        while (acc >= STEP && steps < 4) { game.update(STEP); acc -= STEP; steps++; }
+        while (acc >= STEP && steps < maxSteps) { game.update(STEP); acc -= STEP; steps++; }
         if (acc > STEP) acc = 0;
         if (!app.demo) {
           autosaveT += dt;

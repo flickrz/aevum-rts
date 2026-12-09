@@ -219,6 +219,7 @@ export default {
   "{0} yenildi!": "{0} was defeated!",
   "{0} teslim oldu!": "{0} surrendered!",
   "{0} oyundan ayrıldı!": "{0} left the game!",
+  "Tek oyunculuda oyun hızını değiştirir (1x / 1.5x / 2x).": "Changes single-player game speed (1x / 1.5x / 2x).",
   "Ortam": "Ambient",
   "Müzik": "Music",
   "Arayüz": "Interface",
