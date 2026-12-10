@@ -2223,8 +2223,9 @@ export class Game {
         : { text: tr('{0} teslim oldu!', p.name), type: 'good' });
     } else {
       this.reveal = true;
-      this._updateFog();
     }
+    // Update fog on every peer so per-team vision grids (this._tv) stay identical across all clients
+    this._updateFog();
     this.events.emit('playerDefeated', { id: p.id, team: p.team, surrendered: true });
     this._checkWin();
     if (p.id === this.me && !this.over) this.events.emit('notify', { text: tr('Teslim oldun — izleme modundasın.'), type: 'info' });
