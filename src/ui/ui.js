@@ -1211,7 +1211,12 @@ export class UI {
   }
 
   setPlacement(type, opts) {
-    if (!type) { this.placeEl.classList.add('hidden'); return; }
+    if (!type) {
+      this.placeEl.classList.add('hidden');
+      this.cardSig = null;
+      if (this.mode === 'hud' && this.game) safe(() => this._refreshCard());
+      return;
+    }
     const b = BUILDINGS[type]; if (!b) return;
     const turn = !NO_ROTATE.has(type) && !['wall', 'gate', 'rail'].includes(type);   // (R turns it, src/input.js)
     if (opts && opts.move) {
@@ -1222,6 +1227,8 @@ export class UI {
     const cancelBtn = this.placeEl.querySelector('.place-cancel');
     if (cancelBtn) cancelBtn.onclick = (e) => { e.stopPropagation(); this._click(); this.app.input?.cancelPlacement(); };
     this.placeEl.classList.remove('hidden');
+    this.cardSig = null;
+    if (this.mode === 'hud' && this.game) safe(() => this._refreshCard());
   }
 
   // ------------------------------------------------------------------ toasts
@@ -1995,7 +2002,7 @@ export class UI {
   // ------------------------------------------------------------------ command card
   _refreshCard() {
     const g = this.game, p = g.players[this._me()], ents = this._ents();
-    let sig = this.page + '|' + (p?.age ?? 0) + '|' + (p?.techs?.size ?? 0) + '|' + (p?.bell ? 1 : 0) + '|' + ents.length + '|';
+    let sig = this.page + '|' + (this.app.input?.placing || '') + '|' + (p?.age ?? 0) + '|' + (p?.techs?.size ?? 0) + '|' + (p?.bell ? 1 : 0) + '|' + ents.length + '|';
     if (ents.length) {
       sig += ents.map((x) => x.id + ':' + x.type + (x.done ? 'd' : 'u') + (x.locked ? 'L' : '') + (x.queue ? x.queue.map((q) => q.kind + q.id).join(';') : '') + (x.form || '')).join(',');
     }
@@ -2020,8 +2027,19 @@ export class UI {
     const p = g.players[this._me()], ids = ents.map((e) => e.id);
     const afford = (cost) => safe(() => g.canAfford(this._me(), cost), true);
     const sb = (g.cfg?.sandbox ? 2 : 1) * (g.eco ? g.eco() : 1); // sandbox: player 0 builds/trains/researches 2x faster (sim)
+    const placing = !!this.app.input?.placing;
+    const cancelPlace = {
+      icon: ico('x-delete'), name: tr('Yerleştirmeyi İptal Et'),
+      desc: tr('Bekleyen bina yerleştirmesini iptal eder (Esc / sağ tık).'),
+      run: () => { this.app.cancelPlacement?.(); return true; },
+    };
     const del = {
       icon: ico('x-delete'), name: tr('Sil'), desc: tr('Seçili birimleri / binayı yok et.'),
+      run: () => this.confirmDelete(ids),
+    };
+    const cancelBuild = {
+      icon: ico('x-delete'), name: tr('İnşaatı İptal Et'),
+      desc: tr('İnşaatı iptal eder ve kalan kaynakları iade eder.'),
       run: () => this.confirmDelete(ids),
     };
     // buildings are deleted only via the Delete key so players do not click Sil by mistake (owner 2026-12-07)
@@ -2090,12 +2108,17 @@ export class UI {
           run: () => !!safe(() => g.cmdUnload(tp.id, tp.x, tp.z) || this.app.input?.startUnload?.(tp.id), false),
         }, 12);
       }
-      put(del, 14);
+      put(placing ? cancelPlace : del, 14);
       return slots;
     }
     if (first.kind !== 'building') return slots;
     // several own buildings: same type -> one shared card (train runs in EACH), mixed types -> no train buttons
-    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) { put(delBld, 14); return slots; }
+    if (ents.length > 1 && !ents.every((x) => x.kind === 'building' && x.owner === this._me() && x.type === first.type)) {
+      if (placing) put(cancelPlace, 14);
+      else if (ents.every((x) => x.kind === 'building' && x.owner === this._me() && !x.done)) put(cancelBuild, 14);
+      else put(delBld, 14);
+      return slots;
+    }
     const pool = ents.length > 1 ? ents.filter((x) => x.done) : [first];
     const e = pool[0] || first, bd = BUILDINGS[e.type] || {};
     const many = () => (this.app.input?.shift ? 5 : 1); // Shift+click / Shift+hotkey: 5 per building
@@ -2104,7 +2127,7 @@ export class UI {
       if (ents.length !== 1 || e.owner !== this._me()) return;
       if (!NO_ROTATE.has(e.type) && slots[12] == null) put({ icon: ico('c-rotate'), name: tr('Döndür'), desc: tr('Binayı çeyrek tur çevirir. Sadece görünüşü değişir. Yerleştirirken R tuşu da çevirir.'), run: () => safe(() => g.cmdRotateBuilding(this._me(), e.id), false) !== false }, 12);
     };
-    if (!e.done) { turnBtn(); put({ ...delBld, name: tr('İnşaatı İptal Et'), desc: tr('Temeli kaldırmak için Delete tuşuna bas.') }, 14); return slots; }
+    if (!e.done) { turnBtn(); put(placing ? cancelPlace : cancelBuild, 14); return slots; }
     if (e.type === 'market' && this.page === 'barter') {
       // one row per resource given: food, wood, stone -> the other two (Shift: 5 times)
       for (const a of BARTER_RES) {
@@ -2269,7 +2292,8 @@ export class UI {
         run: () => !!safe(() => this.app.startMoveBuilding?.(e.id), false),
       }, 13);
     }
-    put(delBld, 14);
+    if (placing) put(cancelPlace, 14);
+    else put(delBld, 14);
     return slots;
   }
   // (Geri / a build page swaps the whole card under the cursor: Geri sits in slot 14, where the root card has "Sil".

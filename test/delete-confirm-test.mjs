@@ -134,5 +134,52 @@ ok(deleteConfirmText([
   ok(g.deleteEntity(wallIds[2]) === true && p.res.stone === 430, 'deleting finished wall gives no refund');
 }
 
+// 6) Command card bottom-right slot 14: cancels unstarted foundation (full refund) and cancels pending placement for selected villagers
+{
+  const { registerHooks } = await import('node:module');
+  registerHooks({
+    resolve(specifier, ctx, next) {
+      if (specifier.endsWith('/render/renderer.js')) {
+        return { url: 'data:text/javascript,export const CLIMATES = { temperate: {} }; export const climateOf = () => "temperate";', shortCircuit: true };
+      }
+      return next(specifier, ctx);
+    },
+  });
+  const { UI } = await import('../src/ui/ui.js');
+  const g = new Game({ mapSize: 192, mapType: 'plains', enemies: 1, difficulty: 'easy', startRes: 'high', startAge: 0, seed: 31 });
+  g.ais.length = 0;
+  const p = g.players[0];
+  let spot = null;
+  for (let r = 6; r < 24 && !spot; r++) for (let j = -r; j <= r && !spot; j++) for (let i = -r; i <= r && !spot; i++) {
+    if (g.canPlace('house', (p.startX | 0) + i, (p.startZ | 0) + j, 0)) spot = [(p.startX | 0) + i, (p.startZ | 0) + j];
+  }
+  const wood0 = p.res.wood;
+  const hid = g.placeBuilding(0, 'house', spot[0], spot[1], [], false);
+  const fnd = g.getEntity(hid);
+  ok(!!fnd && !fnd.done && fnd.progress === 0 && p.res.wood < wood0, 'placed unstarted house foundation deducts wood');
+
+  let cancelledPlacement = 0;
+  const ui = Object.create(UI.prototype);
+  ui.page = 'root';
+  ui.app = {
+    game: g,
+    input: { placing: null, shift: false },
+    cancelPlacement() { cancelledPlacement++; this.input.placing = null; },
+  };
+  ui.toast = () => {};
+
+  // Unstarted foundation -> slot 14 cancels it directly with full refund
+  const fSlots = ui._specs([fnd]);
+  ok(!!fSlots[14] && fSlots[14].name === 'İnşaatı İptal Et', 'unstarted foundation shows İnşaatı İptal Et in slot 14');
+  ok(fSlots[14].run() === true && fnd.dead && p.res.wood === wood0, 'clicking slot 14 cancels unstarted foundation with full refund');
+
+  // Selected villagers with pending build placement -> slot 14 cancels placement instead of deleting villagers
+  const vil = g.unitsOf(0).find(u => u.type === 'villager');
+  ui.app.input.placing = 'house';
+  const vSlots = ui._specs([vil]);
+  ok(!!vSlots[14] && vSlots[14].name === 'Yerleştirmeyi İptal Et', 'selected villager in placement mode shows Yerleştirmeyi İptal Et in slot 14');
+  ok(vSlots[14].run() === true && cancelledPlacement === 1 && ui.app.input.placing === null && !vil.dead, 'clicking slot 14 cancels pending placement without deleting villager');
+}
+
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall ok');
 process.exit(fails.length ? 1 : 0);

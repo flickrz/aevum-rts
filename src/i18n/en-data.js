@@ -729,5 +729,8 @@ export default {
   'Son Şehir Merkezi silinemez': 'Cannot delete your last Town Center',
   'Binayı silmek için Delete tuşuna bas.': 'Press Delete to remove this building.',
   'Temeli kaldırmak için Delete tuşuna bas.': 'Press Delete to cancel this foundation.',
+  'İnşaatı iptal eder ve kalan kaynakları iade eder.': 'Cancels construction and refunds remaining resources.',
+  'Yerleştirmeyi İptal Et': 'Cancel Placement',
+  'Bekleyen bina yerleştirmesini iptal eder (Esc / sağ tık).': 'Cancels pending building placement (Esc / right-click).',
   '{0} oyundan ayrıldığı için yenik sayıldı.': '{0} forfeited after leaving the match.',
 };
