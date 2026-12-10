@@ -4,6 +4,16 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.27', date: '2026-12-10', title: 'Senkron Hatası ve İnşaat İptali',
+    players: ['hikmet4853', 'Mahmut', 'mehmetsolves'],
+    items: [
+      'Çok oyunculu maçlarda bir oyuncu teslim olunca bazı oyuncularda çıkan Senkron bozuldu hatası düzeltildi: teslim olma artık her oyuncuda aynı anda işleniyor.',
+      'Eski sürüm açık kalmış bir sekmeyle çok oyunculu maça girilemiyor; önce sayfayı yenilemen isteniyor (senkron hatalarını önlemek için).',
+      'Henüz inşaatı başlamamış bir temel seçiliyken sağ alttaki İnşaatı İptal Et düğmesi temeli kaldırıyor ve harcanan kaynağın tamamını geri veriyor.',
+      'Bina yerleştirirken sağ alttaki düğme Yerleştirmeyi İptal Et oluyor: yanlışlıkla seçtiğin binadan Esc ya da sağ tık olmadan da vazgeçebilirsin.',
+    ],
+  },
+  {
     v: '0.9.26', date: '2026-12-09', title: 'Ses Ayarı, Takım Sohbeti ve Özel Odalar',
     players: ['ytscript12', 'ozcanavci0242', 'cagrikizmaz', 'MAtalay83', 'hikmet4853', 'mgzsev01', 'ramazansen', 'batuhanculhacioglu', 'Mirex'],
     items: [
