@@ -1,6 +1,6 @@
 // Aevum - application bootstrap and main loop.
 import { TEST_MODE, TEST_PROFILE } from './testmode.js';
-import { Game } from './sim/game.js';
+import { Game, CMD_METHODS } from './sim/game.js';
 import { Renderer } from './render/renderer.js';
 import { UI, menuDraftReady } from './ui/ui.js';
 import { Input } from './input.js';
@@ -43,9 +43,8 @@ function gameIdOf(game) { const c = game && histCtx.get(game); return c ? (c.mod
 // match history context per Game (UI/session metadata, never part of the simulation):
 // {mode 'sp'|'mp', matchId (sp) | match (mp code), uids [uid|null per player], done}
 const histCtx = new WeakMap();   // multiplayer: the host requests a lockstep autosave every 5 game minutes
-// commands that travel over the network in a multiplayer match (same list as Game.execCommand's whitelist)
-const NET_METHODS = ['cmdMove', 'cmdAttack', 'cmdGather', 'cmdBuild', 'cmdRepair', 'cmdStop', 'cmdExplore', 'cmdBoard', 'cmdUnload',
-  'cmdReturn', 'placeBuilding', 'placeLine', 'train', 'research', 'ageUp', 'cancelQueue', 'cmdQueueFront', 'cmdUnitQueue', 'setRally', 'trade', 'deleteEntity', 'cmdOpenGate', 'cmdTribute', 'cmdGroup', 'cmdStance', 'cmdFormation', 'cmdAttackMove', 'cmdPatrol', 'cmdRotateBuilding', 'cmdMoveBuilding', 'cmdTownBell'];
+// commands that travel over the network in a multiplayer match: share Game.CMD_METHODS so none can drift out of sync
+const NET_METHODS = CMD_METHODS;
 
 function showError(err) {
   hideSplash();

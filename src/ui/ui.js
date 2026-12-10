@@ -20,6 +20,7 @@ import { tr, LANG, setLang, loc, pn } from '../i18n.js';
 import { graphPanel } from './graphs-ui.js';
 import { withBusy, busyOn, showBusy, hideBusy, afterPaint } from './busy.js';
 import { playerScore } from '../sim/history.js';
+import { LATEST } from '../changelog.js';
 // main menu drafts (?menu2 / ?menu3; index.html sets window.AEVUM_MENU): their modules are imported only when the URL
 // asks for one, so the normal start never downloads them. main.js waits for menuDraftReady before the first menu.
 const MENU_DRAFT = (typeof window !== 'undefined' && window.AEVUM_MENU) || '';
@@ -3083,7 +3084,9 @@ export class UI {
     // server did not answer) is it asked again, alongside the session setup and for 3 s at most
     const verP = notice && !(typeof notice.fresh === 'function' && notice.fresh())
       ? Promise.race([Promise.resolve(notice.poll()).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]) : null;
-    const ver = notice ? notice.base : null;
+    const baseVer = notice ? notice.base : null;
+    if (baseVer && /^\d+\.\d+\.\d+-/.test(baseVer) && !baseVer.startsWith(LATEST + '-')) throw new Error(STALE_TEXT);
+    const ver = baseVer || LATEST;
     const { NetSession } = await import('../net/session.js');
     const s = await NetSession.create('auto', { name: t.ident.name, uid: t.ident.uid, ident: t.ident, ver, ticket: (fresh) => cloud.relayTicket(fresh).then((x) => x.ticket) });
     if (verP) { await verP; if (notice.stale()) { safe(() => s.close()); throw new Error(STALE_TEXT); } }
