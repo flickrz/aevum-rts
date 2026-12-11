@@ -126,14 +126,6 @@ function makeDetailTexture() {
     g.lineTo(x + (Math.random() - 0.5) * 5, y - 2 - Math.random() * 5);
     g.stroke();
   }
-  // (owner 2026-12-11 style trial) painterly brush dabs: short strokes leaning one way, light and dark, so the ground
-  // reads as painted rather than flat
-  for (let i = 0; i < 900; i++) {
-    const x = Math.random() * S, y = Math.random() * S, a = -0.7 + (Math.random() - 0.5) * 0.8;
-    const L = 5 + Math.random() * 13, w = 1.5 + Math.random() * 3.5, v = Math.random() < 0.5 ? 255 : 110;
-    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgba(${v},${v},${v},${0.05 + Math.random() * 0.09})`;
-    g.beginPath(); g.ellipse(0, 0, L, w, 0, 0, Math.PI * 2); g.fill(); g.restore();
-  }
   for (let i = 0; i < 60; i++) {
     const x = Math.random() * S, y = Math.random() * S, r = 8 + Math.random() * 22;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
@@ -153,20 +145,30 @@ function makeDetailTexture() {
 // (owner 2026-12-11 style trial: "turuncu toprak dokusunu texture ile çözelim") a tileable painted soil: ochre ground,
 // big soft light/dark clouds, brush dabs, clumps of darker earth, pebbles and a few dry grass strands
 function makeDryTexture() {
+  // (owner 2026-12-11, after his reference: low-poly faceted orange ground with fine flowing hatch lines)
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d');
-  g.fillStyle = '#c27a40'; g.fillRect(0, 0, S, S);
+  const g = c.getContext('2d'), R = Math.random;
+  g.fillStyle = '#b8642e'; g.fillRect(0, 0, S, S);
   const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
-  const R = Math.random;
-  for (let i = 0; i < 70; i++) { const x = R() * S, y = R() * S, r = 30 + R() * 90, lt = R() < 0.5;
-    wrap(() => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, lt ? 'rgba(232,160,92,0.35)' : 'rgba(150,82,40,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }); }
-  for (let i = 0; i < 2600; i++) { const x = R() * S, y = R() * S, a = -0.7 + (R() - 0.5) * 0.9, L = 4 + R() * 12, w = 1.2 + R() * 3, k = R();
-    const col = k < 0.4 ? `rgba(230,150,84,${0.15 + R() * 0.2})` : k < 0.8 ? `rgba(140,74,36,${0.12 + R() * 0.18})` : `rgba(196,140,80,${0.2 + R() * 0.2})`;
-    wrap(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, L, w, 0, 0, Math.PI * 2); g.fill(); g.restore(); }); }
-  for (let i = 0; i < 90; i++) { const cx = R() * S, cy = R() * S, n = 4 + (R() * 9 | 0);
-    for (let j = 0; j < n; j++) { const x = cx + (R() - 0.5) * 22, y = cy + (R() - 0.5) * 22, r = 1.5 + R() * 3.5; wrap(() => { g.fillStyle = `rgba(130,72,38,${0.18 + R() * 0.18})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }); } }
-  for (let i = 0; i < 260; i++) { const x = R() * S, y = R() * S, r = 1 + R() * 2.4; wrap(() => { g.fillStyle = `rgba(236,214,180,${0.35 + R() * 0.35})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(80,44,24,0.25)'; g.beginPath(); g.arc(x + r * 0.4, y + r * 0.5, r * 0.8, 0, Math.PI * 2); g.fill(); }); }
-  for (let i = 0; i < 420; i++) { const x = R() * S, y = R() * S; wrap(() => { g.strokeStyle = `rgba(${150 + R() * 60 | 0},${130 + R() * 40 | 0},60,${0.35 + R() * 0.3})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 4, y - 3 - R() * 6); g.stroke(); }); }
+  // facets: a jittered grid cut into triangles, each a slightly different orange (lit and shaded planes)
+  const n = 4, st = S / n, P = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const e = i === 0 || i === n || j === 0 || j === n;
+    P.push([i * st + (e ? 0 : (R() - 0.5) * st * 0.7), j * st + (e ? 0 : (R() - 0.5) * st * 0.7)]); }
+  for (let i = 0; i <= n; i++) { P[n * (n + 1) + i][0] = P[i][0]; } for (let j = 0; j <= n; j++) { P[j * (n + 1) + n][1] = P[j * (n + 1)][1]; }
+  const tri = (p, q, r2) => { const k = R(); const col = k < 0.33 ? [200, 116, 58] : k < 0.66 ? [188, 104, 50] : [172, 92, 44];
+    g.fillStyle = 'rgb(' + col.join(',') + ')'; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r2[0], r2[1]); g.closePath(); g.fill(); g.strokeStyle = g.fillStyle; g.lineWidth = 1; g.stroke(); };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const A = P[j * (n + 1) + i], B = P[j * (n + 1) + i + 1], C2 = P[(j + 1) * (n + 1) + i], D = P[(j + 1) * (n + 1) + i + 1];
+    if ((i + j) % 2) { tri(A, B, D); tri(A, D, C2); } else { tri(A, B, C2); tri(B, D, C2); } }
+  // fine flowing hatch: many thin near-parallel wavy lines, lighter and darker
+  const ph = R() * 6.28;
+  for (let k = 0; k < 340; k++) { const y0 = (k / 340) * S, lt = R() < 0.5, amp = 6 + R() * 10;
+    wrap(() => { g.strokeStyle = lt ? 'rgba(240,170,110,0.28)' : 'rgba(120,58,26,0.24)'; g.lineWidth = 0.9; g.beginPath();
+      for (let x = 0; x <= S; x += 8) { const y = y0 + Math.sin(x / S * 6.2832 * 2 + ph + y0 * 0.02) * amp + Math.sin(x / S * 6.2832 * 3 + y0 * 0.05) * amp * 0.4; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
+      g.stroke(); }); }
+  // a few long light streaks along ridges
+  for (let k = 0; k < 14; k++) { const y0 = R() * S, x0 = R() * S, L = 120 + R() * 200, a = (R() - 0.5) * 0.5;
+    wrap(() => { g.save(); g.translate(x0, y0); g.rotate(a); const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(255,190,120,0)'); gr.addColorStop(0.5, 'rgba(255,190,120,0.35)'); gr.addColorStop(1, 'rgba(255,190,120,0)');
+      g.strokeStyle = gr; g.lineWidth = 1.5 + R() * 2; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L / 2, (R() - 0.5) * 30, L, 0); g.stroke(); g.restore(); }); }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -697,7 +699,7 @@ export class Renderer {
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uDryTex = { value: dryTex };
         sh.vertexShader = 'attribute float aDry;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDry = aDry; vDXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 14.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
+        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 36.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
       };
       mat.customProgramCacheKey = () => 'drytex';
     }
