@@ -77,7 +77,7 @@ const SOUNDS = {
   // interface
   ui_click:  { files: ['click_a', 'click_b'], vol: 0.5, minGap: 0.04, range: 0, cat: 'ui', rotate: true, pitch: 0.02 },
   ui_select: { files: ['k_tick'], vol: 0.2, minGap: 0.15, range: 0, cat: 'ui' },
-  ui_command:{ files: ['click_a', 'click_b'], vol: 0.2, minGap: 0.18, rotate: true, pitch: 0.02, range: 0, cat: 'ui' },
+  ui_command:{ files: ['click_a', 'click_b'], lead: { click_a: 0.036, click_b: 0.072 }, vol: 0.2, minGap: 0.05, rotate: true, pitch: 0.02, range: 0, cat: 'ui' },
   ui_error:  { files: ['mclick'], vol: 0.6, minGap: 0.15, range: 0, cat: 'ui', rate: 0.75 },
   // laying a foundation (owner 2026-11-13: "güzel bir ses"): a deep thud, then earth and gravel settling (see ui())
   ui_place:  { files: ['k_hit'], vol: 0.62, minGap: 0.1, range: 0, cat: 'ui', pitch: 0.04 },
@@ -482,7 +482,7 @@ export class AudioManager {
       const cv = !!def.combat;
       if (cv) this.cVoices++;
       src.onended = () => { this.voices = Math.max(0, this.voices - 1); if (cv) this.cVoices = Math.max(0, this.cVoices - 1); try { tail.disconnect(); } catch (e) { /* */ } };
-      src.start(opts && opts.delay ? now + opts.delay : now);
+      src.start(opts && opts.delay ? now + opts.delay : now, (def.lead && def.lead[file]) || 0);   // (lead: silence at the head of a file, skipped so it answers at once)
       this.lastPlay[name] = now;
       if (name === 'bow') {
         clearInterval(this._bowTimer);

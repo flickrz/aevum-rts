@@ -792,7 +792,8 @@ export class Input {
       // (2026-12-11) a plain right-press move is not sent yet: marker and voice answer at once, the order itself goes on
       // release - plain, or turned by the facing arrow. Sending it on press and again on release made units stop and
       // restart mid-step (the owner felt it as clicks that do not take or come late).
-      if (this._deferGround && !queue) { this.app.renderer.addMarker(x, z, C_MOVE); this.sfx('command'); this._lastMove = { units: units.slice(), x, z, pending: true }; return; }
+      // (owner 2026-12-11: right clicks felt clogged) the order goes out on the press itself, no wait for the release;
+      // only a real facing drag (held and pulled) sends the same order again, turned, on release
       if (this.game.cmdMove(units, x, z, queue)) { this.app.renderer.addMarker(x, z, C_MOVE); this.sfx('command'); if (!queue) this._lastMove = { units: units.slice(), x, z }; }
       return;
     }
