@@ -5,7 +5,7 @@ import { BUILDINGS } from '../data.js';
 import { updateConstruction, disposeConstruction, updateRepair } from './construction.js';
 import { SEA_BUILD, SEA_UNITS, makeSeaUnit, seaAnimUnit, seaAnimBuilding, makeFish, seaAnimFish, seaMask, pastureSheepK, dockY, SEA_K } from './models-sea.js';
 import { StaticBatches } from './static-batch.js';
-import { loadGlbModels, loadEra, glbVersion, hasGlb, glbPlanned, eraSettled, addGlbBuilding, addGlbPiece, glbChimneys, loadCrop, cropGeo, loadSea, hasSea, dockFile, addSeaModel, glbWarmColors } from './glb-models.js';
+import { setFowPatch, loadGlbModels, loadEra, glbVersion, hasGlb, glbPlanned, eraSettled, addGlbBuilding, addGlbPiece, glbChimneys, loadCrop, cropGeo, loadSea, hasSea, dockFile, addSeaModel, glbWarmColors } from './glb-models.js';
 
 const PI = Math.PI;
 
@@ -2004,7 +2004,11 @@ export class EntityView {
     this.scene = scene; this.game = game; this.ctx = ctx || {};
     this.fx = this.ctx.fx || (this.ctx.renderer && this.ctx.renderer.fx) || null;
     // (owner 2026-12-11: mines stayed bright in the dark) the shared mine materials take the fog-of-war shade too, once
-    if (this.ctx.renderer && !MINE_ROCK.userData.fow) { MINE_ROCK.userData.fow = MINE_GOLD.userData.fow = 1; this.ctx.renderer.patchMaterial(MINE_ROCK); this.ctx.renderer.patchMaterial(MINE_GOLD); }
+    if (this.ctx.renderer && !MINE_ROCK.userData.fow) { MINE_ROCK.userData.fow = MINE_GOLD.userData.fow = 1; this.ctx.renderer.patchMaterial(MINE_ROCK); this.ctx.renderer.patchMaterial(MINE_GOLD);
+      const R = this.ctx.renderer, fow = (m) => { if (m && !m.userData.fow && !m.transparent) { m.userData.fow = 1; R.patchMaterial(m); } };
+      for (const k in MT) fow(MT[k]); fow(UMAT); fow(CROP_MAT); fow(CROP_MAT_VC);
+      setFowPatch((m) => R.patchMaterial(m));
+    }
     this.views = new Map(); this.proxies = []; this.selected = new Set();
     this.frame = 0; this.t = 0;
     this.projs = new Map();
@@ -2335,6 +2339,15 @@ export class EntityView {
       this._proxy(v, .95, .7, .95);
       this.scene.add(v.root); v.inScene = true;
     }
+    // (owner 2026-12-11: berry bushes, animals, mines stayed bright in the dark) every lit material of a world object
+    // takes the fog-of-war shade, like the ground; shared materials are patched once
+    const R = this.ctx.renderer;
+    if (R && v.root) v.root.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m && !m.userData.fow && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) && !m.transparent) { m.userData.fow = 1; R.patchMaterial(m); m.needsUpdate = true; }
+      }
+    });
     this.views.set(e.id, v);
     return v;
   }

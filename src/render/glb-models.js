@@ -39,6 +39,10 @@ let loader = null;
 const GEO = new Map();        // 'era|type' -> { geo, img (texture source) | null, blue (team-colour mask) }
 const MATS = new Map();       // 'era|type|color' -> material (texture repainted in that player's colour)
 const VC_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0 });   // untextured files
+// (owner 2026-12-11) the renderer's fog-of-war patch, applied to every model material so they darken in the fog
+let FOW = null;
+const fowMat = (m) => { if (FOW && m && !m.userData.fow) { m.userData.fow = 1; FOW(m); } return m; };
+export function setFowPatch(fn) { FOW = fn; fowMat(VC_MAT); for (const m of MATS.values()) fowMat(m); }
 let version = 0;
 // >= 0 while the main menu's background village is the game on screen: the age it stands in (see loadGlbModels)
 let menuAge = -1, menuT = 0;
@@ -444,7 +448,7 @@ function look(key, color) {
         tex = new THREE.CanvasTexture(cv);
         tex.flipY = base.flipY; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
       }
-      m = new THREE.MeshStandardMaterial({ map: tex, roughness: .9, metalness: 0 });
+      m = fowMat(new THREE.MeshStandardMaterial({ map: tex, roughness: .9, metalness: 0 }));
       MATS.set(k, m);
     }
     return { geo: base.geo, mat: m };
