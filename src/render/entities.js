@@ -2720,7 +2720,7 @@ export class EntityView {
     if (snap) { v.x = e.x; v.z = e.z; } else { v.x += dx * k; v.z += dz * k; }
     let dr = (e.rot || 0) - v.rot;
     while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2;
-    v.rot += dr * (1 - Math.exp(-24 * dt));
+    v.rot += dr * (1 - Math.exp(-(v.P && v.P.ship ? 3.2 : 24) * dt));   // (ships swing round slowly, like a heavy hull: view only)
     const y = map.heightAt(v.x, v.z);
     const root = v.root, inner = v.inner, P = v.P, t = time + v.phase;
     root.position.set(v.x, y, v.z); root.rotation.y = v.rot;

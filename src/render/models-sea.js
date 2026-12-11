@@ -491,14 +491,24 @@ export function seaAnimUnit(view, v, e, dt, t, gt, y) {
     return y;
   }
   const fishing = P.ship === 'fishboat' && (e.anim === 'fish' || e.state === 'gather');
-  inner.position.y = fishing ? Math.sin(t * 3.4) * .07 : Math.sin(t * 1.6) * .03;
-  P.hull.rotation.z = fishing ? .14 + Math.sin(t * 2.8) * .09 : Math.sin(t * 1.1) * .04;
-  P.hull.rotation.x = fishing ? Math.sin(t * 2.2 + 1) * .04 : Math.sin(t * 1.4 + 1) * .02;
+  // (owner 2026-12-11: "gemi gibi hissettirmiyor") view-only water feel, nothing in the sim: each hull rides its own
+  // swell (phase from the id), heels out of a turn, lifts its bow when speeding up and settles when slowing down
+  const ph = P.ph == null ? (P.ph = ((e.id || 0) * 2.39996) % 6.283) : P.ph, kk = Math.min(1, dt * 3);
+  const rot = v.rot || 0; let dr = P.lr == null ? 0 : rot - P.lr; P.lr = rot;
+  if (dr > Math.PI) dr -= 2 * Math.PI; else if (dr < -Math.PI) dr += 2 * Math.PI;
+  const turn = dt > 0 ? dr / dt : 0, sp0 = P.sp == null ? speed : P.sp;
+  P.sp = sp0 + (speed - sp0) * kk; const acc = dt > 0 ? (P.sp - sp0) / dt : 0;
+  P.heel = (P.heel || 0) + (Math.max(-.16, Math.min(.16, -turn * P.sp * .035)) - (P.heel || 0)) * kk;
+  P.trim = (P.trim || 0) + (Math.max(-.06, Math.min(.06, -acc * .02)) - (P.trim || 0)) * Math.min(1, dt * 2);
+  const sw = 1 + Math.min(1, P.sp * .15);
+  inner.position.y = fishing ? Math.sin(t * 3.4) * .07 : Math.sin(t * 1.3 + ph) * .05 * sw + Math.sin(t * 2.9 + ph * 2) * .015;
+  P.hull.rotation.z = fishing ? .14 + Math.sin(t * 2.8) * .09 : (Math.sin(t * .9 + ph) * .035 + Math.sin(t * 2.1 + ph) * .012) * sw + P.heel;
+  P.hull.rotation.x = fishing ? Math.sin(t * 2.2 + 1) * .04 : Math.sin(t * 1.2 + ph + 1) * .022 * sw + P.trim;
   const moving = speed > .25 || e.anim === 'walk';
   if (P.wake) {
     P.wake.visible = moving && v.vis !== false;
     if (P.wake.visible) for (let i = 0; i < P.wakeR.length; i++) {
-      const k = (t * .9 + i / P.wakeR.length) % 1, s = .4 + k * 1.3;
+      const k = (t * .9 + i / P.wakeR.length) % 1, s = (.4 + k * 1.3) * (.7 + Math.min(.8, (P.sp || 0) * .12));
       const r = P.wakeR[i]; r.scale.set(s, 1, s * 1.4); r.position.z = -P.pd * .45 - k * .8;
     }
   }
@@ -521,6 +531,7 @@ export function seaAnimUnit(view, v, e, dt, t, gt, y) {
     if (n !== P.nfig) { P.nfig = n; for (let i = 0; i < P.figs.length; i++) P.figs[i].visible = i < n; }
   }
   const k = gt - (e.attackT == null ? -9 : e.attackT);
+  if (!fishing && k >= 0 && k < .7) { const q = k / .7; P.hull.rotation.z += Math.sin(q * PI) * (1 - q) * .07; P.hull.rotation.x -= Math.sin(q * PI) * (1 - q) * .02; }   // (gun recoil rocks the hull)
   if (P.barrel) P.barrel.position.z = k >= 0 && k < .5 ? .1 - .18 * (1 - k / .5) : .1;
   if (P.turret) {
     const tg = targetOf(view, e);
