@@ -618,9 +618,14 @@ export class Renderer {
     const grass2 = C(K.grass2), grass3 = C(K.grass3), rock = C(0x8a847c), snow = C(0xf5f8fc), dry = C(K.dry);
     const snowH = this.game && this.game.map && this.game.map.outer ? 7.5 : 5.2;   // (script maps: the land itself rolls high, snow only on real peaks)
     const tmp = new THREE.Color();
+    // (owner 2026-12-11) a lush, darker green band along every shore: tiles within 4 of water, fading out
+    const wetD = new Uint8Array(N * N).fill(9);
+    for (let k = 0; k < N * N; k++) if (T[k] === 3 || T[k] === 4) wetD[k] = 0;
+    for (let pass = 1; pass <= 4; pass++) for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) { const k = tz * N + tx; if (wetD[k] < 9) continue; if ((tx > 0 && wetD[k - 1] === pass - 1) || (tx < N - 1 && wetD[k + 1] === pass - 1) || (tz > 0 && wetD[k - N] === pass - 1) || (tz < N - 1 && wetD[k + N] === pass - 1)) wetD[k] = pass; }
+    const lush = C(K.forest).lerp(C(K.grass3), 0.35);
     for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
       const i = vz * W + vx;
-      let r = 0, g = 0, b = 0, n = 0;
+      let r = 0, g = 0, b = 0, n = 0, wl = 0;
       for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
         const tx = vx + dx, tz = vz + dz;
         if (tx < 0 || tz < 0 || tx >= N || tz >= N) continue;
@@ -631,13 +636,15 @@ export class Renderer {
           const nz2 = vnoise(tx * 0.045 + 31, tz * 0.045 + 17);
           if (nz > 0.5) tmp.lerp(grass2, (nz - 0.5) * 1.5); else tmp.lerp(grass3, (0.5 - nz) * 1.2);
           if (nz2 > 0.62) tmp.lerp(dry, (nz2 - 0.62) * 1.6);
-        } else if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
+          const wd = wetD[tz * N + tx]; if (wd >= 1 && wd <= 4 && !K.snowy) { const w = (5 - wd) / 4 * (0.75 + vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.25); tmp.lerp(lush, w * 0.7); wl = Math.max(wl, w); }
+        } else if (t === 3 && !K.snowy && !K.dirt && H[i] > -0.35) { tmp.copy(lush).lerp(grass3, vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.3); wl = 1;   // (the wet rim above the waterline: lush green, not a sand ring)
+        } if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
         r += tmp.r; g += tmp.g; b += tmp.b; n++;
       }
       if (n) { r /= n; g /= n; b /= n; }
       tmp.setRGB(r, g, b);
       const h = H[i], ny = nrm[i * 3 + 1];
-      if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85));
+      if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85) * (1 - wl * 0.8));   // (green banks stay green)
       if (h > snowH && !K.noSnow) tmp.lerp(snow, clamp((h - snowH) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
       if (h < 0) tmp.multiplyScalar(clamp(1 + h * 0.25, 0.45, 1));
       const j = 0.9 + vnoise(vx * 0.9, vz * 0.9) * 0.14 + (hash2(vx, vz) - 0.5) * 0.06;

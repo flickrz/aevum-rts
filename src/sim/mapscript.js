@@ -354,14 +354,14 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
   for (let i = 0, n = RI(m0, m1), t = 0; i < n && t < 250; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], mh * R(0.7, 1.0), 4, RI(8, 12), RI(10, 22), { player: 30, water: 10, mountain: 18 })) i++; }
   for (let i = 0, n = Math.round(M * M / 5000 * ringK), t = 0; i < n && t < 700; t++) { const p = anyOut(); if (p && mountain(W, p[0], p[1], ringH * R(0.6, 1.0), 5, RI(11, 17), RI(12, 30), { water: 8, mountain: 5 })) i++; }
   // smooth the mountains twice (3x3 average) so ridges round off instead of standing as stakes
-  { const mc = W.c(mountain), tmp = new Float32Array(M * M);
+  { const mc = W.c('mountain'), tmp = new Float32Array(M * M);
     for (let pass = 0; pass < 2; pass++) { tmp.set(W.h); for (let z = 1; z < M - 1; z++) for (let x = 1; x < M - 1; x++) { const k = z * M + x; if (!mc[k]) continue; let a = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) a += tmp[k + dz * M + dx]; W.h[k] = a / 9; } } }
-  for (let k = 0; k < M * M; k++) if (W.h[k] > 4.2 && W.c(mountain)[k]) W.t[k] = 5;
+  for (let k = 0; k < M * M; k++) if (W.h[k] > 4.2 && W.c('mountain')[k]) W.t[k] = 5;
 
   // the land rolls: hills and bumps, as much as this game's mood says
   W.areas(Math.round(M * M / 3500 * Math.min(2, hillK)), Math.round(M * M / 100), anyW, null, 0, 0, { chain: [2, 6, 10, 12], add: 0.8 + hillK * 0.5, blend: 6, rand: 0.3, cls: 'hill' }, { water: 8, player: 20, mountain: 2 }, []);
   W.areas(Math.round(M * M / 450), Math.round(M * M / 60), anyW, null, 0, 0, { chain: [1, 5, 2, 4], add: 0.25 + hillK * 0.2, blend: 2 }, { water: 3, player: 15 }, []);
-  if (L.sea !== 'all') W.areas((L.lakes || 0) + RI(0, 2) + Math.round(M * M / 30000), 800, anyW, () => R(50, 300), 0.55, 0.6, { t: 4, h: -0.9, blend: 3, layers: [[2, 1], [3, 1]], cls: 'water' }, { water: 14, player: 24, mountain: 4 }, ['land'].filter(() => ocean));
+  if (L.sea !== 'all') W.areas((L.lakes || 0) + RI(0, 2) + Math.round(M * M / 30000), 800, anyW, () => R(50, 300), 0.55, 0.6, { t: 4, h: -0.9, blend: 7, layers: [[3, 1]], cls: 'water' }, { water: 14, player: 24, mountain: 4 }, ['land'].filter(() => ocean));
 
   // woods: great forests some games, scattered groves others
   if (bigWoods) W.areas(RI(2, 5), 800, anyW, () => R(300, 900), 0.4, 0.5, { t: 6, cls: 'forest' }, { water: 3, player: 22, forest: 6, mountain: 1 }, []);
