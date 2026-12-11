@@ -4214,6 +4214,12 @@ export class Game {
       const k = sepC[Math.min(sepN - 1, Math.max(0, e.z | 0)) * sepN + Math.min(sepN - 1, Math.max(0, e.x | 0))]++;
       sepList[k] = e; sepRad[k] = SEP_R[UNITS[e.type].cls] || SEP_R.other;
     }
+    // ship separation: the same coarse cells in the same order, ships only (the land units in them are skipped
+    // up front instead of one by one; same result, bit-identical)
+    const shN = hc * hc;
+    if (!this._shS || this._shS.length !== shN) { this._shS = new Int32Array(shN); this._shE = new Int32Array(shN); this._shList = []; }
+    const shS = this._shS, shE = this._shE, shList = this._shList; shList.length = 0;
+    for (let c = 0; c < shN; c++) { const cell = cells[c]; shS[c] = shList.length; for (let k = 0; k < cell.length; k++) { const e = cell[k]; if (e.naval) shList.push(e); } shE[c] = shList.length; }
     // separation for idle units. Each unit has a body radius (SEP_R by class): two units are pushed apart when they
     // are closer than the sum, so cannons and catapults no longer sit inside each other (2026-11-17 playtest: "the
     // cannons clump up and lock together"); siege engines are also spread while they fire (they stand still then).
@@ -4230,10 +4236,10 @@ export class Game {
         for (let cj = r0; cj <= r1; cj++) {
           const row = cj * hc;
           for (let ci = c0; ci <= c1; ci++) {
-            const cell = cells[row + ci];
-            for (let k = 0; k < cell.length; k++) {
-              const e = cell[k];
-              if (e === u || e.dead || !e.naval) continue;
+            const a1 = shE[row + ci];
+            for (let k = shS[row + ci]; k < a1; k++) {
+              const e = shList[k];
+              if (e === u || e.dead) continue;
               const re = SHIP_SEP[e.type] || 1.7;
               const sr = gath ? Math.min(1.8, (ru + re) * 0.7) : mv ? (ru + re) * 0.75 : (ru + re);
               let dx = ux - e.x, dz = uz - e.z;
