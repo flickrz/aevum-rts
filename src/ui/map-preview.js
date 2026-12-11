@@ -5,9 +5,30 @@
 import { Game } from '../sim/game.js';
 import { PLAYER_COLORS } from '../data.js';
 import { CLIMATES } from '../render/renderer.js';
+import { LATEST } from '../changelog.js';
 
 const SIZE = 112, SEED = 424242;
 const cache = new Map();   // type|enemies|climate -> canvas
+// (owner 2026-12-11: "minimaplar niye çok yavaş yükleniyor") each picture is a whole map script run (~0.5 s), so a painted
+// picture is also kept in localStorage: the setup screen shows it at once on every later visit. The key carries the
+// game version, so a new map generator paints fresh ones.
+const VER = LATEST || 'v';
+const LS = 'aevMapPrev2|' + VER + '|';
+function stored(key, cb) {
+  let url = null; try { url = localStorage.getItem(LS + key); } catch (e) { /* ignore */ }
+  if (!url) return false;
+  const im = new Image();
+  im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); cache.set(key, c); cb(c); };
+  im.onerror = () => { try { localStorage.removeItem(LS + key); } catch (e) { /* ignore */ } };
+  im.src = url;
+  return true;
+}
+function store(key, c) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('aevMapPrev') && !k.startsWith(LS)) localStorage.removeItem(k); }   // (old versions)
+    localStorage.setItem(LS + key, c.toDataURL('image/webp', 0.85));
+  } catch (e) { /* full or blocked: memory cache only */ }
+}
 const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
@@ -61,7 +82,7 @@ function pump() {
   setTimeout(() => {   // (a timer, not a frame callback: a hidden tab gets no frames and the queue would stall)
     const job = queue.shift();
     let c = cache.get(job.key);
-    if (!c) { try { c = paint(job.type, job.enemies, job.climate); } catch (e) { console.warn('[map preview]', e); c = null; } if (c) cache.set(job.key, c); }
+    if (!c) { try { c = paint(job.type, job.enemies, job.climate); } catch (e) { console.warn('[map preview]', e); c = null; } if (c) { cache.set(job.key, c); store(job.key, c); } }
     for (const cb of job.cbs) { try { cb(c); } catch (e) { /* ignore */ } }
     busy = false; pump();
   }, 20);
@@ -69,6 +90,7 @@ function pump() {
 export function mapPreview(type, enemies, climate, cb) {
   const key = type + '|' + enemies + '|' + climate;
   if (cache.has(key)) return cache.get(key);
+  if (!queue.find((q) => q.key === key) && stored(key, cb)) return null;
   const j = queue.find((q) => q.key === key);
   if (j) j.cbs.push(cb); else queue.push({ key, type, enemies, climate, cbs: [cb] });
   pump();
