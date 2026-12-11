@@ -16,7 +16,7 @@ const FOG_DENSITY = 0.0034;
 export const CLIMATES = {
   // (owner 2026-12-11, style trial after his reference picture) warm painterly look: olive greens broken by big
   // ochre-orange patches, warm pines, a low warm sun with cool teal shadows and a minty haze
-  temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, dryTex: true, sand: 0xe0c48a,
+  temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, sand: 0xe0c48a,
     leaf: [0x6aa83c, 0x8fb447, 0x5a9236, 0xb0b84a], pine: [0x2f6b3a, 0x3a7a44, 0x285c38, 0x44804a], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
     flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: { h: 0xc8e2d0, z: 0x5fb3c6, s: 0xfff4e6, mix: 0.75 }, fog: 1.15, hemi: [0x8fd0d0, 0x6a4a3a], hemiI: 0.78, sunK: 1.3,
     deep: 0x14507a, shallow: 0x4fc0c8, mm: [[79, 125, 58], [47, 90, 44]] },
@@ -32,7 +32,7 @@ export const CLIMATES = {
     leaf: [0xc8d2cf, 0xa9b5ad, 0xdbe3e0, 0x8f9a8c], pine: [0x2f5844, 0x3a6650, 0x2a4e3e, 0x46705a], blade: [0xb9c6c2, 0xcfd9d6, 0xa4b2aa, 0xe2e9e8],
     flowers: [0xffffff], flowerMul: 0, hill: [0xe1e9ee, 0xf3f7fa, 0xc5d1d6], atmo: { h: 0xe2eaf0, z: 0x6f93bd, s: 0xeef4ff, mix: 0.7 }, fog: 1.35,
     deep: 0x2a5874, shallow: 0x8cc2cc, mm: [[214, 222, 228], [178, 192, 196]] },
-  arid: { name: 'Kurak', grass: 0xc7ad6a, forest: 0x9a8c4e, grass2: 0xd8c17e, grass3: 0xa89a58, dry: 0xd2b066, sand: 0xe4cc8e,
+  arid: { name: 'Kurak', sandy: true, dryAt: -9, grass: 0xc7ad6a, forest: 0x9a8c4e, grass2: 0xd8c17e, grass3: 0xa89a58, dry: 0xd2b066, sand: 0xe4cc8e,
     leaf: [0x8a9a4a, 0x9fa856, 0x76863e, 0xb0aa5c], pine: [0x5c6e3a, 0x667840, 0x52643a, 0x748048], blade: [0xc4b468, 0xd6c278, 0xa89c56, 0xe0cc84],
     flowers: [0xffd84a, 0xff9a3a], flowerMul: 0.25, hill: [0xc6aa68, 0xd8bf7c, 0xa48f56], atmo: { h: 0xeadab4, z: 0x5f8fc6, s: 0xffe4b8, mix: 0.6 }, fog: 1.15,
     deep: 0x1a5470, shallow: 0x5cc0bc, mm: [[190, 168, 104], [150, 136, 82]] },
@@ -663,10 +663,11 @@ export class Renderer {
           const nz = vnoise(tx * 0.13 + 7, tz * 0.13 + 3);
           const nz2 = vnoise(tx * 0.045 + 31, tz * 0.045 + 17);
           if (nz > 0.5) tmp.lerp(grass2, (nz - 0.5) * 1.5); else tmp.lerp(grass3, (0.5 - nz) * 1.2);
-          const da = K.dryAt || 0.62, dn = nz2 + (K.dryEdge ? (nz - 0.5) * K.dryEdge : 0); if (dn > da) { const dw = Math.min(K.dryEdge ? 0.9 : 1, (dn - da) * (K.dryK || 1.6)); if (K.dryTex) dsum += dw; else tmp.lerp(dry, dw); }   // (dryEdge: the finer noise breaks the patch edges)
+          const DT = !K.snowy, dE = K.dryEdge || (DT ? 0.3 : 0), da = K.dryAt != null ? K.dryAt : (DT ? 0.46 : 0.62), dn = nz2 + (dE ? (nz - 0.5) * dE : 0); if (dn > da) { const dw = Math.min(dE ? 0.9 : 1, (dn - da) * (K.dryK || (DT ? 5 : 1.6))); if (DT) dsum += dw; else tmp.lerp(dry, dw); }   // (dryEdge: the finer noise breaks the patch edges)
           const wd = wetD[tz * N + tx]; if (wd >= 1 && wd <= 4 && !K.snowy) { const w = (5 - wd) / 4 * (0.75 + vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.25); tmp.lerp(lush, w * 0.7); wl = Math.max(wl, w); }
         } else if (t === 3 && !K.snowy && !K.dirt && H[i] > -0.35) { tmp.copy(lush).lerp(grass3, vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.3); wl = 1;   // (the wet rim above the waterline: lush green, not a sand ring)
         } if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
+        if (!K.snowy && (t === 2 || (K.sandy && t === 1))) dsum += 1;   // (owner 2026-12-11: sand takes the soil texture, no old yellow desert)
         r += tmp.r; g += tmp.g; b += tmp.b; n++;
       }
       if (n) { r /= n; g /= n; b /= n; dryA[i] = dsum / n; }
@@ -681,7 +682,7 @@ export class Renderer {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dryA, 1));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0 });
-    if (K.dryTex) {
+    if (!K.snowy) {
       // the ochre patches take the painted soil texture, laid in world space (one tile of it every 14 tiles)
       const dryTex = (this._dryTex = this._dryTex || makeDryTexture());
       mat.onBeforeCompile = (sh) => {
