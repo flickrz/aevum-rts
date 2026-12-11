@@ -1182,40 +1182,10 @@ export class Renderer {
     for (const e of this.game.entities.values()) if (e.kind === 'resource' && e.type === 'tree') list.push(e);
     const trunkMat = this.patchMaterial(new THREE.MeshLambertMaterial({ color: 0x7a5533 }), { sway: 0.012, hide: true });
     const leafMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { sway: 0.03, hide: true });
-    // (owner 2026-12-11: another kind of broadleaf instead of the single round ball) an oak-like tree: a taller trunk
-    // with two branch stubs and a wide, lumpy crown of a flattened core and five lobes around and above it
-    const bLeafMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { sway: 0.03, hide: true });   // (smooth, soft lobes)
-    const bTrunk = mergeGeometries([
-      new THREE.CylinderGeometry(0.07, 0.13, 1.15, 6).translate(0, 0.575, 0),
-      new THREE.CylinderGeometry(0.03, 0.05, 0.5, 5).rotateZ(0.9).translate(0.2, 1.05, 0),
-      new THREE.CylinderGeometry(0.03, 0.05, 0.45, 5).rotateZ(-0.8).rotateY(2.2).translate(-0.12, 1.0, 0.14),
-    ]);
+    const bTrunk = new THREE.CylinderGeometry(0.08, 0.14, 1.0, 6).translate(0, 0.5, 0);
     const bLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.55, 1).scale(1.15, 0.7, 1.05).translate(0, 1.45, 0),
-      new THREE.IcosahedronGeometry(0.34, 1).translate(0.45, 1.3, 0.1),
-      new THREE.IcosahedronGeometry(0.32, 1).translate(-0.38, 1.32, 0.28),
-      new THREE.IcosahedronGeometry(0.3, 1).translate(-0.12, 1.28, -0.44),
-      new THREE.IcosahedronGeometry(0.36, 1).translate(0.12, 1.85, 0.05),
-      new THREE.IcosahedronGeometry(0.28, 1).translate(-0.3, 1.75, -0.1),
-    ]);
-    // more kinds of broadleaf on low ground, in stands (owner 2026-12-11: "başka ağaç çeşitleri de yap"):
-    // 2 = poplar (tall narrow column of soft lobes), 3 = umbrella tree (thin trunk, wide flat crown)
-    const qTrunk = new THREE.CylinderGeometry(0.06, 0.11, 1.0, 6).translate(0, 0.5, 0);
-    const qLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.34, 1).scale(1, 1.5, 1).translate(0, 1.15, 0),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1, 1.6, 1).translate(0.04, 1.75, 0.02),
-      new THREE.IcosahedronGeometry(0.22, 1).scale(1, 1.6, 1).translate(-0.02, 2.3, 0),
-    ]);
-    const uTrunk = mergeGeometries([
-      new THREE.CylinderGeometry(0.05, 0.1, 1.3, 6).translate(0, 0.65, 0),
-      new THREE.CylinderGeometry(0.025, 0.04, 0.55, 5).rotateZ(1.0).translate(0.22, 1.35, 0),
-      new THREE.CylinderGeometry(0.025, 0.04, 0.5, 5).rotateZ(-1.0).rotateY(1.9).translate(-0.08, 1.33, 0.2),
-    ]);
-    const uLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.6, 1).scale(1.35, 0.38, 1.25).translate(0, 1.6, 0),
-      new THREE.IcosahedronGeometry(0.34, 1).scale(1.3, 0.45, 1.2).translate(0.42, 1.52, -0.18),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1.3, 0.45, 1.2).translate(-0.45, 1.5, 0.2),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1.2, 0.5, 1.2).translate(0.05, 1.78, 0.05),
+      new THREE.IcosahedronGeometry(0.62, 1).scale(1, 0.85, 1).translate(0, 1.3, 0),
+      new THREE.IcosahedronGeometry(0.44, 0).translate(0.14, 1.85, 0.06),
     ]);
     const pTrunk = new THREE.CylinderGeometry(0.07, 0.12, 0.8, 6).translate(0, 0.4, 0);
     const pLeaf = this._foliageGeo([
@@ -1225,11 +1195,11 @@ export class Renderer {
     // Trees are drawn in chunks of TREE_CHUNK x TREE_CHUNK tiles, each its own instanced mesh with a bounding
     // sphere: the camera and the sun's shadow camera skip every chunk they do not see (one mesh for the whole map
     // drew all forests twice a frame, the biggest GPU cost on large maps).
-    const kindOf = (e) => this._treeKind(e.x, e.z, this.slopeGroundY(e.x, e.z, 0.2));
+    const kindOf = (e) => (this.heightAt(e.x, e.z) > 3.0 ? 1 : 0);
     const keyOf = (kind, x, z) => kind + ':' + Math.floor(x / TREE_CHUNK) + ':' + Math.floor(z / TREE_CHUNK);
     const caps = new Map();
     for (const e of list) { const k = keyOf(kindOf(e), e.x, e.z); caps.set(k, (caps.get(k) || 0) + 1); }
-    const geos = [[bTrunk, bLeaf], [pTrunk, pLeaf], [qTrunk, qLeaf], [uTrunk, uLeaf]];
+    const geos = [[bTrunk, bLeaf], [pTrunk, pLeaf]];
     const mk = (geo, mat, n, cx, cz) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = true;
@@ -1246,14 +1216,14 @@ export class Renderer {
       let tm = this.treeMeshes.get(key);
       if (!tm) {
         const n = (caps.get(key) || 0) + 24, cx = (Math.floor(x / TREE_CHUNK) + 0.5) * TREE_CHUNK, cz = (Math.floor(z / TREE_CHUNK) + 0.5) * TREE_CHUNK;
-        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], kind === 1 ? leafMat : bLeafMat, n, cx, cz), n: 0, cap: n, kind };
+        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], leafMat, n, cx, cz), n: 0, cap: n, kind };
         this._treeLook(tm);   // (a generated tree if its file has loaded already)
         this.treeMeshes.set(key, tm);
       }
       return tm;
     };
     const KT = this.climate || CLIMATES.temperate;
-    this._leafCols = [KT.leaf.map((c) => new THREE.Color(c)), KT.pine.map((c) => new THREE.Color(c))]; this._leafCols[2] = this._leafCols[0]; this._leafCols[3] = this._leafCols[0];
+    this._leafCols = [KT.leaf.map((c) => new THREE.Color(c)), KT.pine.map((c) => new THREE.Color(c))];
     for (const e of list) this._addTree(e);
     for (const tm of this.treeMeshes.values()) {
       tm.trunk.instanceMatrix.needsUpdate = true; tm.leaf.instanceMatrix.needsUpdate = true;
@@ -1290,17 +1260,10 @@ export class Renderer {
     }
   }
 
-  // pine high up; on low ground oak, poplar or umbrella tree in stands of a kind (a slow noise picks the stand)
-  _treeKind(x, z, y) {
-    if (y > 3.0) return 1;
-    const n = vnoise(x * 0.06 + 13, z * 0.06 + 71);
-    return n < 0.36 ? 2 : n > 0.66 ? 3 : 0;
-  }
-
   _addTree(e) {
     if (!this.treeMeshes || this.trees.has(e.id)) return;
     const y = this.slopeGroundY(e.x, e.z, 0.2);
-    const kind = this._treeKind(e.x, e.z, y);
+    const kind = y > 3.0 ? 1 : 0;
     const tm = this._treeChunk(kind, e.x, e.z);
     if (tm.n >= tm.cap) return;
     const v = (e.variant | 0) & 3;
