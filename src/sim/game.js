@@ -2,6 +2,7 @@
 import { AGES, RES, UNITS, BUILDINGS, TECHS, PLAYER_COLORS, FARM_SLOTS } from '../data.js';
 import { tr } from '../i18n.js';
 import { dsin, dcos, datan2, dhypot, sq } from './dmath.js';
+import { scriptNile } from './mapscript.js';
 // big farm: cells (x, z) of its 3x3 grid, ring order around the granary (1, 1); food / s of a farmer while his plot is ripe
 export const FARM_CELLS = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
 const FARM_RATE = 16 / 9 * 0.85;
@@ -515,7 +516,9 @@ export class Game {
     const nileD = NL ? new Float32Array(V * V) : null;
     const dr0 = (dv, w) => (dv - w) / 2.5;
     const fxLine = (F, vx, vz) => { const px = vx - H, pz = vz - H, u = px * F.cx + pz * F.cz, v = -px * F.cz + pz * F.cx - F.off; return [u, v - dsin(u * F.fq + F.ph) * F.amp - dsin(u * F.fq * 2.3 + F.ph * 1.7) * F.amp * 0.35]; };
-    for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
+    // map scripts build the whole landscape themselves (src/sim/mapscript.js); the old noise terrain is skipped
+    const SCR = mt === 'nile' && !cfg.tutorial ? scriptNile : null;
+    if (!SCR) for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
       let h = P.base + fbm(vx / N * 5, vz / N * 5, seed) * P.amp;
       const m = fbm(vx / N * 3 + 50, vz / N * 3 + 50, seed + 1);
       if (m > P.mt) h += Math.min(P.mc, (m - P.mt) * P.mg);
@@ -532,7 +535,7 @@ export class Game {
         if (dv < w + 2.5) { const ford = ((u + 4000) % 30) < 6; const dep = ford ? -0.15 : -0.9; const t = Math.max(0, (dr0(dv, w))); h = dep + (0.55 - dep) * t; }
         else {
           const plain = 0.55 + Math.min(1, (dv - w) / band) * 0.3 + (vn(vx / N * 20, vz / N * 20, seed + 52) - 0.5) * 0.1;
-          const du = vn(u * 0.02 + 70, v * 0.16, seed + 53), dune = Math.pow(1 - Math.abs(du * 2 - 1), 2) * 1.7;
+          const du = vn(u * 0.02 + 70, v * 0.16, seed + 53), dune = (1 - Math.abs(du * 2 - 1)) * (1 - Math.abs(du * 2 - 1)) * 1.7;
           const m = fbm(vx / N * 6 + 1500, vz / N * 6 + 1500, seed + 54), mesa = m > 0.6 ? Math.min(3.6, (m - 0.6) * 45) : 0;
           const t = sstep(band, band + 8, dv); h = plain + (0.85 + dune + mesa - plain) * t;
         }
@@ -561,7 +564,8 @@ export class Game {
       heights[vz * V + vx] = h;
     }
     // (islands, owner 2026-11-25: no land link between players at all - war there is by ship only)
-    if (mt === 'islands') { this._mapSeparate(heights, N, starts.slice(0, na), SEA); this._mapBalanceIslands(heights, N, starts.slice(0, na), SEA, seed, fbm); }
+    if (SCR) SCR({ N, V, seed, starts: starts.slice(0, na), heights, tiles, vn, fbm, sstep });
+    else if (mt === 'islands') { this._mapSeparate(heights, N, starts.slice(0, na), SEA); this._mapBalanceIslands(heights, N, starts.slice(0, na), SEA, seed, fbm); }
     else this._mapConnect(heights, N, starts.slice(0, na), seed, hsh);
     // Forests take a fixed share (P.fs) of the open land on every seed: the fbm threshold is the matching quantile,
     // so one seed cannot bury the map in trees. Forest is held back from the starts (none within FC0 tiles, thinning
@@ -569,7 +573,7 @@ export class Game {
     // (only the starts in use: single-player keeps 4 corner spots even with fewer players)
     const live = starts.slice(0, na), aDist = (x, z) => { let m = 1e9; for (const s of live) { const d = dhypot(x - s[0], z - s[1]); if (d < m) m = d; } return m; };
     const FC0 = 18, FC1 = 28, fv = new Float64Array(N * N).fill(-9), cand = [], grassV = new Uint8Array(N * N);
-    for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) {
+    if (!SCR) for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) {
       const i = tz * V + tx, ha = (heights[i] + heights[i + 1] + heights[i + V] + heights[i + V + 1]) / 4;
       let t = 0;
       if (ha < -0.4) t = 4; else if (ha < 0.05) t = 3; else if (ha < 0.38) t = 2; else if (ha > 3.3) t = 5;
@@ -593,7 +597,7 @@ export class Game {
     // groves, not one mass (owner 2026-11-14: nearly all the wood stood as one solid block by his base): the forest
     // is cut along the edges of jittered Voronoi cells (GC tiles apart) by grass lanes about GW tiles wide, so every
     // wood is a copse of at most ~GC*GC tiles with open land between them (seeded hash only, no rand())
-    {
+    if (!SCR) {
       const GC = 18, GW = 1.6, CN = Math.ceil(N / GC) + 1, sx = new Float64Array(CN * CN), sz = new Float64Array(CN * CN);
       for (let j = 0; j < CN; j++) for (let i = 0; i < CN; i++) { sx[j * CN + i] = (i + 0.15 + hsh(i, j, seed + 41) * 0.7) * GC; sz[j * CN + i] = (j + 0.15 + hsh(i, j, seed + 43) * 0.7) * GC; }
       for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) {
