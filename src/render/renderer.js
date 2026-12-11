@@ -14,9 +14,11 @@ const FOG_DENSITY = 0.0034;
 // Climates (view only: the simulation never sees them). cfg.climate picks one; 'random' / missing is resolved
 // from the map seed, so every client of a match sees the same. Colours are hex; atmo tints the age skies.
 export const CLIMATES = {
-  temperate: { name: 'Ilıman', grass: 0x74ad3e, forest: 0x4d7c33, grass2: 0x93bf4e, grass3: 0x5c9a3a, dry: 0xa9ad55, sand: 0xdcc98f,
-    leaf: [0x5fa53a, 0x76b843, 0x4c8f35, 0x8fb845], pine: [0x2f6b3a, 0x3a7a44, 0x285c38, 0x44804a], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
-    flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: null, fog: 1,
+  // (owner 2026-12-11, style trial after his reference picture) warm painterly look: olive greens broken by big
+  // ochre-orange patches, warm pines, a low warm sun with cool teal shadows and a minty haze
+  temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, sand: 0xe0c48a,
+    leaf: [0x6aa83c, 0x8fb447, 0x5a9236, 0xb0b84a], pine: [0x8a6a30, 0x6e6a2c, 0x5c6c30, 0x9c7434], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
+    flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: { h: 0xbfe0c4, z: 0x5fb3c6, s: 0xffc890, mix: 0.75 }, fog: 1.15, hemi: [0xa6d9cf, 0x8a5a36],
     deep: 0x14507a, shallow: 0x4fc0c8, mm: [[79, 125, 58], [47, 90, 44]] },
   spring: { name: 'İlkbahar', grass: 0x6fb83e, forest: 0x4a8a34, grass2: 0x8fd052, grass3: 0x58a63a, dry: 0x9fbf55, sand: 0xdccb92,
     leaf: [0x7cc04a, 0xf2a6c6, 0x98d058, 0xf7d0e0], pine: [0x2f6b3a, 0x3a7a44, 0x2d6a3e, 0x44804a], blade: [0x86c84a, 0xa4d658, 0x6cb440, 0xbcd862],
@@ -285,7 +287,7 @@ export class Renderer {
     this._blankFow = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
     this._blankFow.needsUpdate = true;
     this.shared = { uFow: { value: this._blankFow }, uMapSize: { value: 96 }, uTime: { value: 0 }, uEdge: { value: 0 } };
-    this.sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
+    this.sunDir = new THREE.Vector3(0.62, 0.55, 0.34).normalize();   // (style trial: a lower sun, longer shadows)
 
     // lights
     this.hemi = new THREE.HemisphereLight(0xd6eaff, 0x7a6845, 1.15);
@@ -433,6 +435,7 @@ export class Renderer {
     this._heights = coastSmooth(map);   // (view only: the sim keeps map.heights)
     this.climateKey = climateOf(game.cfg); this.climate = CLIMATES[this.climateKey];
     this.hemi.groundColor.setHex(this.climate.snowy ? 0xb4c2c8 : this.climateKey === 'arid' ? 0x9a8458 : 0x7a6845);   // (light bounced off the ground)
+    this.hemi.color.setHex(this.climate.hemi ? this.climate.hemi[0] : 0xd6eaff); if (this.climate.hemi) this.hemi.groundColor.setHex(this.climate.hemi[1]);
     this.shared.uMapSize.value = N;
     this.world = new THREE.Group();
     this._worldMacro = new Map();
@@ -639,7 +642,7 @@ export class Renderer {
           const nz = vnoise(tx * 0.13 + 7, tz * 0.13 + 3);
           const nz2 = vnoise(tx * 0.045 + 31, tz * 0.045 + 17);
           if (nz > 0.5) tmp.lerp(grass2, (nz - 0.5) * 1.5); else tmp.lerp(grass3, (0.5 - nz) * 1.2);
-          if (nz2 > 0.62) tmp.lerp(dry, (nz2 - 0.62) * 1.6);
+          const da = K.dryAt || 0.62, dn = nz2 + (K.dryEdge ? (nz - 0.5) * K.dryEdge : 0); if (dn > da) tmp.lerp(dry, Math.min(K.dryEdge ? 0.85 : 1, (dn - da) * (K.dryK || 1.6)));   // (dryEdge: the finer noise breaks the patch edges)
           const wd = wetD[tz * N + tx]; if (wd >= 1 && wd <= 4 && !K.snowy) { const w = (5 - wd) / 4 * (0.75 + vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.25); tmp.lerp(lush, w * 0.7); wl = Math.max(wl, w); }
         } else if (t === 3 && !K.snowy && !K.dirt && H[i] > -0.35) { tmp.copy(lush).lerp(grass3, vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.3); wl = 1;   // (the wet rim above the waterline: lush green, not a sand ring)
         } if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
