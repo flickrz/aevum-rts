@@ -2115,7 +2115,6 @@ class IBatch {
 const HPQ = new THREE.PlaneGeometry(1, 1).translate(.5, 0, 0);
 const HPQM = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
 const HPC = { bg: HPM.bg.color, g: HPM.g.color, y: HPM.y.color, r: HPM.r.color };
-const _lkv = new THREE.Vector3();
 const _hq = new THREE.Quaternion(), _hpos = new THREE.Vector3(), _hsc = new THREE.Vector3(), _hm = new THREE.Matrix4();
 const EMPTY_FARM = { stage: 0, growth: 0 };
 
@@ -2816,8 +2815,7 @@ export class EntityView {
       else if (k >= 0 && k < .38) { const p = k / .38; ra = -2.5 + p * 2.3; lean = Math.sin(p * PI) * .3; la = -.5; }
       else { ra = -1.0 + Math.sin(t * 3) * .08; la = -.5; }
     } else {
-      bob = Math.sin(t * 2) * .008; hy = v.look ? 0 : Math.sin(t * .55) * .5;
-      if (v.look) { v.lean0 = (v.lean0 || 0) + (v.look.lean - (v.lean0 || 0)) * .12; lean = v.lean0; }
+      bob = Math.sin(t * 2) * .008; hy = Math.sin(t * .55) * .5;
       la = Math.sin(t * 1.3) * .05; ra = P.gun ? -.75 : P.staff ? -.3 + la : -la;
     }
     if (!riding) { P.legL.rotation.x = ll; P.legR.rotation.x = rl; P.torso.position.y = .38 + bob; }
@@ -2864,12 +2862,9 @@ export class EntityView {
       // little and eases onto it, so a stop is a glide that only slows down, never passes the spot or backs up
       const ks = 1 - Math.exp(-3 * dt); v.x += dx * ks; v.z += dz * ks;
     } else { v.x += dx * k; v.z += dz * k; }
-    // (owner 2026-12-12) main menu: the gathered villagers turn to the mouse pointer and lean back to look up at it
-    const lk = this.menuLook && e.type === 'villager' && e.owner === 0 && !e.dead && e.anim !== 'walk' ? this.menuLook : null;
-    v.look = lk;
-    let dr = (lk ? Math.atan2(lk.x - v.x, lk.z - v.z) : (e.rot || 0)) - v.rot;
+    let dr = (e.rot || 0) - v.rot;
     while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2;
-    v.rot += dr * (1 - Math.exp(-(v.P && v.P.ship ? 3.2 : lk ? 7 : 24) * dt));   // (ships swing round slowly, like a heavy hull: view only)
+    v.rot += dr * (1 - Math.exp(-(v.P && v.P.ship ? 3.2 : 24) * dt));   // (ships swing round slowly, like a heavy hull: view only)
     const y = map.heightAt(v.x, v.z);
     const root = v.root, inner = v.inner, P = v.P, t = time + v.phase;
     root.position.set(v.x, y, v.z); root.rotation.y = v.rot;
@@ -3189,15 +3184,6 @@ export class EntityView {
     this.frame++; this.t += dt;
     const f = this.frame, gt = game.time || 0, tm = this.t;
     MINE_T.value = tm;
-    this.menuLook = null;
-    if (this.menuNdc && this.ctx.renderer && this.ctx.renderer.camera) {
-      // the pointer's spot on the ground; how high it is on screen sets how far they lean back
-      const c = this.ctx.renderer.camera, n = this.menuNdc;
-      _lkv.set(n.x, n.y, .5).unproject(c).sub(c.position).normalize();
-      const gy = map.heightAt(c.position.x, c.position.z) || 0;
-      const k = _lkv.y < -.05 ? (gy - c.position.y) / _lkv.y : 200;
-      this.menuLook = { x: c.position.x + _lkv.x * k, z: c.position.z + _lkv.z * k, lean: -.12 - .28 * (n.y + 1) / 2 };
-    }
     const R = this.ctx.renderer, cam = R && R.camera;
     if (cam) { const me = cam.matrixWorld.elements; this._rx = me[0]; this._ry = me[1]; this._rz = me[2]; } else { this._rx = 1; this._ry = 0; this._rz = 0; }
     this._camQ = cam ? cam.quaternion : _hq;
