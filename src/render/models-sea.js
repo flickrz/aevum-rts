@@ -498,12 +498,15 @@ export function seaAnimUnit(view, v, e, dt, t, gt, y) {
   if (dr > Math.PI) dr -= 2 * Math.PI; else if (dr < -Math.PI) dr += 2 * Math.PI;
   const turn = dt > 0 ? dr / dt : 0, sp0 = P.sp == null ? speed : P.sp;
   P.sp = sp0 + (speed - sp0) * kk; const acc = dt > 0 ? (P.sp - sp0) / dt : 0;
-  P.heel = (P.heel || 0) + (Math.max(-.16, Math.min(.16, -turn * P.sp * .035)) - (P.heel || 0)) * kk;
-  P.trim = (P.trim || 0) + (Math.max(-.06, Math.min(.06, -acc * .02)) - (P.trim || 0)) * Math.min(1, dt * 2);
-  const sw = 1 + Math.min(1, P.sp * .15);
-  inner.position.y = fishing ? Math.sin(t * 3.4) * .07 : Math.sin(t * 1.3 + ph) * .05 * sw + Math.sin(t * 2.9 + ph * 2) * .015;
-  P.hull.rotation.z = fishing ? .14 + Math.sin(t * 2.8) * .09 : (Math.sin(t * .9 + ph) * .035 + Math.sin(t * 2.1 + ph) * .012) * sw + P.heel;
-  P.hull.rotation.x = fishing ? Math.sin(t * 2.2 + 1) * .04 : Math.sin(t * 1.2 + ph + 1) * .022 * sw + P.trim;
+  // heavy hull: heel and trim are springs with little damping, so the ship leans in slowly, swings back past level
+  // and rocks a few times before it settles (weight, not a twitch)
+  const h = Math.min(dt, .05), tH = Math.max(-.2, Math.min(.2, -turn * P.sp * .045)), tT = Math.max(-.08, Math.min(.08, -acc * .03));
+  P.hv = (P.hv || 0) + ((tH - (P.heel || 0)) * 5 - (P.hv || 0) * 1.3) * h; P.heel = (P.heel || 0) + P.hv * h;
+  P.tv = (P.tv || 0) + ((tT - (P.trim || 0)) * 6 - (P.tv || 0) * 1.6) * h; P.trim = (P.trim || 0) + P.tv * h;
+  const sw = 1 + Math.min(.8, P.sp * .12);
+  inner.position.y = fishing ? Math.sin(t * 3.4) * .07 : Math.sin(t * .8 + ph) * .07 * sw + Math.sin(t * 1.7 + ph * 2) * .02 - Math.abs(P.trim) * .6;
+  P.hull.rotation.z = fishing ? .14 + Math.sin(t * 2.8) * .09 : (Math.sin(t * .55 + ph) * .045 + Math.sin(t * 1.3 + ph) * .012) * sw + P.heel;
+  P.hull.rotation.x = fishing ? Math.sin(t * 2.2 + 1) * .04 : Math.sin(t * .7 + ph + 1) * .028 * sw + P.trim;
   const moving = speed > .25 || e.anim === 'walk';
   if (P.wake) {
     P.wake.visible = moving && v.vis !== false;
