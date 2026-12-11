@@ -37,6 +37,8 @@ const G = {
   prism: prismGeo(),
   bow: new THREE.TorusGeometry(.22, .012, 4, 8, PI).rotateY(PI / 2).rotateX(PI),
   ring: new THREE.RingGeometry(.42, .5, 24).rotateX(-PI / 2),
+  // (owner 2026-12-11: thinner, finer ship selection: the ring is stretched to the hull, so its band is kept narrow)
+  shipRing: new THREE.RingGeometry(.488, .5, 72).rotateX(-PI / 2),
   sq: new THREE.RingGeometry(.66, .7071, 4, 1).rotateZ(PI / 4).rotateX(-PI / 2),
   wheel: new THREE.CylinderGeometry(.5, .5, 1, 12).rotateZ(PI / 2),
   robe: new THREE.CylinderGeometry(.3, .5, 1, 10).translate(0, .5, 0),   // a long skirt: narrow at the waist, wide at the hem
@@ -2333,7 +2335,7 @@ export class EntityView {
       const b = e.kind === 'building';
       const me = this._me();
       const ML = b ? SELB : SELM, m = e.owner === me ? ML[0] : (e.owner == null || e.owner < 0) ? ML[2] : this._isAlly(e.owner) ? ML[3] : ML[1];
-      v.ring = new THREE.Mesh(b ? GLOW_G : G.ring, m);
+      v.ring = new THREE.Mesh(b ? GLOW_G : (v.P && v.P.ringE) ? G.shipRing : G.ring, m);
       if (b) { const sz = (e.size || 1) * 1.35; v.ring.scale.set(sz, 1, sz); v.ringGlow = sz; }
       // (a building's ring is a child of the model root, which is scaled by v.k: undo that so the outline sits on the footprint)
       const s = b ? 1 / (v.k || 1) : v.rig === 'human' ? .75 * USCALE : v.rig ? 1.25 * USCALE : 1.2;
@@ -2802,8 +2804,9 @@ export class EntityView {
     if (r && r.visible) {
       let b = v.ringB;
       if (!b || b.disposed || b.mat !== r.material) {
-        b = this._rb.get(r.material);
-        if (!b) { b = new IBatch(this.scene, G.ring, r.material, 5, false, false); b._k = r.material; this._rb.set(r.material, b); }
+        const rk = r.geometry === G.shipRing ? 's:' + r.material.uuid : r.material;
+        b = this._rb.get(rk);
+        if (!b) { b = new IBatch(this.scene, r.geometry, r.material, 5, false, false); b._k = rk; this._rb.set(rk, b); }
         v.ringB = b;
       }
       b.push(r.matrixWorld.elements);
