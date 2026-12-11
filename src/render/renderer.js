@@ -152,7 +152,7 @@ function makeDryTexture() {
   const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
   g.filter = 'blur(6px)';
   for (let k = 0; k < 60; k++) { const x = R() * S, y = R() * S, w = 80 + R() * 220, h = 4 + R() * 12, lt = R() < 0.5;
-    wrap(() => { g.fillStyle = lt ? 'rgba(190,118,72,0.22)' : 'rgba(136,72,40,0.18)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
+    wrap(() => { g.fillStyle = lt ? 'rgba(190,118,72,0.05)' : 'rgba(136,72,40,0.04)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
   g.filter = 'none';
   const im = g.getImageData(0, 0, S, S), p = im.data;
   for (let i = 0; i < p.length; i += 4) { const v = (R() - 0.5) * 10; p[i] += v; p[i + 1] += v; p[i + 2] += v; }
