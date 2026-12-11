@@ -1902,47 +1902,103 @@ export class Renderer {
     }
   }
 
-  // (owner 2026-12-11) a grading pass over the whole picture: the scene is drawn into an HDR target (4x MSAA), then
-  // one full-screen shader gives it a film look - cool shadows, warm light, a little more colour, a gentle S-curve
-  // and a soft vignette - before the usual ACES tone mapping. Off on low quality or without WebGL2.
+  // (owner 2026-12-11: "like Minecraft shaders") a shader-pack stack over the picture. The scene is drawn into an HDR
+  // target with its depth (4x MSAA); a half-size copy carries the colour plus a mask of sky and bright light, blurred
+  // twice; one composite shader then adds ambient occlusion from the depth (creases and feet darken), light shafts
+  // from the sun across the bright mask, bloom round bright light, a blue-grey distance haze, a tilt-shift blur at
+  // the top and bottom of the screen, and a warm golden grade with cool shadows, before ACES tone mapping and an
+  // S-curve. Off on low quality or without WebGL2.
   _postDraw() {
     const r = this.renderer;
     if (this.quality === 'low' || !r.capabilities.isWebGL2) return false;
     const sz = r.getDrawingBufferSize(this._postSz || (this._postSz = new THREE.Vector2()));
+    const W = sz.x, H = sz.y, hw = Math.max(1, W >> 2), hh = Math.max(1, H >> 2);
     if (!this._post) {
-      const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: 4, colorSpace: THREE.LinearSRGBColorSpace });
-      const mat = new THREE.ShaderMaterial({
-        uniforms: { tScene: { value: rt.texture }, uAspect: { value: 1 } },
-        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-        fragmentShader: [
-          'uniform sampler2D tScene; uniform float uAspect; varying vec2 vUv;',
-          'void main() {',
-          '  vec3 c = texture2D(tScene, vUv).rgb;',
-          '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));',
-          '  c = mix(vec3(l), c, 1.14);',                                                   // a little more colour
-          '  float sh = 1.0 - smoothstep(0.0, 0.45, l), hi = smoothstep(0.35, 1.2, l);',
-          '  c *= mix(vec3(1.0), vec3(0.93, 0.97, 1.07), sh * 0.8);',                       // cool shadows
-          '  c *= mix(vec3(1.0), vec3(1.06, 1.0, 0.92), hi * 0.8);',                        // warm light
-          '  vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);',
-          '  c *= mix(1.0, 0.78, smoothstep(0.35, 1.05, length(d)));',                      // soft vignette
-          '  gl_FragColor = vec4(max(c, 0.0), 1.0);',
-          '  #include <tonemapping_fragment>',
-          '  #include <colorspace_fragment>',
-          '  vec3 g = gl_FragColor.rgb; gl_FragColor.rgb = mix(g, g * g * (3.0 - 2.0 * g), 0.22);',   // gentle S-curve
-          '}'].join('\n'),
-        depthTest: false, depthWrite: false, toneMapped: true,
-      });
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); quad.frustumCulled = false;
-      const sc = new THREE.Scene(); sc.add(quad);
-      this._post = { rt, mat, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+      const dt = new THREE.DepthTexture(W, H); dt.type = THREE.UnsignedIntType;
+      const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, colorSpace: THREE.LinearSRGBColorSpace, depthTexture: dt });
+      const mk = () => new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.LinearSRGBColorSpace });
+      const A = mk(), B = mk();
+      const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+      const quadOf = (mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); m.frustumCulled = false; const sc = new THREE.Scene(); sc.add(m); return sc; };
+      const down = new THREE.ShaderMaterial({ uniforms: { tScene: { value: rt.texture }, tDepth: { value: dt }, uPx: { value: new THREE.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: false,
+        fragmentShader: `uniform sampler2D tScene; uniform sampler2D tDepth; uniform vec2 uPx; varying vec2 vUv;
+          void main() {
+            vec3 c = 0.25 * (texture2D(tScene, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tScene, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tScene, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tScene, vUv + uPx * vec2(1.0, 1.0)).rgb);
+            float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            float sky = step(0.99999, texture2D(tDepth, vUv).r);
+            gl_FragColor = vec4(c, clamp(sky + smoothstep(1.1, 2.6, l), 0.0, 1.0));
+          }` });
+      const blur = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: false,
+        fragmentShader: `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
+          void main() {
+            vec4 s = texture2D(tIn, vUv) * 0.227;
+            s += (texture2D(tIn, vUv + uDir * 1.385) + texture2D(tIn, vUv - uDir * 1.385)) * 0.316;
+            s += (texture2D(tIn, vUv + uDir * 3.231) + texture2D(tIn, vUv - uDir * 3.231)) * 0.070;
+            gl_FragColor = s;
+          }` });
+      const comp = new THREE.ShaderMaterial({
+        uniforms: { tScene: { value: rt.texture }, tDepth: { value: dt }, tBlur: { value: A.texture }, uRes: { value: new THREE.Vector2() }, uNear: { value: 1 }, uFar: { value: 1000 },
+          uSun: { value: new THREE.Vector2(0.5, 1.2) }, uSunVis: { value: 0 }, uSunCol: { value: new THREE.Color(1, 0.85, 0.6) }, uHaze: { value: new THREE.Color(0.62, 0.72, 0.85) } },
+        vertexShader: VS, depthTest: false, depthWrite: false, toneMapped: true,
+        fragmentShader: `uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBlur; uniform vec2 uRes; uniform float uNear; uniform float uFar;
+          uniform vec2 uSun; uniform float uSunVis; uniform vec3 uSunCol; uniform vec3 uHaze; varying vec2 vUv;
+          float vz(vec2 uv) { float d = texture2D(tDepth, uv).r; return uNear * uFar / (uFar - d * (uFar - uNear)); }
+          void main() {
+            vec3 c = texture2D(tScene, vUv).rgb;
+            float d0 = texture2D(tDepth, vUv).r, z0 = vz(vUv), sky = step(0.99999, d0);
+            // ambient occlusion: neighbours nearer the camera than this pixel shade it (8 taps on two rings)
+            float ao = 0.0, rad = clamp(9.0 / z0, 0.0015, 0.012);
+            for (int i = 0; i < 8; i++) {
+              float an = float(i) * 0.785398 + 0.39, rr = rad * (i < 4 ? 0.5 : 1.0);
+              vec2 o = vec2(cos(an), sin(an) * uRes.x / uRes.y) * rr;
+              float dz = z0 - vz(vUv + o);
+              ao += smoothstep(0.04, 0.35, dz) * (1.0 - smoothstep(0.8, 1.6, dz));
+            }
+            c *= mix(1.0, 1.0 - ao / 8.0, 0.6 * (1.0 - sky));
+            // distance haze, blue-grey, deeper with distance
+            c = mix(c, uHaze, smoothstep(110.0, 320.0, z0) * 0.35 * (1.0 - sky));
+            vec4 bl = texture2D(tBlur, vUv);
+            // tilt-shift: the top and bottom of the screen go soft, like looking at a model landscape
+            float ts = smoothstep(0.3, 0.5, abs(vUv.y - 0.55));
+            c = mix(c, bl.rgb, ts * 0.6);
+            // bloom round bright light
+            c += max(bl.rgb - 0.75, 0.0) * 0.55 + bl.rgb * 0.06;
+            // light shafts from the sun across the sky and bright light
+            vec2 st = (uSun - vUv) / 40.0; vec2 p = vUv; float ill = 0.0, w = 1.0;
+            for (int i = 0; i < 40; i++) { p += st; ill += texture2D(tBlur, clamp(p, 0.001, 0.999)).a * w; w *= 0.955; }
+            c += uSunCol * ill / 40.0 * 0.9 * uSunVis;
+            // golden grade: cool shadows, warm light, more colour, soft vignette
+            float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            c = mix(vec3(l), c, 1.2);
+            c *= mix(vec3(1.0), vec3(0.9, 0.96, 1.1), (1.0 - smoothstep(0.0, 0.45, l)) * 0.85);
+            c *= mix(vec3(1.0), vec3(1.1, 1.0, 0.86), smoothstep(0.35, 1.3, l) * 0.85);
+            vec2 dv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+            c *= mix(1.0, 0.72, smoothstep(0.35, 1.05, length(dv)));
+            gl_FragColor = vec4(max(c, 0.0), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            vec3 g = clamp(gl_FragColor.rgb, 0.0, 1.0); gl_FragColor.rgb = mix(g, g * g * (3.0 - 2.0 * g), 0.3);
+          }` });
+      this._post = { rt, dt, A, B, down, blur, comp, sDown: quadOf(down), sBlur: quadOf(blur), sComp: quadOf(comp), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), v: new THREE.Vector3() };
     }
-    const P = this._post;
-    if (P.rt.width !== sz.x || P.rt.height !== sz.y) P.rt.setSize(sz.x, sz.y);
-    P.mat.uniforms.uAspect.value = sz.x / Math.max(1, sz.y);
-    r.setRenderTarget(P.rt); r.render(this.scene, this.camera);
-    r.setRenderTarget(null); r.render(P.sc, P.cam);
+    const P = this._post, cam = this.camera;
+    if (P.rt.width !== W || P.rt.height !== H) { P.rt.setSize(W, H); P.A.setSize(hw, hh); P.B.setSize(hw, hh); }
+    // the sun on screen (far along its direction from the camera); the shafts fade as it leaves the view
+    P.v.copy(cam.position).addScaledVector(this.sunDir, 1000).project(cam);
+    const cu = P.comp.uniforms; cu.uSun.value.set(P.v.x * 0.5 + 0.5, P.v.y * 0.5 + 0.5); cu.uSunVis.value = P.v.z < 1 ? 1 - Math.min(1, Math.max(0, Math.hypot(P.v.x, P.v.y) - 1) * 0.6) : 0;
+    cu.uRes.value.set(W, H); cu.uNear.value = cam.near; cu.uFar.value = cam.far; cu.uSunCol.value.copy(this.sun.color).multiplyScalar(0.9);
+    if (this.scene.fog) cu.uHaze.value.copy(this.scene.fog.color);
+    P.down.uniforms.uPx.value.set(1 / W, 1 / H);
+    r.setRenderTarget(P.rt); r.render(this.scene, cam);
+    r.setRenderTarget(P.A); r.render(P.sDown, P.cam);
+    for (let i = 0; i < 2; i++) {
+      P.blur.uniforms.tIn.value = P.A.texture; P.blur.uniforms.uDir.value.set((1 + i) / hw, 0); r.setRenderTarget(P.B); r.render(P.sBlur, P.cam);
+      P.blur.uniforms.tIn.value = P.B.texture; P.blur.uniforms.uDir.value.set(0, (1 + i) / hh); r.setRenderTarget(P.A); r.render(P.sBlur, P.cam);
+    }
+    r.setRenderTarget(null); r.render(P.sComp, P.cam);
     return true;
   }
+
 
   // a screenshot for a @claude feedback line (2026-11-25): draws the scene again and copies the canvas in the same
   // task (the WebGL buffer is still intact then, no preserveDrawingBuffer needed), downscaled to maxW, as a JPEG
