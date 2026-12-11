@@ -155,9 +155,9 @@ export class OrderLines {
     for (const [cx, cz, a0] of [[h, h, 0], [-h, h, 0.5], [-h, -h, 1], [h, -h, 1.5]]) for (let i = 0; i <= 12; i++) { const a = (a0 + i / 24) * Math.PI; pts.push([e.x + cx + Math.cos(a) * R, e.z + cz + Math.sin(a) * R]); }
     this._loop(this.rAtk, pts, hf); return true;
   }
-  // attack range circle of a selected siege weapon / warship (owner 2026-12-03: no ring around ranged infantry)
+  // attack range circle of a selected siege weapon (owner 2026-12-03: no ring around ranged infantry; 2026-12-11: nor warships)
   _unitRange(game, e, hf) {
-    const d = UNITS[e.type]; if (!d || (d.cls !== 'siege' && d.cls !== 'ship') || !(d.range > 0) || !(d.atk > 0)) return false;
+    const d = UNITS[e.type]; if (!d || d.cls !== 'siege' || !(d.range > 0) || !(d.atk > 0)) return false;   // (owner 2026-12-11: no jagged ring around warships either)
     const p = game.players && game.players[e.owner];
     const R = effectiveRange('unit', e.type, p);
     if (!(R > 0)) return false;

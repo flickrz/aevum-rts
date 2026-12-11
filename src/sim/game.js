@@ -152,6 +152,8 @@ export function effectiveRange(kind, type, p) {
   if (!d || !(d.range > 0)) return 0;
   const mod = (m && m.range && m.range[d.cls]) || 0;
   if (d.cls === 'siege') return Math.max(d.range, effectiveRange('building', 'tower', p)) + mod;
+  // (owner 2026-12-11: "gemilerin menzilleri kulelerle aynı olmalı") warships reach at least as far as the owner's tower
+  if (d.cls === 'ship') return Math.max(d.range, effectiveRange('building', 'tower', p)) + mod;
   return d.range + mod;
 }
 // commands a client may send over the network (Game.execCommand); the app may wrap these on the instance
@@ -3102,7 +3104,23 @@ export class Game {
     if (!u.path || wantRem || (u.pk !== key && this.time >= u.rpT)) {
       if (wantRem) u.pbT = this.time + 1;
       const o = u.order;
-      const p = this._reqPath(u, t.x, t.z, half, !!(o && (o.st || 0) >= 0.3));
+      // (perf 2026-12-11: 20 ships shelling a coast stalled the game) a ship going for something on land paths to the
+      // water tile nearest to it (once per target), not to the land itself: that search found no way and swept the
+      // whole sea, again and again. No water within reach of it: the ship cannot hit it, so it gives up at once.
+      let gx = t.x, gz = t.z, gh = half;
+      if (u.naval && !t.naval && this._navMode) {
+        if (!o || o.wgk !== key) {
+          const w = this._navNearPass(t.x, t.z, Math.ceil(reach + half));
+          if (o) { o.wgk = key; o.wg = w ? [w.x, w.z] : null; }
+          if (!w) { this._giveUp(u); return false; }
+          gx = w.x; gz = w.z;
+        } else if (o.wg) { gx = o.wg[0]; gz = o.wg[1]; }
+        else { this._giveUp(u); return false; }
+        gh = 0;
+      }
+      const p = (u.naval && !t.naval && this._navMode && Math.abs(gx - u.x) + Math.abs(gz - u.z) < 24 && this._los(u.x, u.z, gx, gz, u.owner))
+        ? [gx, gz]   // open water straight to the spot: no search
+        : this._reqPath(u, gx, gz, gh, !!(o && (o.st || 0) >= 0.3));
       if (p) {
         if (!p.length && this._rescuePocket(u)) return false;
         u.path = p; u.pi = 0; u.pk = key; u.pbv = bv; u.rpT = this.time + 0.6; if (o) { if (o.st) o.st = 0; if (p.length && o.apE != null) delete o.apE; }
