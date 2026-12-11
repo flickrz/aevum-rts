@@ -1360,6 +1360,11 @@ export class Renderer {
       c.meta.push(rad, sink);
       if (col) c.cols.push(col);
     };
+    // (owner 2026-12-11: "kumda çimen çıkıyor") on the soil / sand: no green grass or flowers, only a few dry straw
+    // tufts and more small pebbles
+    const DA = this.terrain && this.terrain.geometry.attributes.aDry ? this.terrain.geometry.attributes.aDry.array : null, DW = N + 1;
+    const soilAt = (x, z) => DA ? DA[Math.round(z) * DW + Math.round(x)] || 0 : 0;
+    const straw = [new THREE.Color(0xc9a25a), new THREE.Color(0xb88a46), new THREE.Color(0xd8b878)];
     let ng = 0, nf = 0, nr = 0;
     const tries = (nGrass + nFl + nRock) * 4;
     for (let i = 0; i < tries && (ng < nGrass || nf < nFl || nr < nRock); i++) {
@@ -1369,21 +1374,23 @@ export class Renderer {
       if (y < 0.15) continue;
       const pick = rnd();
       d.rotation.set(0, rnd() * 6.28, 0);
+      const soil = soilAt(x, z) > 0.35;
       if ((t === 0 || t === 6) && pick < 0.8 && ng < nGrass) {
         if (vnoise(x * 0.2, z * 0.2) < 0.35) continue; // clumps
-        const s = 0.8 + rnd() * 1.0, rad = 0.09 * s, sink = -0.02, gy = this.slopeGroundY(x, z, rad) + sink;
+        if (soil && rnd() < 0.8) continue;   // (sparse dry tufts on the soil)
+        const s = (soil ? 0.5 : 0.8) + rnd() * (soil ? 0.5 : 1.0), rad = 0.09 * s, sink = -0.02, gy = this.slopeGroundY(x, z, rad) + sink;
         d.position.set(x, gy, z); d.scale.set(s, s * (0.8 + rnd() * 0.6), s); d.updateMatrix();
-        put(gBk, x, gy, z, d.matrix.elements, gcols[(rnd() * gcols.length) | 0], rad, sink);
+        put(gBk, x, gy, z, d.matrix.elements, soil ? straw[(rnd() * 3) | 0] : gcols[(rnd() * gcols.length) | 0], rad, sink);
         ng++;
-      } else if (t === 0 && pick < 0.9 && nf < nFl) {
+      } else if (t === 0 && !soil && pick < 0.9 && nf < nFl) {
         if (vnoise(x * 0.11 + 50, z * 0.11) < 0.55) continue;
         const s = 0.8 + rnd() * 0.7, rad = 0.07 * s, sink = -0.01, gy = this.slopeGroundY(x, z, rad) + sink;
         d.position.set(x, gy, z); d.scale.set(s, s, s); d.updateMatrix();
         put(fBk, x, gy, z, d.matrix.elements, fcols[(rnd() * fcols.length) | 0], rad, sink);
         nf++;
-      } else if ((t === 0 || t === 2 || t === 5 || t === 6) && pick >= 0.9 && nr < nRock) {
+      } else if ((t === 0 || t === 2 || t === 5 || t === 6) && (pick >= 0.9 || (soil && pick >= 0.8)) && nr < nRock) {
         if (map.blocked && map.blocked[(z | 0) * N + (x | 0)] && t !== 5) continue;
-        const s = 0.5 + rnd() * (t === 5 ? 2.2 : 1.0), rad = 0.22 * s * 0.85, sink = -0.04 * s, gy = this.slopeGroundY(x, z, rad) + sink;
+        const s = (soil && t !== 5 ? 0.3 : 0.5) + rnd() * (t === 5 ? 2.2 : soil ? 0.5 : 1.0), rad = 0.22 * s * 0.85, sink = -0.04 * s, gy = this.slopeGroundY(x, z, rad) + sink;
         d.rotation.set(rnd() * 3, rnd() * 6.28, rnd() * 3);
         d.position.set(x, gy, z); d.scale.set(s, s * 0.7, s * (0.7 + rnd() * 0.6)); d.updateMatrix();
         put(rBk, x, gy, z, d.matrix.elements, null, rad, sink);
