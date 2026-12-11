@@ -152,7 +152,7 @@ function makeDryTexture() {
   const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
   g.filter = 'blur(6px)';
   for (let k = 0; k < 60; k++) { const x = R() * S, y = R() * S, w = 80 + R() * 220, h = 4 + R() * 12, lt = R() < 0.5;
-    wrap(() => { g.fillStyle = lt ? 'rgba(190,118,72,0.05)' : 'rgba(136,72,40,0.04)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
+    wrap(() => { g.fillStyle = lt ? 'rgba(190,118,72,0.13)' : 'rgba(136,72,40,0.11)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
   g.filter = 'none';
   const im = g.getImageData(0, 0, S, S), p = im.data;
   for (let i = 0; i < p.length; i += 4) { const v = (R() - 0.5) * 10; p[i] += v; p[i + 1] += v; p[i + 2] += v; }
@@ -688,7 +688,7 @@ export class Renderer {
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uDryTex = { value: dryTex };
         sh.vertexShader = 'attribute float aDry;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDry = aDry; vDXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 24.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
+        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec2 q2 = mat2(0.8, -0.6, 0.6, 0.8) * vDXZ; float m = smoothstep(0.25, 0.75, 0.5 + 0.25 * (sin(vDXZ.x * 0.043 + sin(vDXZ.y * 0.031) * 2.0) + sin(vDXZ.y * 0.037 + sin(vDXZ.x * 0.027) * 2.0))); vec3 dT = mix(texture2D(uDryTex, vDXZ / 23.0).rgb, texture2D(uDryTex, q2 / 37.0 + 0.5).rgb, m); diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
       };
       mat.customProgramCacheKey = () => 'drytex';
     }
