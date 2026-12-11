@@ -477,6 +477,17 @@ export class Game {
     if (!MAP_P[mt]) mt = 'river';
     cfg.mapType = mt;
     if (mt === 'nile' && (!cfg.climate || cfg.climate === 'random')) cfg.climate = 'nile';
+    // (owner 2026-12-11: towns must not always sit in the same corners) script maps place single-player towns as
+    // 0 A.D. does (playerPlacementCircle): on a circle round the centre, turned by a seeded angle, its radius and
+    // each town's spot nudged a little - opponents still face each other across the map
+    if (!cfg.tutorial && (mt === 'nile' || mt === 'valley') && !(cp && !cfg.spFfa)) {
+      const a0 = hsh(seed, 3101, 7) * 6.2832, rr = N * (0.29 + hsh(seed, 3103, 7) * 0.08), order = [0, 2, 1, 3];
+      for (let i = 0; i < 4; i++) {
+        const an = a0 + order[i] * 1.5708 + (hsh(seed, 3110 + i, 7) - 0.5) * 0.5, r = rr * (0.9 + hsh(seed, 3120 + i, 7) * 0.2);
+        starts[i] = [Math.max(24, Math.min(N - 24, Math.round(N / 2 + dcos(an) * r))), Math.max(24, Math.min(N - 24, Math.round(N / 2 + dsin(an) * r)))];
+      }
+      for (let i = 0; i < np; i++) startByPid[i] = starts[i];
+    }
     const P = MAP_P[mt], riv = mt === 'river', SEA = -1.3, H = N / 2;
     const sstep = (a, b, x) => { let t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     // non-river plateaus: per start, the inner radius stays clear of the map border (sea border must not cut it)

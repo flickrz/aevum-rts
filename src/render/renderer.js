@@ -169,7 +169,7 @@ void main(){
 }`;
 const WATER_FRAG = `
 uniform float uTime; uniform float uMapSize; uniform float uFogDensity;
-uniform sampler2D uFow; uniform sampler2D uDepth;
+uniform sampler2D uFow; uniform sampler2D uDepth; uniform float uEdge;
 uniform vec3 uSunDir; uniform vec3 uFogColor; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
 varying vec3 vWorld;
 void main(){
@@ -199,6 +199,7 @@ void main(){
   vec2 fo = max(-uv, uv - 1.0);   // outside the map: daylight within a few tiles, like the border hills
   fw = mix(fw, 1.0, smoothstep(0.5, 7.0, max(max(fo.x, fo.y), 0.0) * uMapSize));
   col *= mix(0.05, 1.0, fw);
+  col *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
@@ -281,7 +282,7 @@ export class Renderer {
     // shared uniforms (fog of war, time)
     this._blankFow = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
     this._blankFow.needsUpdate = true;
-    this.shared = { uFow: { value: this._blankFow }, uMapSize: { value: 96 }, uTime: { value: 0 } };
+    this.shared = { uFow: { value: this._blankFow }, uMapSize: { value: 96 }, uTime: { value: 0 }, uEdge: { value: 0 } };
     this.sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 
     // lights
@@ -369,7 +370,7 @@ export class Renderer {
     const u = this.shared;
     const sway = opt.sway || 0, hide = !!opt.hide;
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uFow = u.uFow; sh.uniforms.uMapSize = u.uMapSize; sh.uniforms.uTime = u.uTime;
+      sh.uniforms.uFow = u.uFow; sh.uniforms.uMapSize = u.uMapSize; sh.uniforms.uTime = u.uTime; sh.uniforms.uEdge = u.uEdge;
       let bv = '#include <begin_vertex>\n';
       if (sway > 0) {
         bv += `#ifdef USE_INSTANCING
@@ -399,9 +400,11 @@ export class Renderer {
       const fowLine = opt.outside
         ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = max(max(fo.x, fo.y), 0.0) * uMapSize;\n' +
           'gl_FragColor.rgb *= mix(mix(0.05, 1.0, texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r), 1.0, smoothstep(0.5, 7.0, fd));\n' +
-          '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n'
+          '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
+          // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
+          'gl_FragColor.rgb *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, fd), uEdge);\n'
         : 'gl_FragColor.rgb *= mix(0.05, 1.0, texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r);\n';
-      sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nvarying vec2 vFowUv;\n' +
+      sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uEdge;\nvarying vec2 vFowUv;\n' +
         sh.fragmentShader.replace('#include <dithering_fragment>', fowLine + '#include <dithering_fragment>');
     };
     mat.customProgramCacheKey = () => 'aevum_' + sway.toFixed(4) + '_' + (hide ? 1 : 0) + (opt.outside ? '_out' : '');
@@ -688,6 +691,7 @@ export class Renderer {
   // as it is - same ground types, heights, water and woods - so the land just runs on; past it, it fades into haze
   _buildOuter(O) {
     const N = this.N, B = O.B, M = O.M, MV = M + 1, hv = O.hv, T = O.t, K = this.climate || CLIMATES.temperate;
+    this.shared.uEdge.value = 1;
     const hAt = (x, z) => {
       const X = clamp(x + B, 0, M - 0.001), Z = clamp(z + B, 0, M - 0.001), x0 = X | 0, z0 = Z | 0, fx = X - x0, fz = Z - z0, i = z0 * MV + x0;
       return (hv[i] + (hv[i + 1] - hv[i]) * fx) * (1 - fz) + (hv[i + MV] + (hv[i + MV + 1] - hv[i + MV]) * fx) * fz;
@@ -747,6 +751,7 @@ export class Renderer {
   }
 
   _buildBorderHills() {
+    this.shared.uEdge.value = 0;
     { const O = this.game && this.game.map && this.game.map.outer; if (O) return this._buildOuter(O); }
     const N = this.N, H = this._heights, W = N + 1, B = 40, S = 1;      // ring width (tiles), grid step
     const edgeH = (x, z) => { const cx = clamp(Math.round(x), 0, N), cz = clamp(Math.round(z), 0, N); return H[cz * W + cx]; };
@@ -997,7 +1002,7 @@ export class Renderer {
     dt.magFilter = dt.minFilter = THREE.LinearFilter;
     dt.needsUpdate = true;
     this.waterU = {
-      uTime: this.shared.uTime, uMapSize: this.shared.uMapSize, uFow: this.shared.uFow,
+      uTime: this.shared.uTime, uMapSize: this.shared.uMapSize, uFow: this.shared.uFow, uEdge: this.shared.uEdge,
       uDepth: { value: dt }, uSunDir: { value: this.sunDir },
       uFogColor: { value: new THREE.Color(HORIZON) }, uFogDensity: { value: FOG_DENSITY },
       uDeep: { value: new THREE.Color((this.climate || CLIMATES.temperate).deep) }, uShallow: { value: new THREE.Color((this.climate || CLIMATES.temperate).shallow) },
