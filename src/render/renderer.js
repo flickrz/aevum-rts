@@ -197,12 +197,12 @@ void main(){
   alpha = clamp(max(alpha, foam * 0.85) + fres * 0.2, 0.0, 1.0);
   float fw = texture2D(uFow, clamp(uv, 0.0, 1.0)).r;
   vec2 fo = max(-uv, uv - 1.0);   // outside the map: daylight within a few tiles, like the border hills
-  fw = mix(fw, 1.0, smoothstep(0.5, 7.0, max(max(fo.x, fo.y), 0.0) * uMapSize));
+  fw = mix(fw, 1.0, smoothstep(0.5, 7.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)));
   col *= mix(0.05, 1.0, fw);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
-  col *= mix(1.0, 1.0 - 0.96 * smoothstep(0.5, 14.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
+  col *= mix(1.0, 1.0 - 0.96 * smoothstep(0.5, 14.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)), uEdge);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -399,7 +399,7 @@ export class Renderer {
       // then within a few tiles the full daylight of the map (owner 2026-11-14: the land goes on, no dark band), and
       // far out a soft haze of the sky's fog colour
       const fowLine = opt.outside
-        ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = max(max(fo.x, fo.y), 0.0) * uMapSize;\n' +
+        ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0);\n' +
           'gl_FragColor.rgb *= mix(mix(0.05, 1.0, texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r), 1.0, smoothstep(0.5, 7.0, fd));\n' +
           '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
           // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
