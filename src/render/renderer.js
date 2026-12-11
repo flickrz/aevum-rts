@@ -993,8 +993,8 @@ export class Renderer {
       spots.push(jx, y, jz);
     }
     const n = spots.length / 3; if (!n) return;
-    // (cheap pines: two 6-sided tiers on a short dark base, ~26 triangles, no shadows)
-    const pineGeo = this._foliageGeo([new THREE.CylinderGeometry(0.06, 0.1, 0.5, 4).translate(0, 0.25, 0), new THREE.ConeGeometry(0.62, 1.2, 6, 1, true).translate(0, 1.05, 0), new THREE.ConeGeometry(0.44, 1.0, 6, 1, true).translate(0, 1.8, 0)]);
+    // (cheap pines, no shadows; owner 2026-12-12: the same shape and size as the map's own pines, twice as tall, a little wider)
+    const pineGeo = this._foliageGeo([new THREE.CylinderGeometry(0.07, 0.12, 0.8, 4).translate(0, 0.4, 0), new THREE.ConeGeometry(0.58, 1.15, 7).translate(0, 1.15, 0), new THREE.ConeGeometry(0.4, 1.0, 7).translate(0, 1.95, 0)].map((g) => g.scale(1.25, 2, 1.25)));
     const leaf = new THREE.InstancedMesh(pineGeo, this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { outside: true }), n);
     const pc = (this.climate || CLIMATES.temperate).pine.map((c) => new THREE.Color(c));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -1187,11 +1187,12 @@ export class Renderer {
       new THREE.IcosahedronGeometry(0.62, 1).scale(1, 0.85, 1).translate(0, 1.3, 0),
       new THREE.IcosahedronGeometry(0.44, 0).translate(0.14, 1.85, 0.06),
     ]);
-    const pTrunk = new THREE.CylinderGeometry(0.07, 0.12, 0.8, 6).translate(0, 0.4, 0);
+    // (owner 2026-12-12: the light low-poly pine at twice its old height, a little wider, so stands do not merge)
+    const pTrunk = new THREE.CylinderGeometry(0.07, 0.12, 0.8, 6).translate(0, 0.4, 0).scale(1.25, 2, 1.25);
     const pLeaf = this._foliageGeo([
       new THREE.ConeGeometry(0.58, 1.15, 7).translate(0, 1.15, 0),
       new THREE.ConeGeometry(0.4, 1.0, 7).translate(0, 1.95, 0),
-    ]);
+    ].map((g) => g.scale(1.25, 2, 1.25)));
     // Trees are drawn in chunks of TREE_CHUNK x TREE_CHUNK tiles, each its own instanced mesh with a bounding
     // sphere: the camera and the sun's shadow camera skip every chunk they do not see (one mesh for the whole map
     // drew all forests twice a frame, the biggest GPU cost on large maps).
