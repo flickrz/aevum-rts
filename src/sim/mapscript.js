@@ -243,7 +243,7 @@ function mountain(W, x, z, maxH, minR, maxR, circles, avoid) {
     for (let zz = cz - r; zz <= cz + r; zz++) for (let xx = cx - r; xx <= cx + r; xx++) {
       if (xx < 1 || zz < 1 || xx >= M - 1 || zz >= M - 1) continue;
       const d = dhypot(xx - cx, zz - cz); if (d > r) continue;
-      const k = zz * M + xx, nh = W.base + rnd() * 0.25 + 2 / 3 * ch * (dsin(3.14159265 * 2 / 3 * (0.75 - d / r)) + 0.5);
+      const k = zz * M + xx, bell = 0.5 + 0.5 * dcos(3.14159265 * d / r), nh = W.base + rnd() * 0.15 + ch * bell * bell * (3 - 2 * bell);   // (owner 2026-12-11: no spikes - a smooth bell, long gentle foot)
       if (W.h[k] < nh) W.h[k] = nh; else if (W.h[k] < nh + 1) W.h[k] = nh + 1;
       all.push(k);
     }
@@ -351,9 +351,12 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
   }
   // mountains inside (rolled count and height) and a ring of them beyond the edge
   const [m0, m1] = L.mt || [1, 3], mh = R(5, 9) * (type === 'highlands' ? 1.3 : 1);
-  for (let i = 0, n = RI(m0, m1), t = 0; i < n && t < 250; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], mh * R(0.8, 1.2), 2, RI(4, 7), RI(8, 20), { player: 28, water: 10, mountain: 16 })) i++; }
-  for (let i = 0, n = Math.round(M * M / 5000 * ringK), t = 0; i < n && t < 700; t++) { const p = anyOut(); if (p && mountain(W, p[0], p[1], ringH * R(0.7, 1.2), 3, RI(7, 12), RI(12, 30), { water: 8, mountain: 5 })) i++; }
-  for (let k = 0; k < M * M; k++) if (W.h[k] > 4.2 && W.c('mountain')[k]) W.t[k] = 5;
+  for (let i = 0, n = RI(m0, m1), t = 0; i < n && t < 250; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], mh * R(0.7, 1.0), 4, RI(8, 12), RI(10, 22), { player: 30, water: 10, mountain: 18 })) i++; }
+  for (let i = 0, n = Math.round(M * M / 5000 * ringK), t = 0; i < n && t < 700; t++) { const p = anyOut(); if (p && mountain(W, p[0], p[1], ringH * R(0.6, 1.0), 5, RI(11, 17), RI(12, 30), { water: 8, mountain: 5 })) i++; }
+  // smooth the mountains twice (3x3 average) so ridges round off instead of standing as stakes
+  { const mc = W.c(mountain), tmp = new Float32Array(M * M);
+    for (let pass = 0; pass < 2; pass++) { tmp.set(W.h); for (let z = 1; z < M - 1; z++) for (let x = 1; x < M - 1; x++) { const k = z * M + x; if (!mc[k]) continue; let a = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) a += tmp[k + dz * M + dx]; W.h[k] = a / 9; } } }
+  for (let k = 0; k < M * M; k++) if (W.h[k] > 4.2 && W.c(mountain)[k]) W.t[k] = 5;
 
   // the land rolls: hills and bumps, as much as this game's mood says
   W.areas(Math.round(M * M / 3500 * Math.min(2, hillK)), Math.round(M * M / 100), anyW, null, 0, 0, { chain: [2, 6, 10, 12], add: 0.8 + hillK * 0.5, blend: 6, rand: 0.3, cls: 'hill' }, { water: 8, player: 20, mountain: 2 }, []);
