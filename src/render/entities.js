@@ -2717,7 +2717,12 @@ export class EntityView {
     if (v.pop > 0) this._pop(v, dt);
     const map = this.game.map, k = 1 - Math.exp(-32 * dt);
     const dx = e.x - v.x, dz = e.z - v.z, ox = v.x, oz = v.z, snap = dx * dx + dz * dz > 9;
-    if (snap) { v.x = e.x; v.z = e.z; } else { v.x += dx * k; v.z += dz * k; }
+    if (snap) { v.x = e.x; v.z = e.z; v.vx = 0; v.vz = 0; }
+    else if (v.P && v.P.ship) {
+      // (owner 2026-12-11: "gemiler bir anda duramaz", "geri gitmesi mantıksız") view only: the hull trails its sim spot a
+      // little and eases onto it, so a stop is a glide that only slows down, never passes the spot or backs up
+      const ks = 1 - Math.exp(-3 * dt); v.x += dx * ks; v.z += dz * ks;
+    } else { v.x += dx * k; v.z += dz * k; }
     let dr = (e.rot || 0) - v.rot;
     while (dr > PI) dr -= PI * 2; while (dr < -PI) dr += PI * 2;
     v.rot += dr * (1 - Math.exp(-(v.P && v.P.ship ? 3.2 : 24) * dt));   // (ships swing round slowly, like a heavy hull: view only)
