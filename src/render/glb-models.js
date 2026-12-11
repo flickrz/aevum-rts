@@ -509,7 +509,7 @@ export function addGlbPiece(body, type, era, color, w, h, d, x, z, rot) {
 // renderer's crown mesh with their texture (trunk mesh emptied); untextured ones are split by colour into a trunk and
 // a grey-shaded crown the climate tints. Height as the procedural trees, crown squeezed to their width so forests
 // read as separate trees. The renderer swaps its tree chunks' geometry once a file has loaded (treeGeo / treeVersion).
-const TREES = { pine: [2.6, 1.0] };   // [height, max crown width] (owner 2026-11-18: the broadleaf keeps the old low-poly tree)
+const TREES = { pine: [5.2, 2.0] };   // [height, max crown width] (owner 2026-12-11: only the pine, twice the old size)
 const TREE_GEO = {};
 let treeVer = 0, treesStarted = false;
 function prepTree(scene, height, width) {
@@ -559,7 +559,7 @@ export function loadTrees() {
 export function treeVersion() { return treeVer; }
 // kind 0 = broadleaf, 1 = pine (the renderer's tree kinds): { whole, map } (textured) or { trunk, leaf }, null while
 // not loaded
-export function treeGeo(kind) { return TREE_GEO[kind === 1 ? 'pine' : kind === 0 ? 'broad' : ''] || null; }   // (2, 3: procedural only)
+export function treeGeo(kind) { return TREE_GEO[kind === 1 ? 'pine' : ''] || null; }
 
 // ---------- farm crops ----------
 // One generated wheat clump (assets/models/trees/crop.glb, ~100 flat-coloured triangles) replaces the farm's tuft
