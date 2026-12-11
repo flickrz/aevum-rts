@@ -1566,16 +1566,10 @@ export class UI {
       }
       // (owner 2026-12-11: the label shows the game's own frame rate, not the monitor's refresh cap) frames the machine
       // could draw per second from this frame's CPU and GPU time; the shown rate (vsync) is in the detail view
-      // (owner 2026-12-12, Mac: "100 FPS diyor ama kasıyor") the could-draw rate is shown only when the screen is
-      // really held at a refresh cap (smooth, no hitch) and the GPU time is known; otherwise the frames actually
-      // shown (a browser without the GPU timer, e.g. Mac, has GPU-bound frames the CPU time cannot see). A hitch in
-      // the last half second is named with its length, so a stutter never hides behind an average.
-      const shown = this.frames / this.fpsT, cpuMs = this.app.cpuMs, gpuMs = this.app.gpuMs, worst = (this.worstDt || 0) * 1000;
-      const capped = [30, 60, 75, 90, 100, 120, 144, 165, 240].some(hz => Math.abs(shown - hz) <= hz * .06);
-      const hitch = worst > Math.max(40, 2.5 * 1000 / Math.max(1, shown));
-      const real = capped && !hitch && cpuMs != null && gpuMs != null ? Math.max(shown, 1000 / Math.max(0.5, cpuMs, gpuMs)) : shown;
-      const hTxt = hitch ? ' · ⚠ ' + tr('takılma {0} ms', Math.round(worst)) : '';
-      this.fpsEl.textContent = Math.round(real) + ' FPS' + hTxt + netTxt + more + (this.fpsMore ? ' · ' + tr('en uzun kare {0} ms', Math.round(worst)) + (gpuMs == null ? ' · ' + tr('GPU süresi ölçülemiyor') : '') : '');
+      // (owner 2026-12-12: "oyunlarda nasıl yapıyorlarsa öyle") a plain FPS counter like in games: the frames really
+      // drawn in the last half second. The browser always syncs to the screen (vsync), so a 60 Hz screen tops out at 60.
+      const shown = this.frames / this.fpsT, worst = (this.worstDt || 0) * 1000;
+      this.fpsEl.textContent = Math.round(shown) + ' FPS' + netTxt + more + (this.fpsMore ? ' · ' + tr('en uzun kare {0} ms', Math.round(worst)) : '');
       this.frames = 0; this.fpsT = 0; this.worstDt = 0;
     }
     if (this.mode !== 'hud' || !this.game) return;
