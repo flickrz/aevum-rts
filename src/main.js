@@ -829,7 +829,7 @@ function frame(now) {
     gpuBegin();
     app.renderer.render(dt);
     gpuEnd();
-    app.ui.update(dt);
+    app.ui.update(rawDt);   // (the FPS label counts real frame times: a long frame is not clamped to 50 ms there)
     const cam = app.renderer.cam;
     app.audio.setListener(cam.tx, cam.tz, cam.dist);
     // main-thread time of this frame (the FPS label's detail view: is a low frame rate the CPU, the GPU or a browser cap?)
