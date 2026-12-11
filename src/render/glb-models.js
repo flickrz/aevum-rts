@@ -561,7 +561,7 @@ export function loadTrees() {
 export function treeVersion() { return treeVer; }
 // kind 0 = broadleaf, 1 = pine (the renderer's tree kinds): { whole, map } (textured) or { trunk, leaf }, null while
 // not loaded
-export function treeGeo(kind) { return TREE_GEO[kind ? 'pine' : 'broad'] || null; }
+export function treeGeo(kind) { return TREE_GEO[kind === 1 ? 'pine' : kind === 0 ? 'broad' : ''] || null; }   // (2, 3: procedural only)
 
 // ---------- farm crops ----------
 // One generated wheat clump (assets/models/trees/crop.glb, ~100 flat-coloured triangles) replaces the farm's tuft
