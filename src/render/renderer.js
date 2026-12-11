@@ -437,7 +437,7 @@ export class Renderer {
       }
       if (hide) {
         bv += `#ifdef USE_INSTANCING
-        transformed *= smoothstep(0.02, 0.3, texture2D(uFow, instanceMatrix[3].xz / uMapSize).r);
+        transformed *= step(0.02, texture2D(uFow, instanceMatrix[3].xz / uMapSize).r);   // (owner 2026-12-12: no seed-like growing as the fog fades in; full size once explored)
         #endif\n`;
       }
       sh.vertexShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uTime;\nvarying vec2 vFowUv;\n' +
