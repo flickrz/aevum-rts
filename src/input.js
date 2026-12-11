@@ -394,7 +394,7 @@ export class Input {
       e.preventDefault();
       if (this.placing) { this.cancelPlacement(); return; }
       this._lastMove = null; this.fdrag = null; this.fline.style.display = 'none';
-      if (!this.ownUnits().length && !this.ownBuildings().some(id => this._trains(id))) {
+      if (!this.ownUnits().length && !this.ownBuildings().some(id => this._trains(id) || this._dropCamp(this.ent(id)))) {
         this.mpan = { x: e.clientX, y: e.clientY, right: true };
         this._eatCtx = true;
         return;
@@ -402,7 +402,7 @@ export class Input {
       this.contextCommand(e);
       // a plain ground move: holding the button and dragging then sets the formation's facing (on release)
       const lm = this._lastMove; this._lastMove = null;
-      if (lm) { this.fdrag = { x0: e.clientX, y0: e.clientY, ...lm, active: false }; this._eatCtx = true; }
+      if (lm) { this.fdrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), ...lm, active: false }; this._eatCtx = true; }
     }
   }
 
@@ -453,7 +453,7 @@ export class Input {
         this.fdrag = null; this.fline.style.display = 'none';
       } else {
         const f = this.fdrag, dx = e.clientX - f.x0, dy = e.clientY - f.y0, len = Math.hypot(dx, dy);
-        if (len > 12) f.active = true;
+        if (len > 30 && performance.now() - f.t0 > 140) f.active = true;   // (2026-12-11: a plain right click that wobbles a little must not become a second, facing order - it felt like a double click)
         if (f.active) { const s = this.fline.style; s.display = 'block'; s.left = f.x0 + 'px'; s.top = (f.y0 - 13) + 'px'; s.width = len + 'px'; s.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)'; this._fArrow(len); }
       }
     }
@@ -516,7 +516,7 @@ export class Input {
       const dx = g.x - f.x, dz = g.z - f.z;
       if (Math.hypot(dx, dz) < 0.5) return;
       // the same move again, now facing the drag direction (replaces the order the press gave)
-      if (this.game.cmdMove(f.units, f.x, f.z, false, null, [dx, dz])) { this.app.renderer.addMarker(f.x, f.z, C_MOVE); this.sfx('command'); }
+      this.game.cmdMove(f.units, f.x, f.z, false, null, [dx, dz]);   // (no second marker or voice: it is the same order, turned)
       return;
     }
     if (e.button !== 0) return;
