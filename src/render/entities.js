@@ -1747,17 +1747,48 @@ function makeUnitRaw(type, color, age) {
 // from P (or from a node's userData arrays: wagon wheels), anything hidden at build time (tools, crew figures),
 // and non-standard / transparent materials. Merged geometries are shared per (type, age, colour) and refcounted.
 const UMAT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, vertexColors: true });
+// (perf 2026-12-11, GPU_POSE) instanced human / cav segments: the instance matrix is the segment's ANCHOR (inner, or
+// a cav's hbody / rider leg) and the vertex shader rebuilds the few pivot transforms between anchor and segment from
+// angles the CPU computed (same Euler formulas as three's XYZ makeRotationFromEuler, x or y only). iSeg.w = role + 1, so
+// a geometry drawn without the attribute (default (0,0,0,1)) and every CPU-path instance (role 0) stay untouched.
+const POSE_GLSL = `
+attribute vec4 iSeg; attribute vec4 iPA; attribute vec4 iPB;
+mat4 uPrX(float a) { float c = cos(a), s = sin(a); return mat4(1., 0., 0., 0., 0., c, s, 0., 0., -s, c, 0., 0., 0., 0., 1.); }
+mat4 uPrY(float a) { float c = cos(a), s = sin(a); return mat4(c, 0., -s, 0., 0., 1., 0., 0., s, 0., c, 0., 0., 0., 0., 1.); }
+mat4 uPT(vec3 p) { return mat4(1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., p.x, p.y, p.z, 1.); }
+mat4 uPose() {
+  int role = int(iSeg.w + .5) - 1; vec3 pv = iSeg.xyz;
+  if (role <= 0) return mat4(1.);
+  if (role == 1) return uPT(pv) * uPrX(iPB.z);
+  mat4 T = uPT(vec3(0., iPA.w, 0.)) * uPrX(iPA.z);
+  if (role == 3) return T;
+  if (role == 4) return T * uPT(pv) * uPrY(iPB.x);
+  if (role == 5) return T * uPT(pv) * uPrX(iPA.x);
+  mat4 A = T * uPT(vec3(pv.x, pv.y, iPB.y)) * uPrX(iPA.y);
+  return role == 6 ? A : A * uPT(vec3(0., -.34, 0.));
+}
+`;
 UMAT.onBeforeCompile = (sh) => {
   sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 rm;\nattribute vec3 emi;\nvarying vec2 vRM;\nvarying vec3 vEmi;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm; vEmi = emi;');
+    .replace('#include <common>', '#include <common>\nattribute vec2 rm;\nattribute vec3 emi;\nvarying vec2 vRM;\nvarying vec3 vEmi;' + POSE_GLSL)
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nmat4 uL = uPose(); objectNormal = mat3(uL) * objectNormal;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm; vEmi = emi; transformed = (uL * vec4(transformed, 1.)).xyz;');
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\nvarying vec2 vRM;\nvarying vec3 vEmi;')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
     .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vEmi;');
 };
-UMAT.customProgramCacheKey = () => 'unitRM';
+UMAT.customProgramCacheKey = () => 'unitRM2';
+// shadows of posed segments: the sun's depth pass gets the same pose
+const UMAT_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+UMAT_DEPTH.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>' + POSE_GLSL)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = (uPose() * vec4(transformed, 1.)).xyz;');
+};
+UMAT_DEPTH.customProgramCacheKey = () => 'unitPoseDepth';
+const GPU_POSE = true;           // human / cav segments posed in the vertex shader (false: the CPU path below, as before)
 const INSTANCED = true;          // draw merged unit segments through per-geometry InstancedMeshes
 const UGEO = new Map();           // key -> { geos, sigs, refs }
 const HIDE_M = new THREE.MeshBasicMaterial({ visible: false });
@@ -1947,6 +1978,49 @@ function fastLocal(o) {
   te[12] = p.x; te[13] = p.y; te[14] = p.z; te[15] = 1;
 }
 const _noop = () => {};
+// (GPU_POSE) tag the slots of a human / cav unit with what the vertex shader needs: anchor node (its world matrix goes
+// into the instance matrix), pivot + role, and the node whose rotation.x is the slot's own angle. Returns null (the CPU
+// path) unless the rig is exactly what uPose() assumes: no rest rotation or scale on the animated pivots, the usual tree.
+function gpuPoseSetup(u, slots) {
+  if (u.rig !== 'human' && u.rig !== 'cav') return null;
+  const P = u.P, root = u.root, inner = u.inner, T = P.torso;
+  if (!P.legL || !P.legR || !T || !P.head || !P.armL || !P.armR || inner.parent !== root) return null;
+  const z3 = (o) => o.rotation.x === 0 && o.rotation.y === 0 && o.rotation.z === 0 && o.rotation.order === 'XYZ' && o.scale.x === 1 && o.scale.y === 1 && o.scale.z === 1;
+  const cav = u.rig === 'cav';
+  let rider = null;
+  if (cav) {
+    const hb = P.hbody;
+    if (!hb || !P.hhead || !P.hl || P.hl.length !== 4 || hb.parent !== inner || !z3(hb) || hb.position.x !== 0 || hb.position.z !== 0) return null;
+    if (!z3(P.hhead) || P.hhead.parent !== hb) return null;
+    for (const l of P.hl) if (!z3(l) || l.parent !== hb) return null;
+    rider = T.parent;
+    if (!rider || rider.parent !== hb || P.legL.parent !== rider || P.legR.parent !== rider) return null;
+  } else if (T.parent !== inner || P.legL.parent !== inner || P.legR.parent !== inner || !z3(P.legL) || !z3(P.legR)) return null;
+  if (!z3(T) || T.position.x !== 0 || T.position.z !== 0 || !z3(P.head) || !z3(P.armL) || !z3(P.armR)) return null;
+  if (P.head.parent !== T || P.armL.parent !== T || P.armR.parent !== T) return null;
+  const tools = new Set();
+  if (P.tools) for (const k in P.tools) {
+    const o = P.tools[k];
+    if (o.parent !== P.armR || !z3(o) || o.position.x !== 0 || o.position.y !== -.34 || o.position.z !== 0) return null;
+    tools.add(o);
+  }
+  const ta = T.parent;
+  const sg = (o, role) => new Float32Array([o.position.x, o.position.y, o.position.z, role + 1]);
+  const S0 = new Float32Array([0, 0, 0, 1]);
+  for (const s of slots) {
+    const p = s.p; s.ang = null;
+    if (p === root || p === inner || (cav && p === P.hbody)) { s.a = p; s.sg = S0; }
+    else if (cav && (p === P.hhead || P.hl.indexOf(p) >= 0)) { s.a = P.hbody; s.sg = sg(p, 1); s.ang = p; }
+    else if (p === P.legL || p === P.legR) { if (cav) { s.a = p; s.sg = S0; } else { s.a = inner; s.sg = sg(p, 1); s.ang = p; } }
+    else if (p === T) { s.a = ta; s.sg = sg(p, 3); }
+    else if (p === P.head) { s.a = ta; s.sg = sg(p, 4); }
+    else if (p === P.armL) { s.a = ta; s.sg = sg(p, 5); }
+    else if (p === P.armR) { s.a = ta; s.sg = sg(p, 6); }
+    else if (tools.has(p)) { s.a = ta; s.sg = sg(P.armR, 7); }
+    else return null;
+  }
+  return { nodes: cav ? [inner, P.hbody, rider, P.legL, P.legR] : [inner], pa: new Float32Array(4) };
+}
 function updVisMat(o, pmw) {
   if (!o.visible) return;
   if (o._fe) fastLocal(o);
@@ -1970,11 +2044,21 @@ class IBatch {
   constructor(scene, geo, mat, order, cast, recv, colors) {
     this.scene = scene; this.geo = geo; this.mat = mat; this.order = order; this.cast = cast; this.recv = recv; this.colors = !!colors;
     this.cap = 0; this.n = 0; this.idle = 0; this.disposed = false; this.mesh = null; this.arr = null; this.carr = null;
+    this.pose = mat === UMAT; this.ex = null; this.exB = null;
+    if (this.pose) { const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.index = geo.index; g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox; this.geo = g; this.srcGeo = geo; }
     this._grow();
   }
   _grow() {
     const cap = Math.max(16, this.cap * 2), m = new THREE.InstancedMesh(this.geo, this.mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    let exB = null;
+    if (this.pose) {
+      exB = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 12), 12, 1); exB.setUsage(THREE.DynamicDrawUsage);
+      this.geo.setAttribute('iSeg', new THREE.InterleavedBufferAttribute(exB, 4, 0));
+      this.geo.setAttribute('iPA', new THREE.InterleavedBufferAttribute(exB, 4, 4));
+      this.geo.setAttribute('iPB', new THREE.InterleavedBufferAttribute(exB, 4, 8));
+      m.customDepthMaterial = UMAT_DEPTH;
+    }
     if (this.colors) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
     m.frustumCulled = false;   // only on-screen things are pushed
     m.castShadow = this.cast; m.receiveShadow = this.recv; m.renderOrder = this.order;
@@ -1983,8 +2067,10 @@ class IBatch {
     if (this.mesh) {
       m.instanceMatrix.array.set(this.arr.subarray(0, this.n * 16));
       if (this.colors) m.instanceColor.array.set(this.carr.subarray(0, this.n * 3));
+      if (exB) exB.array.set(this.ex.subarray(0, this.n * 12));
       this.scene.remove(this.mesh); this.mesh.dispose();
     }
+    if (exB) { this.exB = exB; this.ex = exB.array; }
     this.mesh = m; this.arr = m.instanceMatrix.array; this.carr = this.colors ? m.instanceColor.array : null; this.cap = cap; m.count = 0;
     this.scene.add(m);
   }
@@ -1992,6 +2078,17 @@ class IBatch {
     if (this.n >= this.cap) this._grow();
     this.arr.set(el, this.n * 16);
     if (col) { const o = this.n * 3; this.carr[o] = col.r; this.carr[o + 1] = col.g; this.carr[o + 2] = col.b; }
+    if (this.pose) this.ex[this.n * 12 + 3] = 1;   // role 0: the matrix is the segment's own world matrix
+    this.n++;
+  }
+  // a GPU-posed segment: anchor world matrix + slot data (pivot, role + 1) + the unit's pose A / B, and the slot's angle
+  pushP(el, sg, pa, pb0, pb1, ang) {
+    if (this.n >= this.cap) this._grow();
+    this.arr.set(el, this.n * 16);
+    const x = this.ex, o = this.n * 12;
+    x[o] = sg[0]; x[o + 1] = sg[1]; x[o + 2] = sg[2]; x[o + 3] = sg[3];
+    x[o + 4] = pa[0]; x[o + 5] = pa[1]; x[o + 6] = pa[2]; x[o + 7] = pa[3];
+    x[o + 8] = pb0; x[o + 9] = pb1; x[o + 10] = ang; x[o + 11] = 0;
     this.n++;
   }
   // returns true once it has been empty long enough to be dropped
@@ -2001,6 +2098,7 @@ class IBatch {
       this.idle = 0; m.visible = true;
       if (m.instanceMatrix.clearUpdateRanges) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, this.n * 16); }
       m.instanceMatrix.needsUpdate = true;
+      if (this.exB) { if (this.exB.clearUpdateRanges) { this.exB.clearUpdateRanges(); this.exB.addUpdateRange(0, this.n * 12); } this.exB.needsUpdate = true; }
       if (this.colors) {
         if (m.instanceColor.clearUpdateRanges) { m.instanceColor.clearUpdateRanges(); m.instanceColor.addUpdateRange(0, this.n * 3); }
         m.instanceColor.needsUpdate = true;
@@ -2011,7 +2109,7 @@ class IBatch {
     if (++this.idle > 600 && !this.keep) { this.dispose(); return true; }
     return false;
   }
-  dispose() { this.disposed = true; this.scene.remove(this.mesh); this.mesh.dispose(); }
+  dispose() { this.disposed = true; this.scene.remove(this.mesh); this.mesh.dispose(); if (this.srcGeo) this.geo.dispose(); }
 }
 // health bars: camera-facing quads anchored at their left edge (what the sprites with center (0, .5) were)
 const HPQ = new THREE.PlaneGeometry(1, 1).translate(.5, 0, 0);
@@ -2213,7 +2311,7 @@ export class EntityView {
     v.tool = ''; v.carry = ''; v.carryM = null; v.az0 = undefined;
     // instanced drawing: a merged segment mesh sits at its segment's origin, so it is replaced by a slot
     // { p: segment node, g: geometry } and _emit() copies the segment's world matrix into the geometry's batch
-    v.slots = null; v.noScene = false;
+    v.slots = null; v.noScene = false; v.gp = null;
     if (INSTANCED && u.ukey) {
       const ms = [];
       u.root.traverse(o => { if (o.isMesh && o.material === UMAT) ms.push(o); });
@@ -2227,6 +2325,7 @@ export class EntityView {
       let hasDirect = false;
       u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
       v.noScene = !hasDirect;
+      v.gp = GPU_POSE && v.noScene ? gpuPoseSetup(u, v.slots) : null;
     } else if (INSTANCED && u.P && u.P.glb) {
       // GLB ships & their wake rings share one (geometry, material) per ship type and player colour: instance them
       const ms = [];
@@ -2828,6 +2927,7 @@ export class EntityView {
   // selection rings go the same way, one batch per ring material
   _emit(v) {
     const root = v.root, sl = v.slots;
+    if (v.gp && EntityView.gpuPose) return this._emitP(v);   // (EntityView.gpuPose = false: the CPU path, for A/B checks)
     // update only visible children (skips hidden villager tools, hidden bundle/ring, and invisible pick proxy)
     root.updateMatrix();
     root.matrixWorld.copy(root.matrix);
@@ -2849,6 +2949,48 @@ export class EntityView {
       }
       b.push(s.p.matrixWorld.elements);
     }
+    this._emitExtra(v);
+  }
+  // (GPU_POSE) a human / cav: only the anchors get world matrices here (inner; a cav's hbody, rider pivot and the
+  // rider's fixed legs), the pivots below them are posed by the shader from the angles _animHuman / _animHorse set
+  _emitP(v) {
+    const root = v.root, sl = v.slots, gp = v.gp, P = v.P;
+    root.updateMatrix();
+    root.matrixWorld.copy(root.matrix);
+    const rch = root.children, inner = v.inner;
+    for (let i = 0, l = rch.length; i < l; i++) if (rch[i] !== inner) updVisMat(rch[i], root.matrixWorld);
+    if (!inner.visible) return this._emitExtra(v);
+    const ns = gp.nodes;
+    for (let i = 0; i < ns.length; i++) {
+      const o = ns[i];
+      if (o._fe) fastLocal(o); else if (o.matrixAutoUpdate) o.updateMatrix();
+      o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    }
+    const pa = gp.pa, T = P.torso;
+    pa[0] = P.armL.rotation._x; pa[1] = P.armR.rotation._x; pa[2] = T.rotation._x; pa[3] = T.position.y;
+    const hy = P.head.rotation._y, az = P.armR.position.z;
+    outer: for (let i = 0; i < sl.length; i++) {
+      const s = sl[i];
+      for (let o = s.p; o && o !== root; o = o.parent) if (!o.visible) continue outer;
+      let b = s.b;
+      if (!b || b.disposed) {
+        b = this._ib.get(s.g);
+        if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
+        s.b = b;
+      }
+      b.pushP(s.a.matrixWorld.elements, s.sg, pa, hy, az, s.ang ? s.ang.rotation._x : 0);
+    }
+    const bu = v.carryM && P.bundle;
+    if (bu && bu.visible) {   // the carried load: its world matrix through the torso, on the CPU (carriers only)
+      if (T._fe) fastLocal(T); else T.updateMatrix();
+      T.matrixWorld.multiplyMatrices(T.parent.matrixWorld, T.matrix);
+      if (bu._fe) fastLocal(bu); else bu.updateMatrix();
+      bu.matrixWorld.multiplyMatrices(T.matrixWorld, bu.matrix);
+    }
+    this._emitExtra(v);
+  }
+  _emitExtra(v) {
+    const root = v.root;
     const bu = v.carryM && v.P && v.P.bundle;
     if (bu && bu.material === HIDE_M && bu.visible) {
       let on = true; for (let o = bu.parent; o && o !== root; o = o.parent) if (!o.visible) { on = false; break; }
@@ -3392,3 +3534,4 @@ export class EntityView {
 export { makeUnitRaw as makeUnitModel };
 // the procedural building model (dev tools: tools/zfight-check.js sweeps every type x era x mask for coplanar faces)
 export { makeBuilding as makeBuildingModel };
+EntityView.gpuPose = GPU_POSE;   // runtime A/B switch for the GPU-posed unit segments
