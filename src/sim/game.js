@@ -684,7 +684,8 @@ export class Game {
       const t = tiles[tz * N + tx]; const r = this.rand();
       if (sDist(tx + 0.5, tz + 0.5) < 10) continue;
       // (solid groves; no lone trees on open grass anywhere since 2026-11-14 - r is still drawn, one per tile as before)
-      if (t === 6 && r >= 0) this._addRes('tree', tx, tz, 80);
+      // (owner 2026-12-12: the bigger pines need room) a tree on every other forest tile, checkerboard, twice the wood
+      if (t === 6 && r >= 0 && (tx + tz) % 2 === 0) this._addRes('tree', tx, tz, 160);
     }
     // (start resources keep clear of the town centre and leave room to build camps next to them: none within TCR of
     // its middle - 3.5 tiles past its half, the clearance the 6x6 one had - so nothing lands in or hugs the 9x9 one)
