@@ -130,6 +130,23 @@ function glowTex() {
 }
 const SELB = SELM.map(m => { const c = m.clone(); c.opacity = .6; c.map = glowTex(); return c; });
 const GLOW_G = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
+// (owner 2026-12-11: "hale gibi yap, gemiye yaklaştır") ship selection: a soft oval halo hugging the hull, not a line
+let _haloTex = null;
+function haloTex() {
+  if (_haloTex) return _haloTex;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / (S - 1) * 2 - 1, v = y / (S - 1) * 2 - 1, r = Math.sqrt(u * u + v * v);
+    const band = Math.exp(-Math.pow((r - .8) / .11, 2)), fill = r < .8 ? .18 * r / .8 : 0;
+    const a = r >= 1 ? 0 : Math.min(1, Math.max(band, fill)) * Math.min(1, (1 - r) / .12);
+    const k = (y * S + x) * 4; d[k] = d[k + 1] = d[k + 2] = 255; d[k + 3] = a * 255;
+  }
+  g.putImageData(img, 0, 0);
+  _haloTex = new THREE.CanvasTexture(c);
+  return _haloTex;
+}
+const SELH = SELM.map(m => { const c = m.clone(); c.opacity = .7; c.map = haloTex(); return c; });
 const PROXY_M = new THREE.MeshBasicMaterial({ visible: false });
 const HPM = {
   bg: new THREE.SpriteMaterial({ color: 0x151515, depthTest: false }),
@@ -2334,8 +2351,8 @@ export class EntityView {
     if (!v.ring) {
       const b = e.kind === 'building';
       const me = this._me();
-      const ML = b ? SELB : SELM, m = e.owner === me ? ML[0] : (e.owner == null || e.owner < 0) ? ML[2] : this._isAlly(e.owner) ? ML[3] : ML[1];
-      v.ring = new THREE.Mesh(b ? GLOW_G : (v.P && v.P.ringE) ? G.shipRing : G.ring, m);
+      const ML = b ? SELB : (v.P && v.P.ringE) ? SELH : SELM, m = e.owner === me ? ML[0] : (e.owner == null || e.owner < 0) ? ML[2] : this._isAlly(e.owner) ? ML[3] : ML[1];
+      v.ring = new THREE.Mesh((b || (v.P && v.P.ringE)) ? GLOW_G : G.ring, m);
       if (b) { const sz = (e.size || 1) * 1.35; v.ring.scale.set(sz, 1, sz); v.ringGlow = sz; }
       // (a building's ring is a child of the model root, which is scaled by v.k: undo that so the outline sits on the footprint)
       const s = b ? 1 / (v.k || 1) : v.rig === 'human' ? .75 * USCALE : v.rig ? 1.25 * USCALE : 1.2;
@@ -2344,7 +2361,7 @@ export class EntityView {
       v.root.add(v.ring);
     }
     v.ring.visible = true;
-    if (v.P && v.P.ringE) { const q = 1 + Math.sin(this.t * 5.5 + v.phase) * .03; v.ring.scale.set(v.P.ringE[0] * q, 1, v.P.ringE[1] * q); v.ring.rotation.y = 0; return; }
+    if (v.P && v.P.ringE) { const q = 1 + Math.sin(this.t * 5.5 + v.phase) * .03; v.ring.scale.set(v.P.ringE[0] * q * .72, 1, v.P.ringE[1] * q * .8); v.ring.rotation.y = 0; return; }
     const pu = e.kind === 'building' ? (v.ringGlow || 1) / (v.k || 1) : v.ringS * (1 + Math.sin(this.t * 5.5 + v.phase) * .05);
     v.ring.scale.set(pu, 1, pu);
     if (e.kind !== 'building') v.ring.rotation.y = -v.root.rotation.y;
