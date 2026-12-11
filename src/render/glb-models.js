@@ -256,28 +256,6 @@ function detectChimneys(geo) {
   if (!out.length && cl.length) out.push(cl[0].sx / cl[0].n, H + .03, cl[0].sz / cl[0].n);
   return out.length ? out : null;
 }
-// (owner 2026-12-11: "saçma bir katman") the generated models stand on a grass base that rings them in green on
-// the new soil: triangles that lie low (bottom 6 % of the height) and whose texture there is green are dropped
-function dropGrassBase(geo, px, w, h, flipY) {
-  const P = geo.attributes.position, U = geo.attributes.uv; if (!U) return;
-  let y1 = -Infinity; for (let i = 1; i < P.array.length; i += 3) if (P.array[i] > y1) y1 = P.array[i];
-  const lim = y1 * .06, p = P.array, uv = U.array;
-  const green = (a, b, c) => {
-    let u = (uv[a * 2] + uv[b * 2] + uv[c * 2]) / 3, v = (uv[a * 2 + 1] + uv[b * 2 + 1] + uv[c * 2 + 1]) / 3;
-    u -= Math.floor(u); v -= Math.floor(v); if (flipY !== false) v = 1 - v;
-    const j = ((Math.min(h - 1, v * h | 0)) * w + Math.min(w - 1, u * w | 0)) * 4, R = px[j], G = px[j + 1], B = px[j + 2];
-    return G > R * 1.08 && G > B * 1.15;
-  };
-  const low = (a, b, c) => p[a * 3 + 1] < lim && p[b * 3 + 1] < lim && p[c * 3 + 1] < lim;
-  if (geo.index) {
-    const I = geo.index.array, out = [];
-    for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (low(a, b, c) && green(a, b, c)) continue; out.push(a, b, c); }
-    if (out.length < I.length) geo.setIndex(out);
-  } else {
-    for (let t = 0; t < P.count; t += 3) if (low(t, t + 1, t + 2) && green(t, t + 1, t + 2)) for (let k = 1; k < 3; k++) for (let q = 0; q < 3; q++) p[(t + k) * 3 + q] = p[t * 3 + q];
-    P.needsUpdate = true;
-  }
-}
 function prepMask(geo, map) {
   const r = { geo, img: null, blue: null, map: null };
   if (map && map.image) {
@@ -293,7 +271,6 @@ function prepMask(geo, map) {
       if (isTeamBlue(R / 255, G / 255, B / 255)) idx.push(i);
     }
     r.img = data; r.blue = idx.length ? Int32Array.from(idx) : null; r.map = map; r.flipY = map.flipY;
-    try { dropGrassBase(geo, px, w, h, map.flipY); } catch (err) {}
   } else if (geo.attributes.color) {
     // untextured (vertex-coloured) file: mark the team-colour vertices
     const c = geo.attributes.color.array, n = c.length / 3, idx = [], s = new THREE.Color();
