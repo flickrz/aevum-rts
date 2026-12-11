@@ -456,7 +456,9 @@ export class Input {
       } else {
         const f = this.fdrag, dx = e.clientX - f.x0, dy = e.clientY - f.y0, len = Math.hypot(dx, dy);
         if (len > 30 && performance.now() - f.t0 > 140) f.active = true;   // (2026-12-11: a plain right click that wobbles a little must not become a second, facing order - it felt like a double click)
-        if (f.active) { const s = this.fline.style; s.display = 'block'; s.left = f.x0 + 'px'; s.top = (f.y0 - 13) + 'px'; s.width = len + 'px'; s.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)'; this._fArrow(len); }
+        // (owner 2026-12-11: the arrow popped in at full length) it is drawn from the first pixels of the drag, tiny and
+        // faint, and grows with it; the facing order itself still needs the real drag (f.active)
+        if (len > 3) { const s = this.fline.style; s.display = 'block'; s.opacity = f.active ? '1' : String(Math.min(1, len / 30)); s.left = f.x0 + 'px'; s.top = (f.y0 - 13) + 'px'; s.width = len + 'px'; s.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)'; this._fArrow(len); }
       }
     }
     if (this.drag) {
@@ -499,9 +501,9 @@ export class Input {
   _fArrow(len) {
     const L = Math.round(len); if (L === this._fLen) return; this._fLen = L;
     if (!this._fPoly) { this._fSvg = this.fline.firstChild; this._fPoly = this._fSvg?.querySelector?.('polygon'); if (!this._fPoly) return; }
-    const hs = Math.max(L - 22, Math.round(L * 0.4)), hw = Math.min(11, 4 + L * 0.12), c = 13;
+    const hs = Math.max(L - 22, Math.round(L * 0.4)), hw = Math.min(11, 1.5 + L * 0.2), sw = Math.min(2, 0.6 + L * 0.05), c = 13;
     this._fSvg.setAttribute('width', L);
-    this._fPoly.setAttribute('points', `0,${c - 2} ${hs},${c - 4.5} ${hs},${c - hw} ${L},${c} ${hs},${c + hw} ${hs},${c + 4.5} 0,${c + 2}`);
+    this._fPoly.setAttribute('points', `0,${c - sw} ${hs},${c - sw * 2.25} ${hs},${c - hw} ${L},${c} ${hs},${c + hw} ${hs},${c + sw * 2.25} 0,${c + sw}`);
   }
 
   // a held right-press move goes out now (plain, or facing [dx, dz])
