@@ -34,6 +34,19 @@ export const CLIMATES = {
     leaf: [0x8a9a4a, 0x9fa856, 0x76863e, 0xb0aa5c], pine: [0x5c6e3a, 0x667840, 0x52643a, 0x748048], blade: [0xc4b468, 0xd6c278, 0xa89c56, 0xe0cc84],
     flowers: [0xffd84a, 0xff9a3a], flowerMul: 0.25, hill: [0xc6aa68, 0xd8bf7c, 0xa48f56], atmo: { h: 0xeadab4, z: 0x5f8fc6, s: 0xffe4b8, mix: 0.6 }, fog: 1.15,
     deep: 0x1a5470, shallow: 0x5cc0bc, mm: [[190, 168, 104], [150, 136, 82]] },
+  // (owner 2026-12-11: every map should feel like a real place) region themes
+  mediterranean: { name: 'Akdeniz', grass: 0x9aa65a, forest: 0x6b7a3e, grass2: 0xb3b468, grass3: 0x7f9048, dry: 0xc8b27a, sand: 0xeadcae,
+    leaf: [0x6f8a4a, 0x8a9c5a, 0x5c7840, 0x9aa868], pine: [0x34552e, 0x3e6236, 0x2e4c2a, 0x4a6a3c], blade: [0xb0ac66, 0xc4bc72, 0x98985a, 0xd2c47e],
+    flowers: [0xffffff, 0xe8b0ff, 0xffd84a, 0xff7a5a], flowerMul: 0.8, hill: [0xa8a868, 0xc2b87a, 0x8a8f54], atmo: { h: 0xf2e6c8, z: 0x4f8fd0, s: 0xfff0c8, mix: 0.55 }, fog: 0.8,
+    deep: 0x0f5a8c, shallow: 0x3fd0d0, mm: [[160, 162, 94], [118, 126, 70]] },
+  nordic: { name: 'Kuzey', grass: 0x5f8a4a, forest: 0x3a5c3a, grass2: 0x76985a, grass3: 0x4c7642, dry: 0x8f9466, sand: 0xbab4a0,
+    leaf: [0x4a7a46, 0x5c8a50, 0x3e6a3e, 0x6e9458], pine: [0x24473a, 0x2c5242, 0x1f3e34, 0x36584a], blade: [0x6c9454, 0x82a462, 0x5a8448, 0x96ac70],
+    flowers: [0xffffff, 0xb0b8ff, 0xffe08a], flowerMul: 0.5, hill: [0x5e844c, 0x77955c, 0x4a6c40], atmo: { h: 0xd6e0e6, z: 0x5f86ad, s: 0xffe6c8, mix: 0.6 }, fog: 1.25,
+    deep: 0x12384e, shallow: 0x4a8a94, mm: [[86, 120, 70], [56, 86, 58]] },
+  steppe: { name: 'Bozkır', grass: 0xb0a45e, forest: 0x7c7c44, grass2: 0xc4b46a, grass3: 0x969350, dry: 0xd0b46e, sand: 0xdccaa0,
+    leaf: [0x8c9a4c, 0xa0a456, 0x7a8a44, 0xb4aa5e], pine: [0x4c6438, 0x566e3e, 0x445a34, 0x627844], blade: [0xc8b468, 0xd8c276, 0xb0a05a, 0xe2cc84],
+    flowers: [0xffd84a, 0xff9a3a, 0xffffff], flowerMul: 0.5, hill: [0xb4a462, 0xc8b674, 0x988e52], atmo: { h: 0xeee0c0, z: 0x6a9ad0, s: 0xffe8c0, mix: 0.5 }, fog: 0.9,
+    deep: 0x1a5a78, shallow: 0x5cb8b8, mm: [[176, 164, 98], [134, 128, 74]] },
 };
 export const CLIMATE_KEYS = Object.keys(CLIMATES);
 export function climateOf(cfg) {

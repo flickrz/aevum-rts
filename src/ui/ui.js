@@ -78,7 +78,7 @@ const CAT_ICON = CAT_ICONS;
 const TILE_COL = [[79, 125, 58], [91, 74, 46], [201, 183, 122], [74, 163, 199], [31, 95, 150], [119, 115, 108], [47, 90, 44]];
 const MM = 220;
 // map climates (view only, src/render/renderer.js CLIMATES); 'random' is picked from the map seed
-const CLIMATE_OPTS = [['random', tr('Rastgele')], ['temperate', tr('Ilıman')], ['spring', tr('İlkbahar')], ['autumn', tr('Sonbahar')], ['winter', tr('Kış')], ['arid', tr('Kurak')]];
+const CLIMATE_OPTS = [['random', tr('Rastgele')], ['temperate', tr('Ilıman')], ['spring', tr('İlkbahar')], ['autumn', tr('Sonbahar')], ['winter', tr('Kış')], ['arid', tr('Kurak')], ['mediterranean', tr('Akdeniz')], ['nordic', tr('Kuzey')], ['steppe', tr('Bozkır')]];
 const SPEED_UI_OPTS = [[0.5, tr('Çok Yavaş')], [0.75, tr('Yavaş')], [1, tr('Normal')], [1.5, tr('Hızlı')], [2, tr('Çok Hızlı')]];   // (owner 2026-11-30) gathering + production for everyone
 const PEACE_UI_OPTS = [[0, tr('Yok')], [10, tr('10 dk')], [20, tr('20 dk')], [30, tr('30 dk')], [45, tr('45 dk')]];
 const FLARE_MS = 7000;
