@@ -705,6 +705,8 @@ export class Renderer {
     const pal = [K.grass, K.dirt || K.grass2, K.sand, K.sand, K.sand, 0xa8957a, K.forest].map((c) => new THREE.Color(c));
     const dry = new THREE.Color(K.dry), g2 = new THREE.Color(K.grass2), rock = new THREE.Color(0x8f8272), c = new THREE.Color();
     const inside = (x, z) => x > 0.5 && z > 0.5 && x < N - 0.5 && z < N - 0.5;
+    const tcol = this.terrain && this.terrain.geometry.attributes.color ? this.terrain.geometry.attributes.color.array : null;
+    const dOut = (x, z) => Math.max(x < 0 ? -x : x > N ? x - N : 0, z < 0 ? -z : z > N ? z - N : 0);
     const R = B + 260;
     const build = (S, keep) => {
       const G = Math.round((N + 2 * R) / S) + 1, verts = [], idx = [], id = new Int32Array(G * G).fill(-1);
@@ -727,14 +729,43 @@ export class Renderer {
         if (t === 1) c.lerp(dry, n * 0.7); else if (t === 0 || t === 6) c.lerp(g2, n * 0.5);
         if (nrm[v * 3 + 1] < 0.8) c.lerp(rock, clamp((0.8 - nrm[v * 3 + 1]) * 3, 0, 0.8));
         const j = 0.92 + vnoise(x * 0.7, z * 0.7) * 0.12; col[v * 3] = c.r * j; col[v * 3 + 1] = c.g * j; col[v * 3 + 2] = c.b * j;
+        // near the edge the colour runs on from the map's own ground and hands over within a wandering 6-14 tiles
+        const dd = dOut(x, z);
+        if (tcol && dd < 16) {
+          const k = (clamp(Math.round(z), 0, N) * (N + 1) + clamp(Math.round(x), 0, N)) * 3;
+          let t = 1 - clamp(dd / (6 + vnoise(x * 0.07 + 9, z * 0.07 + 4) * 8), 0, 1); t = t * t * (3 - 2 * t);
+          col[v * 3] += (tcol[k] - col[v * 3]) * t; col[v * 3 + 1] += (tcol[k + 1] - col[v * 3 + 1]) * t; col[v * 3 + 2] += (tcol[k + 2] - col[v * 3 + 2]) * t;
+        }
       }
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
       const mesh = new THREE.Mesh(geo, this.patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0 }), { outside: true }));
       mesh.receiveShadow = true; mesh.frustumCulled = false; this.world.add(mesh);
     };
-    const dOut = (x, z) => Math.max(x < 0 ? -x : x > N ? x - N : 0, z < 0 ? -z : z > N ? z - N : 0);
     build(1, (x, z) => !(x > 2 && z > 2 && x < N - 2 && z < N - 2) && dOut(x, z) < B - 2);
     build(6, (x, z) => dOut(x, z) >= B - 8);
+    // grass tufts and a few flowers beyond the edge, as thick as on the map near it, thinning out into the dark
+    {
+      const tufts = [];
+      for (let z = -16; z < N + 16; z += 0.9) for (let x = -16; x < N + 16; x += 0.9) {
+        const dd = dOut(x, z); if (dd <= 0) continue;
+        const jx = x + (hash2((x * 9) | 0, (z * 7) | 0) - 0.5) * 0.9, jz = z + (hash2((x * 5) | 0, (z * 13) | 0) - 0.5) * 0.9, t = tAt(jx, jz);
+        if (t !== 0 && t !== 1 || hash2((jx * 17) | 0, (jz * 19) | 0) < 0.55 + dd / 16 * 0.4) continue;
+        tufts.push(jx, hAt(jx, jz), jz);
+      }
+      const n = tufts.length / 3;
+      if (n) {
+        const bg = this._foliageGeo([new THREE.ConeGeometry(0.06, 0.42, 3).translate(0.05, 0.21, 0), new THREE.ConeGeometry(0.05, 0.32, 3).rotateZ(0.35).translate(-0.06, 0.15, 0.03)]);
+        const im = new THREE.InstancedMesh(bg, this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { outside: true }), n);
+        const bc = (K.blade || [K.grass2]).map((cc) => new THREE.Color(cc)), fl = (K.flowers || []).map((cc) => new THREE.Color(cc));
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+        for (let k = 0; k < n; k++) {
+          const x = tufts[k * 3], z = tufts[k * 3 + 2], r = hash2((x * 31) | 0, (z * 29) | 0);
+          q.setFromAxisAngle(up, r * 6.283); const sc = 0.8 + r * 0.6; sv.set(sc, sc, sc); p.set(x, tufts[k * 3 + 1] - 0.02, z);
+          m.compose(p, q, sv); im.setMatrixAt(k, m); im.setColorAt(k, fl.length && r > 0.93 ? fl[k % fl.length] : bc[k % bc.length]);
+        }
+        im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; this.world.add(im);
+      }
+    }
     // woods: one tree per forest tile beyond the edge, round crowns like the map's own
     const spots = [];
     for (let z = -B; z < N + B; z++) for (let x = -B; x < N + B; x++) {
