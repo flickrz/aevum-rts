@@ -654,7 +654,7 @@ export class Game {
     // (owner 2026-12-11: "dümdüz bir şey istemiyorum") rolling land: after the tiles are set, open land gets hills and
     // dips (broad swells plus smaller knolls), never on water, coast or rock and fading out around the town grounds, so
     // the tile layout and every start stay as they were; only the ground itself is no longer a table
-    if (!cfg.tutorial && mt !== 'nile') {
+    if (!cfg.tutorial && !SCR) {
       const RA = { plains: 1.6, river: 1.4, highlands: 1.2, continent: 1.5, inlandsea: 1.4, islands: 1.1 }[mt] || 1.3, RV = 0.55 + hsh(seed, 1401, 77) * 1.0, RF = 2.0 + hsh(seed, 1403, 79) * 3.0, KF = 7 + hsh(seed, 1405, 81) * 8;   // (every seed its own land: height, size and count of the swells)
       const land = (tx, tz) => { if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false; const t = tiles[tz * N + tx]; return t !== 3 && t !== 4 && t !== 5; };
       for (let vz = 1; vz < N; vz++) for (let vx = 1; vx < N; vx++) {

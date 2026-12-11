@@ -694,7 +694,12 @@ export class Renderer {
     this.shared.uEdge.value = 1;
     const hAt = (x, z) => {
       const X = clamp(x + B, 0, M - 0.001), Z = clamp(z + B, 0, M - 0.001), x0 = X | 0, z0 = Z | 0, fx = X - x0, fz = Z - z0, i = z0 * MV + x0;
-      return (hv[i] + (hv[i + 1] - hv[i]) * fx) * (1 - fz) + (hv[i + MV] + (hv[i + MV + 1] - hv[i + MV]) * fx) * fz;
+      const ho = (hv[i] + (hv[i + 1] - hv[i]) * fx) * (1 - fz) + (hv[i + MV] + (hv[i + MV + 1] - hv[i + MV]) * fx) * fz;
+      // at the edge the ground is exactly the map's own (whatever the game did to it since), easing to the world's in 6 tiles
+      const ex = clamp(x, 0, N), ez = clamp(z, 0, N), dd = Math.max(Math.abs(x - ex), Math.abs(z - ez)); if (dd >= 6) return ho;
+      const W1 = N + 1, gx = Math.min(N - 1, ex | 0), gz = Math.min(N - 1, ez | 0), u = ex - gx, w = ez - gz, j = gz * W1 + gx, MH = this._heights;
+      const hm = (MH[j] + (MH[j + 1] - MH[j]) * u) * (1 - w) + (MH[j + W1] + (MH[j + W1 + 1] - MH[j + W1]) * u) * w;
+      let t = dd / 6; t = t * t * (3 - 2 * t); return hm + (ho - hm) * t;
     };
     const tAt = (x, z) => T[clamp(Math.floor(z + B), 0, M - 1) * M + clamp(Math.floor(x + B), 0, M - 1)];
     const pal = [K.grass, K.dirt || K.grass2, K.sand, K.sand, K.sand, 0xa8957a, K.forest].map((c) => new THREE.Color(c));
