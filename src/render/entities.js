@@ -2003,6 +2003,8 @@ export class EntityView {
   constructor(scene, game, ctx) {
     this.scene = scene; this.game = game; this.ctx = ctx || {};
     this.fx = this.ctx.fx || (this.ctx.renderer && this.ctx.renderer.fx) || null;
+    // (owner 2026-12-11: mines stayed bright in the dark) the shared mine materials take the fog-of-war shade too, once
+    if (this.ctx.renderer && !MINE_ROCK.userData.fow) { MINE_ROCK.userData.fow = MINE_GOLD.userData.fow = 1; this.ctx.renderer.patchMaterial(MINE_ROCK); this.ctx.renderer.patchMaterial(MINE_GOLD); }
     this.views = new Map(); this.proxies = []; this.selected = new Set();
     this.frame = 0; this.t = 0;
     this.projs = new Map();

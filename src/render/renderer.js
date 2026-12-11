@@ -372,7 +372,9 @@ export class Renderer {
   patchMaterial(mat, opt = {}) {
     const u = this.shared;
     const sway = opt.sway || 0, hide = !!opt.hide;
-    mat.onBeforeCompile = (sh) => {
+    const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey.call(mat);   // keep a material's own patch (the mine glint)
+    mat.onBeforeCompile = (sh, rr) => {
+      if (prev) prev.call(mat, sh, rr);
       sh.uniforms.uFow = u.uFow; sh.uniforms.uMapSize = u.uMapSize; sh.uniforms.uTime = u.uTime; sh.uniforms.uEdge = u.uEdge;
       let bv = '#include <begin_vertex>\n';
       if (sway > 0) {
@@ -413,7 +415,7 @@ export class Renderer {
       sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uEdge;\nvarying vec2 vFowUv;\n' +
         sh.fragmentShader.replace('#include <dithering_fragment>', fowLine + '#include <dithering_fragment>');
     };
-    mat.customProgramCacheKey = () => 'aevum_' + sway.toFixed(4) + '_' + (hide ? 1 : 0) + (opt.outside ? '_out' : '');
+    mat.customProgramCacheKey = () => 'aevum_' + sway.toFixed(4) + '_' + (hide ? 1 : 0) + (opt.outside ? '_out' : '') + (prevKey ? '_' + prevKey : '');
     return mat;
   }
 

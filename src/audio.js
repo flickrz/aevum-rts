@@ -422,6 +422,7 @@ export class AudioManager {
       if (!def) return false;
       if (this.background && !BACKGROUND_SOUNDS[name]) return false;
       const now = ctx.currentTime;
+      if (name === 'bow') this._bowAsk = now;   // (owner 2026-12-11: the long volley stops soon after the archers stop shooting)
       const last = this.lastPlay[name];
       if (last !== undefined && now - last < (def.minGap || 0.08)) return false;
 
@@ -483,6 +484,15 @@ export class AudioManager {
       src.onended = () => { this.voices = Math.max(0, this.voices - 1); if (cv) this.cVoices = Math.max(0, this.cVoices - 1); try { tail.disconnect(); } catch (e) { /* */ } };
       src.start(opts && opts.delay ? now + opts.delay : now);
       this.lastPlay[name] = now;
+      if (name === 'bow') {
+        clearInterval(this._bowTimer);
+        this._bowTimer = setInterval(() => {
+          if (ctx.currentTime - (this._bowAsk || 0) < 2.2) return;
+          clearInterval(this._bowTimer);
+          const t = ctx.currentTime;
+          try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.35); src.stop(t + 0.4); } catch (e) { /* already ended */ }
+        }, 250);
+      }
       return true;
     } catch (e) { return false; }
   }
