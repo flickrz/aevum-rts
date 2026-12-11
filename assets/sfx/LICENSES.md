@@ -149,4 +149,4 @@ Removed stand-ins: sword1-3, metal1, bow1-2, gun1-3, cannon1-2, explosion1-2, fa
 Banned by the owner and NOT used: kit `click2.wav`, `ping.wav`, `pop.wav` (and `k_bubble` / `k_pop2` are not used for combat).
 Not available from allowed sources (left unmapped): birdsong loop, horse whinny / gallop (only a jacket-on-bottle imitation exists as CC0, not used), war cries, a CC0 distant-battle ambience loop.
 
-- `bow_shot_px.mp3`, `arrow_hit_px2.mp3` (cut from "Bow sound" by u_2c8g87fmmx), `arrow_volley_px.mp3` (trimmed "Many Arrows Flying By" by DJARTMUSIC) - pixabay.com/sound-effects, Pixabay Content License.
+- `arrow_volley_px.mp3` (trimmed "Many Arrows Flying By" by DJARTMUSIC) - pixabay.com/sound-effects, Pixabay Content License.

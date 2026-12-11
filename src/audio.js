@@ -32,16 +32,15 @@ const SOUNDS = {
   bldHit:      { files: ['bld_hit1', 'bld_hit2'], vol: 0.5, minGap: 0.09, range: 40, pitch: 0.05, combat: 1 },
   ram:         { files: ['ram_hit1', 'ram_hit2'], vol: 0.75, minGap: 0.15, range: 48, pitch: 0.05, rate: 0.92, combat: 1 },
   // ranged release
-  bow:         { files: ['bow_shot_px'], vol: 0.55,   // (owner 2026-12-11: real bow releases from Pixabay)
-                minGap: 0.06, range: 38, pitch: 0.05, combat: 1 },
+  bow:         { files: ['arrow_volley_px'], vol: 0.55,   // (owner 2026-12-11: archers firing = his pick, 'Many Arrows Flying By' from Pixabay, one at a time)
+                minGap: 3.2, range: 38, pitch: 0.05, combat: 1 },
   crossbow:    { files: ['xbow_shot1'], vol: 0.45, minGap: 0.06, range: 40, pitch: 0.05, combat: 1 },
   musket:      { files: ['musket1', 'musket2', 'musket3'], vol: 0.5, minGap: 0.08, range: 58, pitch: 0.05, combat: 1 },
   rifle:       { files: ['rifle1', 'rifle2', 'rifle3'], vol: 0.45, minGap: 0.08, range: 58, pitch: 0.05, combat: 1 },
   cannon:      { files: ['cannon_shot1', 'cannon_shot2', 'cannon_shot3'], vol: 0.75, minGap: 0.15, range: 75, pitch: 0.05, combat: 2 },
   catapult:    { files: ['catapult1', 'catapult2'], vol: 0.6, minGap: 0.15, range: 50, pitch: 0.05, combat: 1 },
   // projectile impacts
-  volley:      { files: ['arrow_volley_px'], vol: 0.5, minGap: 5, range: 60, pitch: 0.04, combat: 1 },   // (owner 2026-12-11: many archers firing at once)
-  arrowWood:   { files: ['arrow_hit_px2'], vol: 0.45,   // (owner 2026-12-11: arrow impact from Pixabay)
+  arrowWood:   { files: ['arrow_wood1', 'arrow_wood2'], vol: 0.45,   // (owner 2026-12-11: arrow impact from Pixabay)
                minGap: 0.06, range: 34, pitch: 0.05, combat: 1 },
   arrowFlesh:  { files: ['arrow_flesh1', 'arrow_flesh2'], vol: 0.45, minGap: 0.06, range: 34, pitch: 0.05, combat: 1 },
   stoneCrash:  { files: ['stone_crash1', 'stone_crash2'], vol: 0.65, minGap: 0.12, range: 60, pitch: 0.05, combat: 2 },
@@ -776,7 +775,6 @@ export class AudioManager {
           else if (t === 'catapult') n = 'catapult';
           else if (t === 'crossbow') n = 'crossbow';
           this._at(n, attacker);
-          if (n === 'bow' && attacker.kind === 'unit') { const now = performance.now(); this._bowT = (this._bowT || []).filter((t0) => now - t0 < 1200); this._bowT.push(now); if (this._bowT.length >= 6) { this._at('volley', attacker); this._bowT.length = 0; } }   // a crowd of archers loosing together
         } else if (t === 'ram') {
           this._at('ram', target || attacker);
         } else if (t === 'villager') {
@@ -794,7 +792,7 @@ export class AudioManager {
         if (!this._audible(px, pz, target && target.kind === 'unit' ? target : null)) return;
         const unitHit = target && target.kind === 'unit' && !target.naval;
         let n, vol = 1;
-        if (proj === 'arrow') { n = unitHit ? 'arrowFlesh' : 'arrowWood'; if (!target) vol = 0.6; }
+        if (proj === 'arrow') { if (!unitHit) return; n = 'arrowFlesh'; }   // (owner 2026-12-11: no ground-hit sound for arrows)
         else if (proj === 'bullet') { n = unitHit ? 'arrowFlesh' : 'arrowWood'; vol = 0.6; }
         else if (proj === 'stone') n = 'stoneCrash';
         else if (proj === 'cannonball') n = 'explosion';
