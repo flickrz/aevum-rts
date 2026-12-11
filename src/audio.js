@@ -78,6 +78,7 @@ const SOUNDS = {
   ui_click:  { files: ['click_a', 'click_b'], vol: 0.5, minGap: 0.04, range: 0, cat: 'ui', rotate: true, pitch: 0.02 },
   ui_select: { files: ['k_tick'], vol: 0.2, minGap: 0.15, range: 0, cat: 'ui' },
   ui_command:{ files: ['click_a', 'click_b'], vol: 0.2, minGap: 0.05, rotate: true, pitch: 0.02, range: 0, cat: 'ui' },
+  ui_order:  { files: ['click_a', 'click_b'], lead: { click_a: 0.036, click_b: 0.072 }, vol: 0.2, minGap: 0.05, rotate: true, pitch: 0.02, range: 0, cat: 'ui' },   // (right-click orders: the same clicks with the quiet head skipped, crisper; menus keep ui_command)
   ui_error:  { files: ['mclick'], vol: 0.6, minGap: 0.15, range: 0, cat: 'ui', rate: 0.75 },
   // laying a foundation (owner 2026-11-13: "güzel bir ses"): a deep thud, then earth and gravel settling (see ui())
   ui_place:  { files: ['k_hit'], vol: 0.62, minGap: 0.1, range: 0, cat: 'ui', pitch: 0.04 },
@@ -91,7 +92,7 @@ const SOUNDS = {
 // - the rest (every other effect, the ambient beds, then the voice lines) a few at a time once the menu has been up
 //   for a moment (loadRest), or at once when a match starts before that (attach);
 // - a sound that is asked for before its file is there starts that file's download and is skipped that one time.
-const MENU_SOUNDS = ['ui_click', 'ui_select', 'ui_command', 'ui_error', 'ui_chat', 'invite', 'notify'];
+const MENU_SOUNDS = ['ui_click', 'ui_select', 'ui_command', 'ui_order', 'ui_error', 'ui_chat', 'invite', 'notify'];
 const REST_AFTER_MS = 3000;          // the menu's head start before the background loading begins
 const REST_PAR = 3, REST_PAR_NOW = 12;   // files at a time: in the background / when a match needs them
 
