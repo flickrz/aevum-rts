@@ -103,18 +103,38 @@ function mulberry(seed) {
 }
 
 function makeDetailTexture() {
-  // (owner 2026-12-11: "benek benek" grass) calm like the soil: faint soft streaks and a fine grain, no dots or blobs
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), R = Math.random;
-  g.fillStyle = 'rgb(222,222,222)'; g.fillRect(0, 0, S, S);
-  const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
-  g.filter = 'blur(4px)';
-  for (let k = 0; k < 40; k++) { const x = R() * S, y = R() * S, w = 40 + R() * 110, h = 3 + R() * 7, lt = R() < 0.5;
-    wrap(() => { g.fillStyle = lt ? 'rgba(255,255,255,0.10)' : 'rgba(150,150,150,0.10)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.15, 0, Math.PI * 2); g.fill(); }); }
-  g.filter = 'none';
-  const im = g.getImageData(0, 0, S, S), p = im.data;
-  for (let i = 0; i < p.length; i += 4) { const v = (R() - 0.5) * 8; p[i] += v; p[i + 1] += v; p[i + 2] += v; }
-  g.putImageData(im, 0, 0);
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgb(222,222,222)';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    const v = Math.random() < 0.5 ? 255 : 120;
+    g.fillStyle = `rgba(${v},${v},${v},${0.05 + Math.random() * 0.12})`;
+    const r = 0.6 + Math.random() * 2.2;
+    g.fillRect(x, y, r, r);
+  }
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    const v = Math.random() < 0.5 ? 255 : 90;
+    g.strokeStyle = `rgba(${v},${v},${v},${0.06 + Math.random() * 0.1})`;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (Math.random() - 0.5) * 5, y - 2 - Math.random() * 5);
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 8 + Math.random() * 22;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    const v = Math.random() < 0.5 ? 255 : 100;
+    gr.addColorStop(0, `rgba(${v},${v},${v},0.10)`);
+    gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    g.fillStyle = gr;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -656,7 +676,7 @@ export class Renderer {
       if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85) * (1 - wl * 0.8));   // (green banks stay green)
       if (h > snowH && !K.noSnow) tmp.lerp(snow, clamp((h - snowH) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
       if (h < 0) tmp.multiplyScalar(clamp(1 + h * 0.25, 0.45, 1));
-      const j = 0.94 + vnoise(vx * 0.9, vz * 0.9) * 0.06 + (hash2(vx, vz) - 0.5) * 0.015;   // (owner 2026-12-11: less per-vertex speckle)
+      const j = 0.9 + vnoise(vx * 0.9, vz * 0.9) * 0.14 + (hash2(vx, vz) - 0.5) * 0.06;
       col[i * 3] = tmp.r * j; col[i * 3 + 1] = tmp.g * j; col[i * 3 + 2] = tmp.b * j;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
