@@ -540,9 +540,15 @@ export class AudioManager {
       const buf = this.buffers.get('vo/' + set + pick);
       if (v.src) { try { v.src.stop(); } catch (e) { /* */ } }
       const src = ctx.createBufferSource(), gn = ctx.createGain();
-      src.buffer = buf; gn.gain.value = 0.85;
-      src.connect(gn); gn.connect(this.gains.voice || this.gains.sfx);
-      src.onended = () => { try { gn.disconnect(); } catch (e) { /* */ } if (v.src === src) v.src = null; };
+      // (owner 2026-12-11) the answer comes from the unit out on the field, not from next to the ear: quieter and duller
+      // the farther the camera is from it, and from its side of the screen (playback only - the files are untouched)
+      const L = this.listener || { x: u.x, z: u.z, dist: 30 };
+      const dx = u.x - L.x, dz = u.z - L.z, far = Math.sqrt(dx * dx + dz * dz) * 0.6 + (L.dist || 30);
+      const lp = ctx.createBiquadFilter(); lp.type = lowpass; lp.frequency.value = Math.max(1800, Math.min(6500, 9000 - far * 70)); lp.Q.value = 0.5;
+      const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null; if (pn) pn.pan.value = Math.max(-0.6, Math.min(0.6, dx / Math.max(12, (L.dist || 30) * 0.9)));
+      src.buffer = buf; gn.gain.value = 0.85 * Math.max(0.32, Math.min(0.75, 26 / (far + 6)));
+      src.connect(lp); lp.connect(gn); if (pn) { gn.connect(pn); pn.connect(this.gains.voice || this.gains.sfx); } else gn.connect(this.gains.voice || this.gains.sfx);
+      src.onended = () => { try { gn.disconnect(); lp.disconnect(); if (pn) pn.disconnect(); } catch (e) { /* */ } if (v.src === src) v.src = null; };
       src.start(now);
       v.src = src; v.at = now; v.end = now + buf.duration;
     } catch (e) { /* never throw */ }
