@@ -888,6 +888,9 @@ export class Input {
 
   goHome() {
     const game = this.game;
+    // (feedback ff827ac0e) Home also puts the camera back to the start angle, tilt and zoom
+    const cam = this.app.renderer && this.app.renderer.cam;
+    if (cam) { cam.yaw = 0; cam.pitch = 0.87; cam.dist = 26; }
     const tcs = game.buildingsOf(this.me()).filter(b => b.type === 'towncenter' && !b.dead).sort((a, b) => a.id - b.id);
     if (tcs.length) {
       const tc = tcs[this.tcIdx++ % tcs.length];

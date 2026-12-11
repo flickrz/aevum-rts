@@ -563,7 +563,7 @@ export default {
   "* Bu çağ için zorunlu bina": "* Required building for this age",
   "İptal": "Cancel",
   "Şehir Merkezine Git": "Jump to Town Center",
-  "Kamerayı Şehir Merkezine götür; tekrar basınca diğer Şehir Merkezleri arasında geçiş yapar. Kısayol: H / Home": "Jump the camera to your Town Center; press again to cycle through your Town Centers. Shortcut: H / Home",
+  "Kamerayı Şehir Merkezine götürür ve açısını, eğimini ve yakınlığını başlangıçtaki haline döndürür; tekrar basınca diğer Şehir Merkezleri arasında geçiş yapar. Kısayol: H / Home": "Takes the camera to the Town Center and resets its angle, tilt and zoom; press again to cycle through your other Town Centers. Shortcut: H / Home",
   "Herkese yaz… (@claude: hata / öneri)": "Write to everyone… (@claude: bug / idea)",
   "Vahşi": "Wild",
   "Avlanabilir": "Huntable",

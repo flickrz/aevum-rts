@@ -195,7 +195,7 @@ export class UI {
       this._tip(b, () => ({ name, desc }));
       top.append(b); return b;
     };
-    this.homeBtn = tb(ico('m-home'), tr('Şehir Merkezine Git'), tr('Kamerayı Şehir Merkezine götür; tekrar basınca diğer Şehir Merkezleri arasında geçiş yapar. Kısayol: H / Home'), () => this.app.input?.goHome());
+    this.homeBtn = tb(ico('m-home'), tr('Şehir Merkezine Git'), tr('Kamerayı Şehir Merkezine götürür ve açısını, eğimini ve yakınlığını başlangıçtaki haline döndürür; tekrar basınca diğer Şehir Merkezleri arasında geçiş yapar. Kısayol: H / Home'), () => this.app.input?.goHome());
     this.techBtn = tb(ico('x-tech'), tr('Teknoloji'), tr('Teknoloji ağacı: tüm çağların araştırmaları. Uygun olanı tıklayıp araştır.'), () => this.showTech());
     tb(ico('x-stats'), tr('İstatistik'), tr('Oyun istatistikleri ve skor.'), () => this.showStats());
     this.logBtn = tb('<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a2 2 0 0 0-2 2v.4A6 6 0 0 0 6 10.5v4.1l-1.6 2.1A1 1 0 0 0 5.2 18h13.6a1 1 0 0 0 .8-1.3L18 14.6v-4.1a6 6 0 0 0-4-5.6v-.4a2 2 0 0 0-2-2zm-2 17a2 2 0 0 0 4 0z"/></svg>', tr('Bildirim Geçmişi'), tr('Son bildirimleri gör; konumu olanlara tıklayıp kamerayı oraya götür.'), () => this._toggleToastLog());
