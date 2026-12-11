@@ -942,6 +942,9 @@ export class Renderer {
     const t = this.terrain; if (!t || !r || !this._seat) return;
     const N = this.N, W = N + 1, H = this._heights, pos = t.geometry.attributes.position, nrm = t.geometry.attributes.normal;
     const x0 = Math.max(0, r.x0 - 1), z0 = Math.max(0, r.z0 - 1), x1 = Math.min(N, r.x1 + 1), z1 = Math.min(N, r.z1 + 1);
+    // (2026-12-11) the view keeps its own coast-smoothed copy of the heights: take the sim's new ground (a building's
+    //  level pad) into it first, or the patch redrew the old slope and the pad never showed; the shore keeps its smoothing
+    { const S = this.game && this.game.map && this.game.map.heights; if (S && S !== H) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * W + x; if (S[i] > -0.05) H[i] = S[i]; } }
     const h = (x, z) => H[clamp(z, 0, N) * W + clamp(x, 0, N)];
     // (every building asks for its patch and most find the ground as it already is: what really changed is tracked,
     //  so an unchanged patch uploads nothing and re-seats nothing)
