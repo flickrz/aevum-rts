@@ -532,7 +532,7 @@ export class Renderer {
       this._fowVer = g.fogVersion;
       for (let i = 0; i < n; i++) {
         const f = fog ? fog[i] : 2;
-        const target = f === 2 ? 255 : f === 1 ? 66 : 0;   // (owner 2026-12-11: explored-but-unseen ground darker, 112 felt like an open map)
+        const target = f === 2 ? 255 : f === 1 ? 38 : 0;   // (owner 2026-12-11: explored-but-unseen ground darker, 112 felt like an open map)
         cur[i] = target; out[i] = target; prev[i] = f; inAct[i] = 0;
       }
       this._fowActN = 0;
@@ -575,7 +575,7 @@ export class Renderer {
     for (let k = actN - 1; k >= 0; k--) {
       const i = act[k];
       const f = prev[i];
-      const target = f === 2 ? 255 : f === 1 ? 66 : 0;   // (owner 2026-12-11: explored-but-unseen ground darker, 112 felt like an open map)
+      const target = f === 2 ? 255 : f === 1 ? 38 : 0;   // (owner 2026-12-11: explored-but-unseen ground darker, 112 felt like an open map)
       let c = cur[i];
       if (c !== target) {
         const d = target - c;
