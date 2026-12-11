@@ -4,6 +4,20 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.29', date: '2026-12-11', title: 'Gemiler: Menzil, Akıcılık ve Deniz Hissi',
+    players: [],
+    items: [
+      'Savaş gemilerinin menzili artık en az bir kule kadar: kıyıdaki binalara çok daha uzaktan ateş edebiliyorlar.',
+      'Gemilerin etrafındaki tırtıklı menzil halkası kaldırıldı.',
+      'Seçili gemilerin altındaki geniş halka yerine gövdeye yakın, ince ve yumuşak bir ışık halesi geliyor.',
+      'Çok sayıda gemiyle kıyıdaki binalara saldırırken yaşanan takılma giderildi: gemiler artık tüm denizde yol aramıyor, hedefe en yakın suya gidiyor.',
+      'Büyük bir filo tek hedefe saldırırken arkada kalan gemiler öndekileri itip titremek yerine sıralarını bekliyor.',
+      'Gemiler artık suda gerçek gemi gibi hareket ediyor: her gövde kendi dalgasında sallanıyor, dönüşlerde yana yatıyor, hızlanınca burnu kalkıyor, ateş edince geri tepiyor ve yavaşça dönüyor.',
+      'Gemiler bir anda durmuyor ve geri kaymıyor: varış noktasına süzülerek yanaşıyor.',
+      'Kalabalık kara savaşlarında birimlerin birbirini itme hesabı hızlandı: binlerce birimli savaşlarda daha az takılma.',
+    ],
+  },
+  {
     v: '0.9.28', date: '2026-12-11', title: 'Akıcı Mesajlaşma ve Kamera Sıfırlama',
     players: ['MAtalay83'],
     items: [
