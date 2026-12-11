@@ -595,6 +595,22 @@ export class Game {
         if (t < FMIN) for (let k = 0; k < t; k++) tiles[q[k]] = grassV[q[k]];
       }
     }
+    // (owner 2026-12-11: "dümdüz bir şey istemiyorum") rolling land: after the tiles are set, open land gets hills and
+    // dips (broad swells plus smaller knolls), never on water, coast or rock and fading out around the town grounds, so
+    // the tile layout and every start stay as they were; only the ground itself is no longer a table
+    {
+      const RA = { plains: 1.6, river: 1.4, highlands: 1.2, continent: 1.5, inlandsea: 1.4, islands: 1.1 }[mt] || 1.3, RV = 0.55 + hsh(seed, 1401, 77) * 1.0, RF = 2.0 + hsh(seed, 1403, 79) * 3.0, KF = 7 + hsh(seed, 1405, 81) * 8;   // (every seed its own land: height, size and count of the swells)
+      const land = (tx, tz) => { if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false; const t = tiles[tz * N + tx]; return t !== 3 && t !== 4 && t !== 5; };
+      for (let vz = 1; vz < N; vz++) for (let vx = 1; vx < N; vx++) {
+        let ok = true; for (let dz = -3; dz <= 2 && ok; dz++) for (let dx = -3; dx <= 2 && ok; dx++) ok = land(vx + dx, vz + dz);
+        if (!ok) continue;
+        let cw = 1; for (const sp of live) { const d = dhypot(vx - sp[0], vz - sp[1]); if (d < 30) cw = Math.min(cw, sstep(16, 30, d)); }
+        if (cw <= 0) continue;
+        const broad = fbm(vx / N * RF + 1200, vz / N * RF + 1200, seed + 21), knoll = fbm(vx / N * KF + 1300, vz / N * KF + 1300, seed + 22);
+        const r = Math.max(0, broad - 0.4) * 5.5 * RA * RV + Math.max(0, knoll - 0.55) * 2.6;
+        const i = vz * V + vx; heights[i] = Math.min(5.2, heights[i] + r * cw);
+      }
+    }
     // players
     const sr = cfg.sandbox ? { food: 99999, wood: 99999, stone: 99999, gold: 99999 } : cfg.startRes === 'low' ? { food: 200, wood: 200, stone: 100, gold: 0 } : cfg.startRes === 'high' ? { food: 900, wood: 900, stone: 450, gold: 300 } : { food: 300, wood: 300, stone: 150, gold: 100 };
     for (let i = 0; i < np; i++) {

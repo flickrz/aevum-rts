@@ -698,7 +698,7 @@ export class Renderer {
       const s0 = 2 + vnoise(x * 0.035 + 23, z * 0.035 + 61) * 14 + vnoise(x * 0.11 + 7, z * 0.11 + 2) * 6;
       const rise = clamp((d - s0) / 34, 0, 1), foot = rise * rise * (3 - 2 * rise);
       const top = 2.6 + n1 * 6.5 + n2 * 1.6 + Math.min(1, Math.max(0, (d - 20) / 24)) * 2.5;
-      const far = Math.min(1, Math.max(0, (d - 34) / 90)), mtn = far * far * (vnoise(x * 0.011 + 71, z * 0.011 + 13) * 22 + vnoise(x * 0.034 + 5, z * 0.034 + 41) * 7);
+      const far = Math.min(1, Math.max(0, (d - 22) / 70)), mtn = far * (0.4 + far * 0.6) * (vnoise(x * 0.011 + 71, z * 0.011 + 13) * 30 + vnoise(x * 0.034 + 5, z * 0.034 + 41) * 10 + Math.pow(vnoise(x * 0.02 + 9, z * 0.02 + 3), 3) * 18);
       const roll = (n2 - 0.5) * 0.5 * Math.min(1, d / 6);
       if (e < 0) return e;
       // near water that runs on outward, the land stays low (river banks, a coast), not a wall
