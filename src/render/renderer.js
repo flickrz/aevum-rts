@@ -199,10 +199,10 @@ void main(){
   vec2 fo = max(-uv, uv - 1.0);   // outside the map: daylight within a few tiles, like the border hills
   fw = mix(fw, 1.0, smoothstep(0.5, 7.0, max(max(fo.x, fo.y), 0.0) * uMapSize));
   col *= mix(0.05, 1.0, fw);
-  col *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
+  col *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

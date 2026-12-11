@@ -269,46 +269,84 @@ function riverPath(W, S, wiggle) {
   return best;
 }
 
-// Green Valley: rolling grassland in a ring of rounded mountains, a meandering river with fords, lakes, many woods
-// of every size, meadows and rocky knolls - built on 0 A.D.'s recipes
-export function scriptValley({ N, V, seed, starts, heights, tiles }) {
-  const B = 96, W = new World(N, B, seed + 7001, 1.0, 0), M = W.M, rnd = W.rnd; W.base = 1.0;
+// What each map type is built from; every other choice is rolled per game (the mood below)
+const LAYOUT = {
+  river: { river: 1, mt: [1, 3] },
+  valley: { river: 1, mt: [3, 5], hill: 1.4 },
+  continent: { sea: 'out', mt: [1, 3] },
+  inlandsea: { sea: 'in', mt: [1, 3] },
+  islands: { sea: 'all', mt: [0, 2] },
+  highlands: { mt: [4, 7], hill: 1.8, lakes: 2, riverP: 0.3 },
+  plains: { mt: [0, 1], hill: 0.5, lakes: 1, riverP: 0.4 },
+};
+
+// Every map type on 0 A.D.'s recipes: a layout of water (river, inner sea, ocean round a continent, islands), then
+// mountains, hills, bumps, lakes and woods - how many, how big, how high all rolled per game, so no two games
+// look alike. The world runs on 96 tiles past the edge with the same recipes.
+export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
+  const L = LAYOUT[type] || LAYOUT.river, B = 96, ocean = L.sea === 'all' || L.sea === 'out';
+  const W = new World(N, B, seed + 7001 + type.length * 131, ocean ? -1.3 : 1.0, ocean ? 4 : 0), M = W.M, rnd = W.rnd; W.base = 1.0;
+  const R = (a, b) => a + rnd() * (b - a), RI = (a, b) => a + ((rnd() * (b - a + 1)) | 0), PI = 3.14159265;
+  // the mood of this game
+  const hillK = (L.hill || 1) * R(0.4, 1.9), woodK = R(0.35, 1.7), bigWoods = rnd() < 0.35, ringK = R(0.4, 1.6), ringH = R(8, 19);
   const S = starts.map(s => [s[0] + B, s[1] + B]);
   const anyW = () => [2 + rnd() * (M - 4), 2 + rnd() * (M - 4)];
   const anyOut = () => { for (let k = 0; k < 20; k++) { const p = anyW(); if (p[0] < B - 4 || p[1] < B - 4 || p[0] > B + N + 4 || p[1] > B + N + 4) return p; } return null; };
   const anyIn = () => [B + 4 + rnd() * (N - 8), B + 4 + rnd() * (N - 8)];
-  for (const s of S) W.mark(W.clump(s[0], s[1], 3.1416 * 19 * 19, 1, 1), 'player');
+  for (const s of S) W.mark(W.clump(s[0], s[1], PI * 19 * 19, 1, 1), 'player');
+  const LAND = { h: 1.0, blend: 5, t: 0, layers: [[2, 2]], cls: 'land' };
 
-  // river: carved with the smooth painter (soft banks), a sand strip at the waterline, fords inside the map
-  const path = riverPath(W, S, 0.32), line = new Uint8Array(M * M);
-  for (const [x, z] of path) line[(z | 0) * M + (x | 0)] = 1;
-  const D = distField(M, line), wv = 2.2 + rnd() * 1.4, rc = [], vc = [];
-  for (let k = 0; k < M * M; k++) { if (D[k] <= wv) rc.push(k); if (D[k] <= wv + 7) vc.push(k); }
-  W.paint(vc, { h: 0.7, blend: 6 });
-  W.paint(rc, { h: -1.0, blend: 2, t: 4, layers: [[2, 1]], cls: 'water' });
-  { let last = -99; path.forEach(([x, z], i) => { if (i - last < 32 || x < B + 4 || z < B + 4 || x > B + N - 4 || z > B + N - 4) return; last = i; W.paint(W.clump(x, z, 3.1416 * (wv + 2) * (wv + 2), 0.8, 1).filter(k => W.t[k] === 4 || W.t[k] === 2), { t: 3, h: -0.15, blend: 1 }); }); }
+  // water layout
+  if (L.sea === 'all') {
+    for (const s of S) { const r = R(30, 40); W.paint(W.clump(s[0], s[1], PI * r * r, 0.6, 0.5), LAND); }
+    W.areas(RI(4, 8) + Math.round(M * M / 16000), 900, anyW, () => R(120, 1100), 0.55, 0.5, LAND, { player: 34, land: 7 }, []);
+  } else if (L.sea === 'out') {
+    const r = N * R(0.55, 0.66); W.paint(W.clump(M / 2, M / 2, PI * r * r, R(0.4, 0.7), 0.5), LAND);
+    for (const s of S) W.paint(W.clump(s[0], s[1], PI * 30 * 30, 0.7, 0.5), LAND);
+    W.areas(RI(2, 6), 600, anyOut, () => R(800, 4000), 0.5, 0.5, LAND, { land: 12 }, []);
+  } else if (L.sea === 'in') {
+    const r = N * R(0.2, 0.3), D = W.distTo('player');
+    W.paint(W.clump(M / 2 + R(-8, 8), M / 2 + R(-8, 8), PI * r * r, R(0.4, 0.7), 0.5).filter(k => D[k] > 16), { h: -1.3, blend: 4, t: 4, layers: [[2, 1], [3, 2]], cls: 'water' });
+    if (rnd() < 0.5) W.areas(RI(1, 3), 200, () => [M / 2 + R(-r / 2, r / 2), M / 2 + R(-r / 2, r / 2)], () => R(30, 150), 0.6, 0.5, LAND, {}, ['water']);
+  }
+  const water = () => { const c = []; for (let k = 0; k < M * M; k++) if (W.t[k] === 3 || W.t[k] === 4) c.push(k); W.mark(c, 'water'); };
+  water();
+  const rivers = L.river || rnd() < (L.riverP || 0) ? 1 + (rnd() < 0.35 ? 1 : 0) : 0;
+  for (let i = 0; i < rivers; i++) {
+    const path = riverPath(W, S, R(0.15, 0.5)), line = new Uint8Array(M * M);
+    for (const [x, z] of path) line[(z | 0) * M + (x | 0)] = 1;
+    const D = distField(M, line), wv = (i ? 0.6 : 1) * R(1.6, 4), rc = [], vc = [];
+    for (let k = 0; k < M * M; k++) { if (D[k] <= wv) rc.push(k); if (D[k] <= wv + 7) vc.push(k); }
+    W.paint(vc.filter(k => W.t[k] !== 4), { h: 0.7, blend: 6 });
+    W.paint(rc, { h: -1.0, blend: 2, t: 4, layers: [[2, 1]], cls: 'water' });
+    let last = -99; path.forEach(([x, z], j) => { if (j - last < 30 || x < B + 4 || z < B + 4 || x > B + N - 4 || z > B + N - 4) return; last = j; W.paint(W.clump(x, z, PI * (wv + 2) * (wv + 2), 0.8, 1).filter(k => W.t[k] === 4 || W.t[k] === 2), { t: 3, h: -0.15, blend: 1 }); });
+  }
 
-  // mountains: a few inside (away from towns and river), a ring of them beyond the edge
-  for (let i = 0, n = 2 + ((rnd() * 3) | 0), t = 0; i < n && t < 200; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], 6 + rnd() * 3, 2, 6, 10 + ((rnd() * 8) | 0), { player: 28, water: 12, mountain: 16 })) i++; }
-  for (let i = 0, n = Math.round(M * M / 5000), t = 0; i < n && t < 600; t++) { const p = anyOut(); if (p && mountain(W, p[0], p[1], 9 + rnd() * 6, 3, 10, 14 + ((rnd() * 14) | 0), { water: 10, mountain: 6 })) i++; }
+  // mountains inside (rolled count and height) and a ring of them beyond the edge
+  const [m0, m1] = L.mt || [1, 3], mh = R(5, 9) * (type === 'highlands' ? 1.3 : 1);
+  for (let i = 0, n = RI(m0, m1), t = 0; i < n && t < 250; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], mh * R(0.8, 1.2), 2, RI(4, 7), RI(8, 20), { player: 28, water: 10, mountain: 16 })) i++; }
+  for (let i = 0, n = Math.round(M * M / 5000 * ringK), t = 0; i < n && t < 700; t++) { const p = anyOut(); if (p && mountain(W, p[0], p[1], ringH * R(0.7, 1.2), 3, RI(7, 12), RI(12, 30), { water: 8, mountain: 5 })) i++; }
   for (let k = 0; k < M * M; k++) if (W.h[k] > 4.2 && W.c('mountain')[k]) W.t[k] = 5;
 
-  // hills (rounded, walkable) and bumps everywhere: the land rolls
-  W.areas(Math.round(M * M / 3500), Math.round(M * M / 100), anyW, null, 0, 0, { chain: [2, 6, 10, 12], add: 1.4, blend: 6, rand: 0.3, cls: 'hill' }, { water: 8, player: 20, mountain: 2 }, []);
-  W.areas(Math.round(M * M / 450), Math.round(M * M / 60), anyW, null, 0, 0, { chain: [1, 5, 2, 4], add: 0.45, blend: 2 }, { water: 3, player: 15 }, []);
+  // the land rolls: hills and bumps, as much as this game's mood says
+  W.areas(Math.round(M * M / 3500 * Math.min(2, hillK)), Math.round(M * M / 100), anyW, null, 0, 0, { chain: [2, 6, 10, 12], add: 0.8 + hillK * 0.5, blend: 6, rand: 0.3, cls: 'hill' }, { water: 8, player: 20, mountain: 2 }, []);
+  W.areas(Math.round(M * M / 450), Math.round(M * M / 60), anyW, null, 0, 0, { chain: [1, 5, 2, 4], add: 0.25 + hillK * 0.2, blend: 2 }, { water: 3, player: 15 }, []);
+  if (L.sea !== 'all') W.areas((L.lakes || 0) + RI(0, 2) + Math.round(M * M / 30000), 800, anyW, () => R(50, 300), 0.55, 0.6, { t: 4, h: -0.9, blend: 3, layers: [[2, 1], [3, 1]], cls: 'water' }, { water: 14, player: 24, mountain: 4 }, ['land'].filter(() => ocean));
 
-  // lakes
-  W.areas(1 + ((rnd() * 2) | 0) + Math.round(M * M / 25000), 800, anyW, () => 60 + rnd() * 220, 0.55, 0.6, { t: 4, h: -0.9, blend: 3, layers: [[2, 1], [3, 1]], cls: 'water' }, { water: 14, player: 24, mountain: 4 }, []);
+  // woods: great forests some games, scattered groves others
+  if (bigWoods) W.areas(RI(2, 5), 800, anyW, () => R(300, 900), 0.4, 0.5, { t: 6, cls: 'forest' }, { water: 3, player: 22, forest: 6, mountain: 1 }, []);
+  W.areas(Math.round(M * M / 700 * woodK), Math.round(M * M / 20), anyW, () => 15 + rnd() * 120 * woodK, 0.45, 0.5, { t: 6, cls: 'forest' }, { water: 2.5, player: 19, forest: 4, mountain: 1 }, []);
+  W.areas(Math.round(M * M / 900 * woodK), Math.round(M * M / 20), anyW, () => 6 + rnd() * 20, 0.5, 0.5, { t: 6, cls: 'forest' }, { water: 2, player: 19, forest: 2, mountain: 1 }, []);
 
-  // ground: meadow patches and dry heath (grass shades), then woods of every size
-  W.areas(Math.round(M * M / 700), Math.round(M * M / 20), anyW, () => 15 + rnd() * 120, 0.45, 0.5, { t: 6, cls: 'forest' }, { water: 2.5, player: 19, forest: 4, mountain: 1 }, []);
-  W.areas(Math.round(M * M / 900), Math.round(M * M / 20), anyW, () => 6 + rnd() * 20, 0.5, 0.5, { t: 6, cls: 'forest' }, { water: 2, player: 19, forest: 2, mountain: 1 }, []);
+  // what sits too low is shore water, what sits deep is deep water
+  for (let k = 0; k < M * M; k++) { if (W.t[k] === 5) continue; if (W.h[k] < -0.75) W.t[k] = 4; else if (W.h[k] < -0.3) W.t[k] = 3; else if (W.t[k] === 4) W.t[k] = 3; }
 
   // town grounds: flat and open within 14, easing into the land up to 22
   for (const s of S) for (let z = Math.floor(s[1] - 23); z < s[1] + 23; z++) for (let x = Math.floor(s[0] - 23); x < s[0] + 23; x++) {
     const k = z * M + x, d = dhypot(x + 0.5 - s[0], z + 0.5 - s[1]); if (d > 22) continue;
     if (d < 14 && W.t[k] !== 0) W.t[k] = 0;
     let t = Math.max(0, Math.min(1, (d - 13) / 9)); t = t * t * (3 - 2 * t); W.h[k] = 1.0 + (W.h[k] - 1.0) * t;
+    if (d >= 14 && W.h[k] > -0.3 && (W.t[k] === 3 || W.t[k] === 4)) W.t[k] = 2;
   }
   const hv = vertices(W), MV = M + 1;
   for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) heights[vz * V + vx] = hv[(vz + B) * MV + vx + B];

@@ -2,7 +2,7 @@
 import { AGES, RES, UNITS, BUILDINGS, TECHS, PLAYER_COLORS, FARM_SLOTS } from '../data.js';
 import { tr } from '../i18n.js';
 import { dsin, dcos, datan2, dhypot, sq } from './dmath.js';
-import { scriptNile, scriptValley } from './mapscript.js';
+import { scriptNile, scriptLand } from './mapscript.js';
 // big farm: cells (x, z) of its 3x3 grid, ring order around the granary (1, 1); food / s of a farmer while his plot is ripe
 export const FARM_CELLS = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
 const FARM_RATE = 16 / 9 * 0.85;
@@ -480,7 +480,8 @@ export class Game {
     // (owner 2026-12-11: towns must not always sit in the same corners) script maps place single-player towns as
     // 0 A.D. does (playerPlacementCircle): on a circle round the centre, turned by a seeded angle, its radius and
     // each town's spot nudged a little - opponents still face each other across the map
-    if (!cfg.tutorial && (mt === 'nile' || mt === 'valley') && !(cp && !cfg.spFfa)) {
+    const useScript = !cfg.tutorial;   // every map type is built by the new map scripts (src/sim/mapscript.js)
+    if (useScript && !(cp && !cfg.spFfa)) {
       const a0 = hsh(seed, 3101, 7) * 6.2832, rr = N * (0.29 + hsh(seed, 3103, 7) * 0.08), order = [0, 2, 1, 3];
       for (let i = 0; i < 4; i++) {
         const an = a0 + order[i] * 1.5708 + (hsh(seed, 3110 + i, 7) - 0.5) * 0.5, r = rr * (0.9 + hsh(seed, 3120 + i, 7) * 0.2);
@@ -512,7 +513,7 @@ export class Game {
     // rivers crossing at any angle and winding, mountain ranges with passes, lakes. The start grounds are flattened
     // afterwards as before and _mapConnect still links every start, so no one is boxed in.
     const FX = [];
-    if (mt !== 'islands' && mt !== 'nile' && !cfg.tutorial) {   // (the tutorial keeps its fixed map)
+    if (!useScript && mt !== 'islands' && !cfg.tutorial) {   // (the tutorial keeps its fixed map)
       const fr = (k) => hsh(seed, 2100 + k, 97);
       const nRiv = (riv ? 0 : (fr(1) < 0.55 ? 1 : 0)) + (fr(2) < 0.3 ? 1 : 0);
       for (let k = 0; k < nRiv; k++) { const ang = fr(10 + k) * Math.PI, off = (fr(20 + k) - 0.5) * N * 0.5; FX.push({ t: 'r', cx: dcos(ang), cz: dsin(ang), off, amp: N * (0.04 + fr(30 + k) * 0.08), fq: 0.02 + fr(40 + k) * 0.04, ph: fr(50 + k) * 6.28, w: 1.8 + fr(60 + k) * 1.6 }); }
@@ -529,7 +530,7 @@ export class Game {
     const dr0 = (dv, w) => (dv - w) / 2.5;
     const fxLine = (F, vx, vz) => { const px = vx - H, pz = vz - H, u = px * F.cx + pz * F.cz, v = -px * F.cz + pz * F.cx - F.off; return [u, v - dsin(u * F.fq + F.ph) * F.amp - dsin(u * F.fq * 2.3 + F.ph * 1.7) * F.amp * 0.35]; };
     // map scripts build the whole landscape themselves (src/sim/mapscript.js); the old noise terrain is skipped
-    const SCR = cfg.tutorial ? null : mt === 'nile' ? scriptNile : mt === 'valley' ? scriptValley : null;
+    const SCR = !useScript ? null : mt === 'nile' ? scriptNile : (o) => scriptLand(mt, o);
     if (!SCR) for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
       let h = P.base + fbm(vx / N * 5, vz / N * 5, seed) * P.amp;
       const m = fbm(vx / N * 3 + 50, vz / N * 3 + 50, seed + 1);
