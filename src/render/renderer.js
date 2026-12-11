@@ -144,6 +144,35 @@ function makeDetailTexture() {
 
 // (owner 2026-12-11 style trial: "turuncu toprak dokusunu texture ile çözelim") a tileable painted soil: ochre ground,
 // big soft light/dark clouds, brush dabs, clumps of darker earth, pebbles and a few dry grass strands
+// (owner 2026-12-11: broadleaf trees as detailed as the pine, made in code) a painted leaf-cluster texture: many small
+// leaves in light greys on transparent (the climate's leaf colour tints it), drawn on crossed cards
+function makeLeafTexture() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), R = Math.random;
+  for (let i = 0; i < 520; i++) {
+    const a = R() * Math.PI * 2, d = Math.sqrt(R()) * S * 0.42, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d * 0.9;
+    const v = 150 + (R() * 105 | 0) - (d / (S * 0.42)) * 50 + (y < S / 2 ? 25 : -10);
+    g.save(); g.translate(x, y); g.rotate(R() * Math.PI * 2);
+    g.fillStyle = 'rgb(' + Math.min(255, v) + ',' + Math.min(255, v) + ',' + Math.min(255, v) + ')';
+    g.beginPath(); g.ellipse(0, 0, 9 + R() * 5, 4 + R() * 2.5, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.stroke();
+    g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// crown of leaf cards: per cluster [x, y, z, r] two crossed upright cards and one flat card (seen from the RTS camera)
+function leafCards(clusters) {
+  const gs = [];
+  clusters.forEach(([x, y, z, r], i) => {
+    const a = i * 1.7;
+    gs.push(new THREE.PlaneGeometry(r * 2, r * 2).rotateY(a).translate(x, y, z));
+    gs.push(new THREE.PlaneGeometry(r * 2, r * 2).rotateY(a + Math.PI / 2).translate(x, y, z));
+    gs.push(new THREE.PlaneGeometry(r * 2.1, r * 2.1).rotateX(-Math.PI / 2).rotateY(a).translate(x, y + r * 0.15, z));
+  });
+  return gs;
+}
+
 function makeDryTexture() {
   // (owner 2026-12-11, third reference) a calm terracotta: almost flat, faint soft horizontal streaks and a fine grain
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
@@ -1155,39 +1184,25 @@ export class Renderer {
     const leafMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { sway: 0.03, hide: true });
     // (owner 2026-12-11: another kind of broadleaf instead of the single round ball) an oak-like tree: a taller trunk
     // with two branch stubs and a wide, lumpy crown of a flattened core and five lobes around and above it
-    const bLeafMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }), { sway: 0.03, hide: true });   // (smooth, soft lobes)
+    const leafTex = (this._leafTex = this._leafTex || makeLeafTexture());
+    const bLeafMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide }), { sway: 0.03, hide: true });
+    const bLeafDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });   // (leaf-shaped shadows, not squares)
     const bTrunk = mergeGeometries([
       new THREE.CylinderGeometry(0.07, 0.13, 1.15, 6).translate(0, 0.575, 0),
       new THREE.CylinderGeometry(0.03, 0.05, 0.5, 5).rotateZ(0.9).translate(0.2, 1.05, 0),
       new THREE.CylinderGeometry(0.03, 0.05, 0.45, 5).rotateZ(-0.8).rotateY(2.2).translate(-0.12, 1.0, 0.14),
     ]);
-    const bLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.55, 1).scale(1.15, 0.7, 1.05).translate(0, 1.45, 0),
-      new THREE.IcosahedronGeometry(0.34, 1).translate(0.45, 1.3, 0.1),
-      new THREE.IcosahedronGeometry(0.32, 1).translate(-0.38, 1.32, 0.28),
-      new THREE.IcosahedronGeometry(0.3, 1).translate(-0.12, 1.28, -0.44),
-      new THREE.IcosahedronGeometry(0.36, 1).translate(0.12, 1.85, 0.05),
-      new THREE.IcosahedronGeometry(0.28, 1).translate(-0.3, 1.75, -0.1),
-    ]);
+    const bLeaf = this._foliageGeo(leafCards([[0, 1.5, 0, 0.55], [0.42, 1.32, 0.12, 0.42], [-0.4, 1.34, 0.25, 0.4], [-0.1, 1.3, -0.42, 0.4], [0.15, 1.9, 0.05, 0.45], [-0.3, 1.78, -0.12, 0.36], [0.35, 1.7, -0.3, 0.36], [0.05, 1.15, 0.35, 0.34]]));
     // more kinds of broadleaf on low ground, in stands (owner 2026-12-11: "başka ağaç çeşitleri de yap"):
     // 2 = poplar (tall narrow column of soft lobes), 3 = umbrella tree (thin trunk, wide flat crown)
     const qTrunk = new THREE.CylinderGeometry(0.06, 0.11, 1.0, 6).translate(0, 0.5, 0);
-    const qLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.34, 1).scale(1, 1.5, 1).translate(0, 1.15, 0),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1, 1.6, 1).translate(0.04, 1.75, 0.02),
-      new THREE.IcosahedronGeometry(0.22, 1).scale(1, 1.6, 1).translate(-0.02, 2.3, 0),
-    ]);
+    const qLeaf = this._foliageGeo(leafCards([[0, 1.05, 0, 0.36], [0.06, 1.45, 0.04, 0.34], [-0.05, 1.85, -0.02, 0.32], [0.03, 2.25, 0.03, 0.27], [0, 2.6, 0, 0.2], [0.18, 1.25, -0.1, 0.24], [-0.16, 1.65, 0.1, 0.24]]));
     const uTrunk = mergeGeometries([
       new THREE.CylinderGeometry(0.05, 0.1, 1.3, 6).translate(0, 0.65, 0),
       new THREE.CylinderGeometry(0.025, 0.04, 0.55, 5).rotateZ(1.0).translate(0.22, 1.35, 0),
       new THREE.CylinderGeometry(0.025, 0.04, 0.5, 5).rotateZ(-1.0).rotateY(1.9).translate(-0.08, 1.33, 0.2),
     ]);
-    const uLeaf = this._foliageGeo([
-      new THREE.IcosahedronGeometry(0.6, 1).scale(1.35, 0.38, 1.25).translate(0, 1.6, 0),
-      new THREE.IcosahedronGeometry(0.34, 1).scale(1.3, 0.45, 1.2).translate(0.42, 1.52, -0.18),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1.3, 0.45, 1.2).translate(-0.45, 1.5, 0.2),
-      new THREE.IcosahedronGeometry(0.3, 1).scale(1.2, 0.5, 1.2).translate(0.05, 1.78, 0.05),
-    ]);
+    const uLeaf = this._foliageGeo(leafCards([[0, 1.62, 0, 0.5], [0.5, 1.55, -0.15, 0.42], [-0.5, 1.52, 0.2, 0.42], [0.1, 1.58, 0.5, 0.4], [-0.1, 1.56, -0.5, 0.4], [0.05, 1.78, 0.02, 0.36]]).map((gq) => gq.scale(1, 0.55, 1).translate(0, 0.7, 0)));
     const pTrunk = new THREE.CylinderGeometry(0.07, 0.12, 0.8, 6).translate(0, 0.4, 0);
     const pLeaf = this._foliageGeo([
       new THREE.ConeGeometry(0.58, 1.15, 7).translate(0, 1.15, 0),
@@ -1201,8 +1216,9 @@ export class Renderer {
     const caps = new Map();
     for (const e of list) { const k = keyOf(kindOf(e), e.x, e.z); caps.set(k, (caps.get(k) || 0) + 1); }
     const geos = [[bTrunk, bLeaf], [pTrunk, pLeaf], [qTrunk, qLeaf], [uTrunk, uLeaf]];
-    const mk = (geo, mat, n, cx, cz) => {
+    const mk = (geo, mat, n, cx, cz, depth) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
+      if (depth) m.customDepthMaterial = depth;
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = true;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // (fixed sphere around the chunk: trees only ever shrink or fall inside it)
@@ -1217,7 +1233,7 @@ export class Renderer {
       let tm = this.treeMeshes.get(key);
       if (!tm) {
         const n = (caps.get(key) || 0) + 24, cx = (Math.floor(x / TREE_CHUNK) + 0.5) * TREE_CHUNK, cz = (Math.floor(z / TREE_CHUNK) + 0.5) * TREE_CHUNK;
-        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], kind === 1 ? leafMat : bLeafMat, n, cx, cz), n: 0, cap: n, kind };
+        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], kind === 1 ? leafMat : bLeafMat, n, cx, cz, kind === 1 ? null : bLeafDepth), n: 0, cap: n, kind };
         this._treeLook(tm);   // (a generated tree if its file has loaded already)
         this.treeMeshes.set(key, tm);
       }
