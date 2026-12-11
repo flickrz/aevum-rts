@@ -145,30 +145,18 @@ function makeDetailTexture() {
 // (owner 2026-12-11 style trial: "turuncu toprak dokusunu texture ile çözelim") a tileable painted soil: ochre ground,
 // big soft light/dark clouds, brush dabs, clumps of darker earth, pebbles and a few dry grass strands
 function makeDryTexture() {
-  // (owner 2026-12-11, after his reference: low-poly faceted orange ground with fine flowing hatch lines)
+  // (owner 2026-12-11, third reference) a calm terracotta: almost flat, faint soft horizontal streaks and a fine grain
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), R = Math.random;
-  g.fillStyle = '#b8642e'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#bf7a4b'; g.fillRect(0, 0, S, S);
   const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
-  // facets: a jittered grid cut into triangles, each a slightly different orange (lit and shaded planes)
-  const n = 4, st = S / n, P = [];
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const e = i === 0 || i === n || j === 0 || j === n;
-    P.push([i * st + (e ? 0 : (R() - 0.5) * st * 0.7), j * st + (e ? 0 : (R() - 0.5) * st * 0.7)]); }
-  for (let i = 0; i <= n; i++) { P[n * (n + 1) + i][0] = P[i][0]; } for (let j = 0; j <= n; j++) { P[j * (n + 1) + n][1] = P[j * (n + 1)][1]; }
-  const tri = (p, q, r2) => { const k = R(); const col = k < 0.33 ? [200, 116, 58] : k < 0.66 ? [188, 104, 50] : [172, 92, 44];
-    g.fillStyle = 'rgb(' + col.join(',') + ')'; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(r2[0], r2[1]); g.closePath(); g.fill(); g.strokeStyle = g.fillStyle; g.lineWidth = 1; g.stroke(); };
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const A = P[j * (n + 1) + i], B = P[j * (n + 1) + i + 1], C2 = P[(j + 1) * (n + 1) + i], D = P[(j + 1) * (n + 1) + i + 1];
-    if ((i + j) % 2) { tri(A, B, D); tri(A, D, C2); } else { tri(A, B, C2); tri(B, D, C2); } }
-  // fine flowing hatch: many thin near-parallel wavy lines, lighter and darker
-  const ph = R() * 6.28;
-  for (let k = 0; k < 340; k++) { const y0 = (k / 340) * S, lt = R() < 0.5, amp = 6 + R() * 10;
-    wrap(() => { g.strokeStyle = lt ? 'rgba(240,170,110,0.28)' : 'rgba(120,58,26,0.24)'; g.lineWidth = 0.9; g.beginPath();
-      for (let x = 0; x <= S; x += 8) { const y = y0 + Math.sin(x / S * 6.2832 * 2 + ph + y0 * 0.02) * amp + Math.sin(x / S * 6.2832 * 3 + y0 * 0.05) * amp * 0.4; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
-      g.stroke(); }); }
-  // a few long light streaks along ridges
-  for (let k = 0; k < 14; k++) { const y0 = R() * S, x0 = R() * S, L = 120 + R() * 200, a = (R() - 0.5) * 0.5;
-    wrap(() => { g.save(); g.translate(x0, y0); g.rotate(a); const gr = g.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(255,190,120,0)'); gr.addColorStop(0.5, 'rgba(255,190,120,0.35)'); gr.addColorStop(1, 'rgba(255,190,120,0)');
-      g.strokeStyle = gr; g.lineWidth = 1.5 + R() * 2; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L / 2, (R() - 0.5) * 30, L, 0); g.stroke(); g.restore(); }); }
+  g.filter = 'blur(6px)';
+  for (let k = 0; k < 60; k++) { const x = R() * S, y = R() * S, w = 80 + R() * 220, h = 4 + R() * 12, lt = R() < 0.5;
+    wrap(() => { g.fillStyle = lt ? 'rgba(214,146,98,0.22)' : 'rgba(160,96,60,0.18)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
+  g.filter = 'none';
+  const im = g.getImageData(0, 0, S, S), p = im.data;
+  for (let i = 0; i < p.length; i += 4) { const v = (R() - 0.5) * 10; p[i] += v; p[i + 1] += v; p[i + 2] += v; }
+  g.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -699,7 +687,7 @@ export class Renderer {
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uDryTex = { value: dryTex };
         sh.vertexShader = 'attribute float aDry;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDry = aDry; vDXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 36.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
+        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 24.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
       };
       mat.customProgramCacheKey = () => 'drytex';
     }
