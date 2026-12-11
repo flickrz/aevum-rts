@@ -206,6 +206,7 @@ export function openMessages(ui, peer) {
     peer: null,
     msgs: [],
     pending: null,
+    outbox: [],   // (owner 2026-12-11) messages still being sent in the background, oldest first: {t, text, me, fb}
     threadLoaded: false,
     threadErr: '',
     threadSeq: 0,
@@ -349,8 +350,8 @@ export function openMessages(ui, peer) {
   const renderFooter = () => {
     blockedBar.classList.toggle('hidden', !state.peerBlocked);
     form.classList.toggle('hidden', state.peerBlocked);
-    inp.disabled = state.sending;
-    sendBtn.disabled = state.sending;
+    inp.disabled = false;
+    sendBtn.disabled = false;
   };
 
   state.renderHeader = () => {
@@ -427,12 +428,13 @@ export function openMessages(ui, peer) {
   state.renderMsgs = (forceScroll = false) => {
     const nearEnd = forceScroll || (msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 60);
     msgsEl.textContent = '';
-    if (!state.msgs.length && !state.pending) {
+    const pend = state.peer ? state.outbox.filter((o) => o.fb === state.peer.fb) : [];
+    if (!state.msgs.length && !pend.length) {
       if (!state.threadLoaded) msgsEl.append(waitDots());
       else if (!state.threadErr) msgsEl.append(h('div', 'dm-empty-msgs', tr('Henüz mesaj yok.')));
       return;
     }
-    const items = state.pending ? state.msgs.concat(state.pending) : state.msgs;
+    const items = pend.length ? state.msgs.concat(pend) : state.msgs;
     let prevDay = '';
     for (const m of items) {
       const ts = m.t || 0;
@@ -445,7 +447,7 @@ export function openMessages(ui, peer) {
           msgsEl.append(sep);
         }
       }
-      const isPending = m === state.pending;
+      const isPending = pend.includes(m);
       const row = h('div', 'dm-mrow ' + (m.me ? 'me' : 'them') + (isPending ? ' dm-pending' : ''));
       const bub = h('div', 'dm-bub');
       bub.append(h('span', 'dm-btxt', m.text || ''));
@@ -642,54 +644,61 @@ export function openMessages(ui, peer) {
 
   form.onsubmit = (ev) => {
     ev.preventDefault();
-    if (state.sending || !state.peer || state.peerBlocked) return;
+    if (!state.peer || state.peerBlocked) return;
     const raw = inp.value.replace(/\s+/g, ' ').trim();
     if (!raw) return;
     const text = raw.slice(0, MAX_LEN);
     const target = { ...state.peer };
 
-    withBusy(sendBtn, async () => {
-      sayChatErr('');
-      state.sending = true;
-      state.pending = { t: Date.now(), text, me: true };
-      inp.value = '';
-      renderFooter();
-      state.renderMsgs(true);
-      try {
-        const sent = await cloud.dmSend(target.fb, text, { name: target.name, av: target.av });
-        if (!alive()) return;
-        state.pending = null;
-        const msg = (sent && typeof sent === 'object')
-          ? { t: sent.t || Date.now(), text: sent.text != null ? sent.text : text, me: true }
-          : { t: Date.now(), text, me: true };
-        if (state.peer && state.peer.fb === target.fb) {
-          state.msgs.push(msg);
-          state.threadLoaded = true;
-          state.threadErr = '';
-          state.renderMsgs(true);
-        }
-        state.upsertThread(target, msg, false);
-        state.renderList();
-        state.loadList({ quiet: true });
-      } catch (e) {
-        if (!alive()) return;
-        state.pending = null;
-        if (state.peer && state.peer.fb === target.fb) {
-          if (!inp.value) inp.value = text;
-          sayChatErr(errText(e));
-          state.renderMsgs(false);
-        } else {
-          // (review 2026-12-04) the player moved to another conversation while it was sending: still say it failed
-          safe(() => ui && ui.toast && ui.toast(tr('Mesaj gönderilemedi.') + ' ' + (pn(target.name) || '') + ': ' + clipToast(text, 40), 'warn'));
-        }
-      } finally {
-        if (alive()) {
-          state.sending = false;
-          renderFooter();
-          if (!state.peerBlocked) safe(() => inp.focus());
+    // (owner 2026-12-11: "mesaj hemen gitsin, akıcı bir şekilde yazmaya devam edebilelim") the message shows at once as
+    // pending and is sent in the background, one after another in order; the box stays free to type the next one
+    sayChatErr('');
+    state.outbox.push({ t: Date.now(), text, me: true, fb: target.fb, target });
+    inp.value = '';
+    state.renderMsgs(true);
+    safe(() => inp.focus());
+    drain();
+  };
+
+  const drain = async () => {
+    if (state.sending) return;
+    state.sending = true;
+    try {
+      while (state.outbox.length && alive()) {
+        const o = state.outbox[0], target = o.target, text = o.text;
+        try {
+          const sent = await cloud.dmSend(target.fb, text, { name: target.name, av: target.av });
+          if (!alive()) return;
+          state.outbox.shift();
+          const msg = (sent && typeof sent === 'object')
+            ? { t: sent.t || Date.now(), text: sent.text != null ? sent.text : text, me: true }
+            : { t: Date.now(), text, me: true };
+          if (state.peer && state.peer.fb === target.fb) {
+            state.msgs.push(msg);
+            state.threadLoaded = true;
+            state.threadErr = '';
+            state.renderMsgs(false);
+          }
+          state.upsertThread(target, msg, false);
+          state.renderList();
+        } catch (e) {
+          if (!alive()) return;
+          // this one and the ones queued after it for the same player failed: give the text back to the box (if it is empty)
+          const failed = state.outbox.filter((x) => x.fb === target.fb);
+          state.outbox = state.outbox.filter((x) => x.fb !== target.fb);
+          if (state.peer && state.peer.fb === target.fb) {
+            if (!inp.value) inp.value = failed.map((x) => x.text).join(' ').slice(0, MAX_LEN);
+            sayChatErr(errText(e));
+            state.renderMsgs(false);
+          } else {
+            safe(() => ui && ui.toast && ui.toast(tr('Mesaj gönderilemedi.') + ' ' + (pn(target.name) || '') + ': ' + clipToast(text, 40), 'warn'));
+          }
         }
       }
-    });
+      if (alive()) state.loadList({ quiet: true });
+    } finally {
+      state.sending = false;
+    }
   };
 
   state.renderList();
