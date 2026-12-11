@@ -1794,7 +1794,7 @@ export class Renderer {
     mesh.renderOrder = 30;
     this.scene.add(mesh);
     // (owner 2026-12-11: a new click replaces the last plain marker, so quick clicks never stack two rings)
-    if (!(radius > 0)) for (let i = this._markers.length - 1; i >= 0; i--) { const o = this._markers[i]; if (!(o.r > 0) && o.t < 0.9) o.t = Math.max(o.t, 0.9); }
+    if (!(radius > 0)) for (let i = this._markers.length - 1; i >= 0; i--) { const o = this._markers[i]; if (!(o.r > 0)) { this.scene.remove(o.mesh); o.mesh.material.dispose(); this._markers.splice(i, 1); } }
     mesh.scale.set(0.55, 1, 0.55); mesh.material.opacity = 0;
     this._markers.push({ mesh, t: 0, r: radius });
     if (this._markers.length > 24) { const m = this._markers.shift(); this.scene.remove(m.mesh); m.mesh.material.dispose(); }
