@@ -492,6 +492,21 @@ export class Game {
       out.sort((a, b) => b - a); const thr = out[Math.max(0, Math.min(out.length - 1, Math.round(V * V * 0.36) - (V * V - out.length)))] ?? 9;
       return (vx, vz) => 1 - sstep(thr - 0.03, thr + 0.03, iq[vz * V + vx]);
     })();
+    // (owner 2026-12-11: "çık şu eski harita mantığından") every game draws its own mix of landforms from the seed:
+    // rivers crossing at any angle and winding, mountain ranges with passes, lakes. The start grounds are flattened
+    // afterwards as before and _mapConnect still links every start, so no one is boxed in.
+    const FX = [];
+    if (mt !== 'islands' && !cfg.tutorial) {   // (the tutorial keeps its fixed map)
+      const fr = (k) => hsh(seed, 2100 + k, 97);
+      const nRiv = (riv ? 0 : (fr(1) < 0.55 ? 1 : 0)) + (fr(2) < 0.3 ? 1 : 0);
+      for (let k = 0; k < nRiv; k++) { const ang = fr(10 + k) * Math.PI, off = (fr(20 + k) - 0.5) * N * 0.5; FX.push({ t: 'r', cx: dcos(ang), cz: dsin(ang), off, amp: N * (0.04 + fr(30 + k) * 0.08), fq: 0.02 + fr(40 + k) * 0.04, ph: fr(50 + k) * 6.28, w: 1.8 + fr(60 + k) * 1.6 }); }
+      const nRange = fr(3) < 0.65 ? 1 + (fr(4) < 0.35 ? 1 : 0) : 0;
+      for (let k = 0; k < nRange; k++) { const ang = fr(70 + k) * Math.PI, off = (fr(80 + k) - 0.5) * N * 0.6; FX.push({ t: 'm', cx: dcos(ang), cz: dsin(ang), off, amp: N * (0.03 + fr(90 + k) * 0.06), fq: 0.015 + fr(100 + k) * 0.03, ph: fr(110 + k) * 6.28, w: 5 + fr(120 + k) * 6, ht: 3.5 + fr(130 + k) * 2.5 }); }
+      const nLake = (fr(5) * 4) | 0;
+      for (let k = 0; k < nLake; k++) FX.push({ t: 'l', x: N * (0.15 + fr(140 + k) * 0.7), z: N * (0.15 + fr(150 + k) * 0.7), r: 4 + fr(160 + k) * 9 });
+    }
+    // signed distance across a winding line (u: along it, v: across it)
+    const fxLine = (F, vx, vz) => { const px = vx - H, pz = vz - H, u = px * F.cx + pz * F.cz, v = -px * F.cz + pz * F.cx - F.off; return [u, v - dsin(u * F.fq + F.ph) * F.amp - dsin(u * F.fq * 2.3 + F.ph * 1.7) * F.amp * 0.35]; };
     for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
       let h = P.base + fbm(vx / N * 5, vz / N * 5, seed) * P.amp;
       const m = fbm(vx / N * 3 + 50, vz / N * 3 + 50, seed + 1);
@@ -502,6 +517,11 @@ export class Game {
         const rr = 1 - Math.abs(fbm(vx / N * 3.5 + 700, vz / N * 3.5 + 700, seed + 7) - 0.5) * 2;
         // (2026-11-13: lower, softer ridges with more and wider passes - they stood like walls and boxed starts in)
         if (rr > 0.9) h += Math.min(3.6, (rr - 0.9) * 45) * sstep(0.42, 0.58, vn(vx / N * 8 + 800, vz / N * 8 + 800, seed + 8));
+      }
+      for (const F of FX) {
+        if (F.t === 'm') { const [u, v] = fxLine(F, vx, vz), dv = Math.abs(v); if (dv < F.w) { const pass = sstep(0.38, 0.55, vn(u * 0.03 + 900, F.ph * 10, seed + 31)); const k = 1 - dv / F.w; h += F.ht * k * k * (3 - 2 * k) * pass * (0.7 + vn(vx / N * 14 + 950, vz / N * 14, seed + 33) * 0.6); } }
+        else if (F.t === 'l') { const d = dhypot(vx - F.x, vz - F.z) / F.r + (fbm(vx / N * 9 + 970, vz / N * 9, seed + 35) - 0.5) * 0.6; if (d < 1.4) h = Math.min(h, -0.9 + (h + 0.9) * sstep(0.75, 1.4, d)); }
+        else if (F.t === 'r') { const [u, v] = fxLine(F, vx, vz), dr = Math.abs(v); if (dr < F.w + 2.5) { const ford = ((u + 4000) % 26) < 6; const dep = ford ? -0.15 : -0.9; const t = Math.max(0, (dr - F.w) / 2.5); h = dep + (Math.min(h, 1.2) - dep) * t; } }
       }
       if (P.river) {
         const dr = Math.abs(vx - rx(vz)), w = 2.2;
@@ -598,7 +618,7 @@ export class Game {
     // (owner 2026-12-11: "dümdüz bir şey istemiyorum") rolling land: after the tiles are set, open land gets hills and
     // dips (broad swells plus smaller knolls), never on water, coast or rock and fading out around the town grounds, so
     // the tile layout and every start stay as they were; only the ground itself is no longer a table
-    {
+    if (!cfg.tutorial) {
       const RA = { plains: 1.6, river: 1.4, highlands: 1.2, continent: 1.5, inlandsea: 1.4, islands: 1.1 }[mt] || 1.3, RV = 0.55 + hsh(seed, 1401, 77) * 1.0, RF = 2.0 + hsh(seed, 1403, 79) * 3.0, KF = 7 + hsh(seed, 1405, 81) * 8;   // (every seed its own land: height, size and count of the swells)
       const land = (tx, tz) => { if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false; const t = tiles[tz * N + tx]; return t !== 3 && t !== 4 && t !== 5; };
       for (let vz = 1; vz < N; vz++) for (let vx = 1; vx < N; vx++) {
