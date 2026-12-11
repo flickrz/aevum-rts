@@ -1376,7 +1376,39 @@ export class Renderer {
     const gb = buildChunks(gBk, gGeo, gMat, false, true);
     const fb = buildChunks(fBk, fGeo, fMat, false, false);
     const rb = buildChunks(rBk, rGeo, rMat, true, true);
-    const grass = gb.out, flowers = fb.out, rocks = rb.out;
+    // (owner 2026-12-11) shores only: reeds at the waterline, soft bushes and tall wet grass a little further up,
+    // a few flowers - a lush rim round lakes and rivers; the open land keeps its sparse look
+    const extra = [], extraMeta = [];
+    if (!KD.snowy) {
+      const near = (x, z, rr, f) => { for (let zz = Math.max(0, (z | 0) - rr); zz <= Math.min(N - 1, (z | 0) + rr); zz++) for (let xx = Math.max(0, (x | 0) - rr); xx <= Math.min(N - 1, (x | 0) + rr); xx++) if (f(T[zz * N + xx])) return true; return false; };
+      const isW = (t) => t === 3 || t === 4, cOf = (a) => a.map((c) => new THREE.Color(c)), land = (t) => t === 0 || t === 2 || t === 3;
+      const KINDS = [
+        { n: Math.min(3000, N * N * 0.05 | 0), cols: cOf(KD.blade).map((c) => c.lerp(new THREE.Color(0x7d8a3a), 0.35)), cast: false, sway: 0.35, s: [1.1, 1.8],
+          geo: this._foliageGeo([[0.04, 0.8, 0.03, 0], [0.035, 0.65, -0.04, 0.03], [0.03, 0.9, 0.0, -0.05], [0.035, 0.7, 0.05, 0.05]].map(([w, h, ox, oz]) => new THREE.ConeGeometry(w, h, 3).translate(ox, h / 2, oz))),
+          ok: (t, x, z) => land(t) && near(x, z, 1, isW) },
+        { n: Math.min(900, N * N * 0.015 | 0), cols: cOf(KD.leaf).map((c) => c.multiplyScalar(0.85)), cast: true, sway: 0.12, s: [0.9, 1.6],
+          geo: this._foliageGeo([new THREE.IcosahedronGeometry(0.26, 0).translate(0, 0.2, 0), new THREE.IcosahedronGeometry(0.2, 0).translate(0.22, 0.14, 0.05), new THREE.IcosahedronGeometry(0.18, 0).translate(-0.15, 0.13, 0.17)]),
+          ok: (t, x, z) => land(t) && !near(x, z, 1, isW) && near(x, z, 3, isW) },
+        { n: Math.min(2500, N * N * 0.04 | 0), cols: cOf(KD.blade).map((c) => c.multiplyScalar(0.8)), cast: false, sway: 0.25, s: [1.0, 1.6],
+          geo: this._foliageGeo([0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.045, 0.45, 3).rotateX(Math.PI / 2 - 0.4).translate(0, 0.12, 0.16).rotateY(i * 1.2566))),
+          ok: (t, x, z) => land(t) && near(x, z, 3, isW) },
+      ];
+      for (const K of KINDS) {
+        const bk = new Map(); let c = 0;
+        for (let i = 0; i < K.n * 25 && c < K.n; i++) {
+          const x = rnd() * N, z = rnd() * N, t = T[(z | 0) * N + (x | 0)];
+          if (!K.ok(t, x, z) || (map.blocked && map.blocked[(z | 0) * N + (x | 0)])) continue;
+          const y = this.heightAt(x, z); if (y < -0.12) continue;
+          const sc = K.s[0] + rnd() * (K.s[1] - K.s[0]), rad = 0.2 * sc, sink = -0.03, gy = this.slopeGroundY(x, z, rad) + sink;
+          d.rotation.set(0, rnd() * 6.28, 0); d.position.set(x, gy, z); d.scale.set(sc, sc * (0.8 + rnd() * 0.4), sc); d.updateMatrix();
+          put(bk, x, gy, z, d.matrix.elements, K.cols[(rnd() * K.cols.length) | 0], rad, sink); c++;
+        }
+        const mat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { sway: K.sway, hide: true });
+        const b = buildChunks(bk, K.geo, mat, K.cast, true); extra.push(...b.out); extraMeta.push(...b.metas);
+      }
+    }
+    const grass = gb.out, flowers = fb.out.concat(extra), rocks = rb.out;
+    fb.metas.push(...extraMeta);
     this.decor = { grass, flowers, rocks };
     d.rotation.set(0, 0, 0);
     // tile -> decor instances (packed meshIndex * 2^16 + instance), so buildings / rails can hide what they cover
