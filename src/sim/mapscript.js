@@ -1,7 +1,9 @@
-// Aevum - map scripts (owner 2026-12-11: "her bölüm güzel bir manzara gibi hissettirsin"). A script builds the whole
-// landscape of one map type from scratch, step by step like a random-map script: lay the base ground, run the great
-// river, paint its floodplain, raise dune fields and mesas, drop oases and groves, then clear the town grounds. It
-// writes tile types and vertex heights; the generator then places towns and resources as on every map.
+// Aevum - map scripts (owner 2026-12-11: "çık şu fanustan", every map a real landscape). Modelled on how random-map
+// scripts work in the classic RTS games (0 A.D. rmgen, AoE random map scripts): start from one base ground, then place
+// clumps - lumpy areas grown round a point - and paint each with layered ground types and a smooth height change,
+// keeping each kind of clump a set distance from others (tile classes + avoid constraints).
+// The script builds a world much larger than the playable map (B tiles on every side), so the land beyond the edge is
+// the same landscape running on - the river leaves the map and keeps flowing, the dunes go on - instead of a frame.
 // Part of the simulation: seeded integer RNG and dmath only (no Math.sin/cos/hypot/pow), same map on every client.
 import { dsin, dcos, dhypot } from './dmath.js';
 
@@ -11,150 +13,211 @@ const rngOf = (seed) => {
   return () => { st = (st + 0x6d2b79f5) | 0; let t = Math.imul(st ^ (st >>> 15), 1 | st); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 };
 
-// grow a blob of about `size` tiles from (x, z) onto tiles ok() accepts, picking the frontier at random (lumpy, natural)
-function grow(N, x, z, size, ok, rnd) {
-  const got = [], seen = new Uint8Array(N * N), fr = [];
-  const push = (X, Z) => { if (X < 1 || Z < 1 || X >= N - 1 || Z >= N - 1) return; const k = Z * N + X; if (seen[k] || !ok(X, Z)) return; seen[k] = 1; fr.push(k); };
-  push(x, z);
-  while (fr.length && got.length < size) {
-    const j = (rnd() * fr.length) | 0, k = fr[j]; fr[j] = fr[fr.length - 1]; fr.pop();
-    got.push(k); const X = k % N, Z = (k / N) | 0;
-    push(X + 1, Z); push(X - 1, Z); push(X, Z + 1); push(X, Z - 1);
-  }
-  return got;
-}
-
-// two-pass chamfer distance (in tiles) from every tile where src[k] is set
-function distField(N, src) {
-  const D = new Float32Array(N * N), R2 = 1.4142;
-  for (let k = 0; k < N * N; k++) D[k] = src[k] ? 0 : 1e9;
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const k = z * N + x; let d = D[k];
+// two-pass chamfer distance (tiles) from every cell where src[k] is set
+function distField(M, src) {
+  const D = new Float32Array(M * M), R2 = 1.4142;
+  for (let k = 0; k < M * M; k++) D[k] = src[k] ? 0 : 1e9;
+  for (let z = 0; z < M; z++) for (let x = 0; x < M; x++) {
+    const k = z * M + x; let d = D[k];
     if (x > 0) d = Math.min(d, D[k - 1] + 1);
-    if (z > 0) { d = Math.min(d, D[k - N] + 1); if (x > 0) d = Math.min(d, D[k - N - 1] + R2); if (x < N - 1) d = Math.min(d, D[k - N + 1] + R2); }
+    if (z > 0) { d = Math.min(d, D[k - M] + 1); if (x > 0) d = Math.min(d, D[k - M - 1] + R2); if (x < M - 1) d = Math.min(d, D[k - M + 1] + R2); }
     D[k] = d;
   }
-  for (let z = N - 1; z >= 0; z--) for (let x = N - 1; x >= 0; x--) {
-    const k = z * N + x; let d = D[k];
-    if (x < N - 1) d = Math.min(d, D[k + 1] + 1);
-    if (z < N - 1) { d = Math.min(d, D[k + N] + 1); if (x < N - 1) d = Math.min(d, D[k + N + 1] + R2); if (x > 0) d = Math.min(d, D[k + N - 1] + R2); }
+  for (let z = M - 1; z >= 0; z--) for (let x = M - 1; x >= 0; x--) {
+    const k = z * M + x; let d = D[k];
+    if (x < M - 1) d = Math.min(d, D[k + 1] + 1);
+    if (z < M - 1) { d = Math.min(d, D[k + M] + 1); if (x < M - 1) d = Math.min(d, D[k + M + 1] + R2); if (x > 0) d = Math.min(d, D[k + M - 1] + R2); }
     D[k] = d;
   }
   return D;
 }
 
-// tile heights -> vertex heights (a vertex next to water takes the lowest, so shores stay under the waterline)
-function toVertices(N, V, TH, TT, heights) {
-  for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
-    let s = 0, n = 0, lo = 9, wet = false;
+// the little rmgen: a world of M x M tiles (the map sits at B..B+N), tile heights, ground types and tile classes
+class World {
+  constructor(N, B, seed, h0, t0) {
+    this.N = N; this.B = B; const M = (this.M = N + 2 * B);
+    this.h = new Float32Array(M * M).fill(h0); this.t = new Uint8Array(M * M).fill(t0);
+    this.cls = {}; this.dist = {}; this.rnd = rngOf(seed);
+    this.stamp = new Int32Array(M * M); this.gen = 0; this.ed = new Float32Array(M * M);
+  }
+  c(name) { return this.cls[name] || (this.cls[name] = new Uint8Array(this.M * this.M)); }
+  mark(cells, name) { const c = this.c(name); for (const k of cells) c[k] = 1; this.dist[name] = null; }
+  distTo(name) { return this.dist[name] || (this.dist[name] = distField(this.M, this.c(name))); }
+  inMap(k) { const M = this.M, x = k % M, z = (k / M) | 0, B = this.B; return x >= B && z >= B && x < B + this.N && z < B + this.N; }
+  // every cell at least d from each avoided class; `need` classes must hold every cell
+  fits(cells, avoid, need) {
+    if (!cells.length) return false;
+    for (const n in avoid || {}) { const D = this.distTo(n), d = avoid[n]; for (const k of cells) if (D[k] < d) return false; }
+    for (const n of need || []) { const c = this.c(n); for (const k of cells) if (!c[k]) return false; }
+    return true;
+  }
+  // 0 A.D.'s ClumpPlacer: rays from the centre out to a radius that wanders round the perimeter (random control
+  // values, cubic-interpolated; more control points when less smooth), wobbling by (1 - coherence)
+  clump(cx, cz, size, coherence, smoothness) {
+    const M = this.M, rnd = this.rnd, out = [], st = this.stamp, g = ++this.gen;
+    const radius = Math.sqrt(size / 3.14159265), perim = 4 * radius * 2 * 3.14159265, ip = Math.ceil(perim);
+    let cp = 1 + Math.floor(1 / Math.max(smoothness, 1 / ip)); if (cp > radius * 2 * 3.14159265) cp = Math.floor(radius * 2 * 3.14159265) + 1;
+    const cc = new Float32Array(cp + 1), cv = new Float32Array(cp + 1);
+    for (let i = 0; i < cp; i++) { cc[i] = i * perim / cp; cv[i] = rnd() * 2; }
+    const cub = (t, a, b, c2, d) => { const t2 = t * t, t3 = t2 * t; return b + 0.5 * t * (c2 - a + t * (2 * a - 5 * b + 4 * c2 - d + t * (3 * (b - c2) + d - a))); };
+    let c = 0, looped = 0;
+    const px = Math.round(cx), pz = Math.round(cz);
+    for (let i = 0; i < ip; i++) {
+      if (cc[(c + 1) % cp] < i && !looped) { c = (c + 1) % cp; if (c === cp - 1) looped = 1; }
+      const nz = cub((i - cc[c]) / ((looped ? perim : cc[(c + 1) % cp]) - cc[c]), cv[(c + cp - 1) % cp], cv[c], cv[(c + 1) % cp], cv[(c + 2) % cp]);
+      const an = -2 * 3.14159265 * i / perim, ux = -dsin(an), uz = dcos(an), steps = Math.ceil(radius * (1 + (1 - coherence) * nz));
+      let x = px, z = pz;
+      for (let r = 0; r < steps; r++) { const X = Math.floor(x), Z = Math.floor(z); if (X >= 1 && Z >= 1 && X < M - 1 && Z < M - 1) { const k = Z * M + X; if (st[k] !== g) { st[k] = g; out.push(k); } } x += ux; z += uz; }
+    }
+    return out;
+  }
+  // 0 A.D.'s ChainPlacer: a chain of discs, each centred on the edge of what is already there
+  chain(cx, cz, minR, maxR, circles) {
+    const M = this.M, rnd = this.rnd, st = this.stamp, g = ++this.gen, out = [];
+    let edges = [Math.round(cz) * M + Math.round(cx)];
+    const isEdge = (k) => st[k - 1] !== g || st[k + 1] !== g || st[k - M] !== g || st[k + M] !== g;
+    for (let i = 0; i < circles && edges.length; i++) {
+      const e = edges[(rnd() * edges.length) | 0], ex = e % M, ez = (e / M) | 0, r = minR + ((rnd() * (maxR - minR + 1)) | 0), r2 = r * r, add = [];
+      for (let z = ez - r; z <= ez + r; z++) for (let x = ex - r; x <= ex + r; x++) {
+        if (x < 1 || z < 1 || x >= M - 1 || z >= M - 1 || (x - ex) * (x - ex) + (z - ez) * (z - ez) >= r2) continue;
+        const k = z * M + x; if (st[k] !== g) { st[k] = g; out.push(k); add.push(k); }
+      }
+      edges = edges.filter(isEdge); for (const k of add) if (isEdge(k)) edges.push(k);
+    }
+    return out;
+  }
+  // paint an area: ground types in layers from its edge inward, a height set (h) or raised (add) easing in over
+  // `blend` tiles from the edge, and a tile class
+  paint(cells, o) {
+    const M = this.M, st = this.stamp, ed = this.ed, g = ++this.gen, q = [];
+    for (const k of cells) st[k] = g;
+    for (const k of cells) { const x = k % M, z = (k / M) | 0; const edge = x < 1 || z < 1 || x >= M - 1 || z >= M - 1 || st[k - 1] !== g || st[k + 1] !== g || st[k - M] !== g || st[k + M] !== g; ed[k] = edge ? 1 : 1e9; if (edge) q.push(k); }
+    for (let i = 0; i < q.length; i++) { const k = q[i], d = ed[k] + 1; for (const j of [k - 1, k + 1, k - M, k + M]) if (st[j] === g && ed[j] > d) { ed[j] = d; q.push(j); } }
+    for (const k of cells) {
+      const d = ed[k];
+      if (o.layers) { let cum = 0, t = o.t; for (const [lt, lw] of o.layers) { cum += lw; if (d <= cum) { t = lt; break; } } if (t != null) this.t[k] = t; }
+      else if (o.t != null) this.t[k] = o.t;
+    }
+    if (o.h != null || o.add) {
+      const nh = new Map(), H = this.h, rnd = this.rnd;
+      for (const k of cells) { const d = ed[k]; const a = o.blend && d <= o.blend ? (d - 1) / o.blend : 1; nh.set(k, (o.add ? H[k] : (1 - a) * H[k]) + a * (o.add || o.h) + (o.rand ? (rnd() - 0.5) * o.rand : 0)); }
+      const ring = new Set(); for (const k of cells) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) ring.add(k + dz * M + dx);
+      const res = [];
+      for (const k of ring) {
+        if (k < M || k >= M * M - M) continue;
+        let sum = 0, n = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const j = k + dz * M + dx; sum += nh.has(j) ? nh.get(j) : H[j]; n++; }
+        res.push(k, ((nh.has(k) ? nh.get(k) : H[k]) + sum / n) / 2);
+      }
+      for (let i = 0; i < res.length; i += 2) { const k = res[i]; if (this.t[k] === 4 && !nh.has(k)) continue; H[k] = res[i + 1]; }
+    }
+    if (o.cls) this.mark(cells, o.cls);
+  }
+  // place up to n areas: where() picks a centre, size() a size; tries until each fits
+  areas(n, tries, where, size, coh, smooth, o, avoid, need) {
+    let put = 0;
+    for (let k = 0; k < tries && put < n; k++) {
+      const p = where(); if (!p) continue;
+      const cells = o.chain ? this.chain(p[0], p[1], o.chain[0], o.chain[1], o.chain[2] + ((this.rnd() * (o.chain[3] || 0)) | 0)) : this.clump(p[0], p[1], size(), coh, smooth);
+      if (!this.fits(cells, avoid, need)) continue;
+      this.paint(cells, o); put++;
+    }
+    return put;
+  }
+}
+
+// tile heights -> vertex heights over the whole world (a vertex touching water takes the lowest, shores stay under)
+function vertices(W) {
+  const M = W.M, MV = M + 1, hv = new Float32Array(MV * MV), TH = W.h, TT = W.t;
+  for (let vz = 0; vz < MV; vz++) for (let vx = 0; vx < MV; vx++) {
+    let s = 0, n = 0, lo = 99, wet = false;
     for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
-      const x = vx + dx, z = vz + dz; if (x < 0 || z < 0 || x >= N || z >= N) continue;
-      const k = z * N + x, h = TH[k]; s += h; n++; if (h < lo) lo = h; if (TT[k] === 3 || TT[k] === 4) wet = true;
+      const x = vx + dx, z = vz + dz; if (x < 0 || z < 0 || x >= M || z >= M) continue;
+      const k = z * M + x, h = TH[k]; s += h; n++; if (h < lo) lo = h; if (TT[k] === 3 || TT[k] === 4) wet = true;
     }
-    heights[vz * V + vx] = n ? (wet ? lo : s / n) : 0.9;
+    hv[vz * MV + vx] = wet ? lo : s / n;
   }
+  return hv;
 }
 
-function blur(N, TH, TT, passes) {
-  const tmp = new Float32Array(N * N);
-  for (let p = 0; p < passes; p++) {
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-      const k = z * N + x; if (TT[k] === 3 || TT[k] === 4) { tmp[k] = TH[k]; continue; }
-      let s = TH[k] * 4, n = 4;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Z = z + dz; if (X < 0 || Z < 0 || X >= N || Z >= N) continue; const j = Z * N + X; if (TT[j] === 3 || TT[j] === 4) continue; s += TH[j]; n++; }
-      tmp[k] = s / n;
+// Nile Valley: one great river across the desert from horizon to horizon, its green floodplain with palm groves and
+// fords, dune seas, flat-topped mesas and escarpments, palm oases; far out, the mesas grow into a broken plateau
+export function scriptNile({ N, V, seed, starts, heights, tiles }) {
+  const B = 96, W = new World(N, B, seed + 9001, 1.1, 1), M = W.M, rnd = W.rnd;
+  const S = starts.map(s => [s[0] + B, s[1] + B]);
+  const anyIn = () => [B + 3 + rnd() * (N - 6), B + 3 + rnd() * (N - 6)];
+  const anyOut = () => { for (let k = 0; k < 20; k++) { const x = 2 + rnd() * (M - 4), z = 2 + rnd() * (M - 4); if (x < B - 6 || z < B - 6 || x > B + N + 6 || z > B + N + 6) return [x, z]; } return null; };
+  const anyW = () => [2 + rnd() * (M - 4), 2 + rnd() * (M - 4)];
+
+  // town grounds are claimed first: nothing large may come near them
+  for (const s of S) W.mark(W.clump(s[0], s[1], 3.1416 * 19 * 19, 1, 1), 'player');
+
+  // 1. the river: a drifting walk right across the world on either axis, the try that keeps farthest from the towns
+  let best = null, bestD = -1, bestAx = true;
+  for (let tr = 0; tr < 40 && bestD < 26; tr++) {
+    const ax = rnd() < 0.5, pts = []; let c = B + N * (0.32 + rnd() * 0.36), drift = (rnd() - 0.5) * 0.5, md = 1e9;
+    for (let m = 0; m < M; m++) {
+      drift += (rnd() - 0.5) * 0.2; drift *= 0.97; c += drift;
+      const lo = m > B - 10 && m < B + N + 10 ? B + N * 0.16 : 8, hi = m > B - 10 && m < B + N + 10 ? B + N * 0.84 : M - 8;
+      if (c < lo) { c = lo; drift = Math.abs(drift) * 0.5; } if (c > hi) { c = hi; drift = -Math.abs(drift) * 0.5; }
+      const x = ax ? m : c, z = ax ? c : m; pts.push([x, z]);
+      for (const s of S) md = Math.min(md, dhypot(x - s[0], z - s[1]));
     }
-    TH.set(tmp);
+    if (md > bestD) { bestD = md; best = pts; bestAx = ax; }
   }
-}
-
-// Nile Valley: one great river winding across open desert, a green floodplain along it with groves, fords for
-// crossing, dune seas and flat-topped mesas out in the sand, a few palm oases
-export function scriptNile({ N, V, seed, starts, heights, tiles, vn, fbm, sstep }) {
-  const rnd = rngOf(seed + 9001), TT = new Uint8Array(N * N).fill(1), TH = new Float32Array(N * N).fill(0.9);
-  const sMin = (x, z) => { let m = 1e9; for (const s of starts) { const d = dhypot(x - s[0], z - s[1]); if (d < m) m = d; } return m; };
-
-  // 1. the river: a drifting walk across the map (either axis), the try that keeps farthest from every town
-  let best = null, bestD = -1;
-  for (let tr = 0; tr < 40 && bestD < 24; tr++) {
-    const ax = rnd() < 0.5, pts = []; let c = N * (0.35 + rnd() * 0.3), drift = (rnd() - 0.5) * 0.6, md = 1e9;
-    for (let m = -3; m <= N + 3; m++) {
-      drift += (rnd() - 0.5) * 0.22; drift *= 0.965; c += drift;
-      if (c < N * 0.18) { c = N * 0.18; drift = Math.abs(drift); } if (c > N * 0.82) { c = N * 0.82; drift = -Math.abs(drift); }
-      const x = ax ? m : c, z = ax ? c : m; pts.push([x, z]); md = Math.min(md, sMin(x, z));
-    }
-    if (md > bestD) { bestD = md; best = pts; }
+  const line = new Uint8Array(M * M);
+  for (const [x, z] of best) line[(z | 0) * M + (x | 0)] = 1;
+  const D = distField(M, line);
+  const wA = 2.2 + rnd() * 1.2;
+  for (let k = 0; k < M * M; k++) {
+    const x = k % M, z = (k / M) | 0, d = D[k];
+    // its width breathes along the way; the floodplain is broad here, a thin ribbon there
+    const w = wA + dsin(((bestAx ? x : z) * 0.045) + 1.3) * 0.8, band = 6 + (dsin((bestAx ? x : z) * 0.021 + 0.7) * 0.5 + 0.5) * 12;
+    if (d <= w) { W.t[k] = 4; W.h[k] = -0.95; }
+    else if (d <= w + 1.4) { W.t[k] = 2; W.h[k] = 0.25; }
+    else if (d <= w + band) { W.t[k] = 0; W.h[k] = 0.45 + (d - w) / band * 0.35; }
   }
-  const riv = new Uint8Array(N * N), along = new Int32Array(N * N).fill(-1), W = 2.6;
-  best.forEach(([px, pz], i) => {
-    for (let z = Math.floor(pz - W - 1); z <= pz + W + 1; z++) for (let x = Math.floor(px - W - 1); x <= px + W + 1; x++) {
-      if (x < 0 || z < 0 || x >= N || z >= N) continue;
-      if (dhypot(x + 0.5 - px, z + 0.5 - pz) <= W) { const k = z * N + x; riv[k] = 1; if (along[k] < 0) along[k] = i; }
-    }
-  });
-  const D = distField(N, riv);
+  { const wc = [], gc = []; for (let k = 0; k < M * M; k++) { if (W.t[k] === 4) wc.push(k); else if (W.t[k] === 0) gc.push(k); } W.mark(wc, 'water'); W.mark(gc, 'green'); }
+  // ragged floodplain edge: green tongues reaching into the sand
+  { const GD = W.distTo('green'); W.areas(Math.round(M * M / 900), Math.round(M * M / 60), () => { const p = anyW(), d = GD[(p[1] | 0) * M + (p[0] | 0)]; return d > 0.5 && d < 3 ? p : null; }, () => 20 + rnd() * 70, 0.35, 0.5, { t: 0, h: 0.8, blend: 2, cls: 'green' }, { water: 3 }, []); }
+  // fords inside the map, about every 30 tiles of river, so every bank can be reached
+  { let last = -99; best.forEach(([x, z], i) => { if (i - last < 30 || x < B + 4 || z < B + 4 || x > B + N - 4 || z > B + N - 4) return; last = i; const cells = W.clump(x, z, 3.1416 * (wA + 2) * (wA + 2), 0.8, 1); W.paint(cells.filter(k => W.t[k] === 4 || W.t[k] === 2), { t: 3, h: -0.15, cls: 'ford' }); }); }
 
-  // 2. water, banks and the floodplain (its width wanders along the river; ragged where it meets the sand)
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const k = z * N + x, d = D[k], band = 7 + vn(x / N * 4 + 31, z / N * 4 + 17, seed + 61) * 12;
-    if (riv[k]) { const ford = (along[k] % 36) < 5; TT[k] = ford ? 3 : 4; TH[k] = ford ? -0.15 : -0.9; }
-    else if (d < 1.6) { TT[k] = 2; TH[k] = 0.3; }
-    else if (d < band) { TT[k] = 0; TH[k] = 0.5 + d / band * 0.3; }
-    else if (d < band + 4 && vn(x * 0.5, z * 0.5, seed + 62) > (d - band) / 4) { TT[k] = 0; TH[k] = 0.85; }
-  }
-  const green = (k) => TT[k] === 0, inSand = (x, z) => TT[z * N + x] === 1;
+  // 2. the lie of the land, as 0 A.D. shapes it: bumps everywhere (createBumps: chains of 1..5-tile discs, +0.5),
+  // long dune swells in the sand (bigger chains), all easing in over 2-4 tiles
+  W.areas(Math.round(M * M / 450), Math.round(M * M / 60), anyW, null, 0, 0, { chain: [1, 5, 2, 4], add: 0.5, blend: 2 }, { water: 3, player: 15 }, []);
+  W.areas(Math.round(M * M / 1300), Math.round(M * M / 60), anyW, null, 0, 0, { chain: [3, 7, 8, 10], add: 0.9, blend: 4, rand: 0.2, cls: 'dune' }, { water: 9, green: 4, player: 19 }, []);
 
-  // 3. dune seas: long ridges across the wind, only in some stretches of desert, fading in from the valley edge
-  const wa = rnd() * 3.1416, wc = dcos(wa), ws = dsin(wa);
-  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const k = z * N + x; if (TT[k] !== 1) continue;
-    const u = x * wc + z * ws, v = -x * ws + z * wc, r = 1 - Math.abs(vn(u * 0.035 + 5, v * 0.13 + 9, seed + 63) * 2 - 1);
-    const mask = sstep(0.36, 0.56, fbm(x / N * 3 + 70, z / N * 3 + 70, seed + 64)), edge = sstep(4, 14, D[k]);
-    TH[k] += r * r * 2.6 * mask * edge + (fbm(x / N * 9 + 90, z / N * 9, seed + 65) - 0.5) * 0.35;
+  // 3. mesas (createHills: chains of discs set to one height, a rock top on a walkable skirt); out past the edge, a
+  // broken plateau and taller ranges frame the horizon
+  W.areas(4 + ((rnd() * 4) | 0), 900, anyIn, null, 0, 0, { chain: [1, 5, 14, 14], h: 4.4, blend: 2, t: 5, layers: [[1, 2]], cls: 'mesa' }, { player: 26, water: 15, green: 6, mesa: 14 }, []);
+  W.areas(Math.round(M * M / 2600), Math.round(M * M / 80), anyOut, null, 0, 0, { chain: [2, 8, 20, 30], h: 5.5 + rnd() * 3, blend: 3, t: 5, layers: [[1, 3]], cls: 'mesa' }, { water: 12, green: 5, mesa: 4 }, []);
+  W.areas(Math.round(M * M / 9000), Math.round(M * M / 200), anyOut, null, 0, 0, { chain: [4, 12, 25, 25], h: 9 + rnd() * 4, blend: 6, rand: 0.6, t: 5, layers: [[1, 4]], cls: 'mesa' }, { water: 16, green: 8, mesa: 2 }, []);
+
+  // 4. oases: a green ring with palms round a pond, deep in the sand
+  const oases = [];
+  W.areas(1 + ((rnd() * 3) | 0) + Math.round(M * M / 30000), 900, anyW, () => 160 + rnd() * 160, 0.6, 0.7, { t: 0, h: 0.9, blend: 3, cls: 'oasis' }, { water: 24, green: 18, player: 22, mesa: 8, oasis: 30 }, []);
+  { const oc = W.c('oasis'), seen = new Uint8Array(M * M); for (let k = 0; k < M * M; k++) if (oc[k] && !seen[k]) { let sx = 0, sz = 0, n = 0; const q = [k]; seen[k] = 1; for (let i = 0; i < q.length; i++) { const j = q[i]; sx += j % M; sz += (j / M) | 0; n++; for (const nb of [j - 1, j + 1, j - M, j + M]) if (oc[nb] && !seen[nb]) { seen[nb] = 1; q.push(nb); } } oases.push([sx / n + 0.5, sz / n + 0.5]); } }
+  for (const [x, z] of oases) {
+    W.paint(W.clump(x, z, 18 + rnd() * 20, 0.7, 0.8), { t: 4, h: -0.6, blend: 1.5, layers: [[2, 1], [3, 1]], cls: 'water' });
+    W.areas(3, 40, () => [x + (rnd() - 0.5) * 14, z + (rnd() - 0.5) * 14], () => 8 + rnd() * 16, 0.5, 0.5, { t: 6, cls: 'forest' }, { water: 1.5, player: 18, forest: 1 }, ['oasis']);
   }
 
-  // 4. mesas: lumpy flat-topped rocks with a sloping skirt, away from the valley, the towns and each other
-  const mesas = [], nM = 4 + ((rnd() * 5) | 0);
-  for (let m = 0, tries = 0; m < nM && tries < 400; tries++) {
-    const x = 4 + ((rnd() * (N - 8)) | 0), z = 4 + ((rnd() * (N - 8)) | 0);
-    if (!inSand(x, z) || D[z * N + x] < 22 || sMin(x, z) < 28 || mesas.some(q => dhypot(q[0] - x, q[1] - z) < 20)) continue;
-    const top = 3.8 + rnd() * 0.8, cells = grow(N, x, z, 25 + ((rnd() * 110) | 0), (X, Z) => inSand(X, Z) && D[Z * N + X] > 16 && sMin(X, Z) > 22, rnd);
-    for (const k of cells) { TT[k] = 5; TH[k] = top; }
-    for (const k of cells) { const X = k % N, Z = (k / N) | 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const j = (Z + dz) * N + X + dx; if (TT[j] === 1) TH[j] = Math.max(TH[j], top - 1.2 - (Math.abs(dx) + Math.abs(dz)) * 0.55); } }
-    mesas.push([x, z]); m++;
-  }
+  // 5. palm groves along the floodplain
+  W.areas(Math.round(M * M / 1500), Math.round(M * M / 40), anyW, () => 10 + rnd() * 40, 0.45, 0.5, { t: 6, cls: 'forest' }, { water: 2.5, player: 19, mesa: 3, forest: 3 }, ['green']);
 
-  // 5. oases: a pond with a green ring and palms, deep in the sand
-  const nO = 1 + ((rnd() * 3) | 0);
-  for (let o = 0, tries = 0; o < nO && tries < 300; tries++) {
-    const x = 6 + ((rnd() * (N - 12)) | 0), z = 6 + ((rnd() * (N - 12)) | 0), r = 2.2 + rnd() * 1.8;
-    if (!inSand(x, z) || D[z * N + x] < 26 || sMin(x, z) < 24 || mesas.some(q => dhypot(q[0] - x, q[1] - z) < 14)) continue;
-    for (let dz = -9; dz <= 9; dz++) for (let dx = -9; dx <= 9; dx++) {
-      const X = x + dx, Z = z + dz; if (X < 1 || Z < 1 || X >= N - 1 || Z >= N - 1) continue;
-      const k = Z * N + X; if (TT[k] === 5) continue; const d = dhypot(dx, dz) + (vn(X * 0.4, Z * 0.4, seed + 66) - 0.5) * 1.6;
-      if (d < r - 0.8) { TT[k] = 4; TH[k] = -0.6; } else if (d < r) { TT[k] = 3; TH[k] = -0.12; }
-      else if (d < r + 1.2) { TT[k] = 2; TH[k] = 0.3; } else if (d < r + 5) { TT[k] = vn(X * 0.7, Z * 0.7, seed + 67) > 0.45 ? 6 : 0; TH[k] = 0.6; }
-    }
-    o++;
-  }
-
-  // 6. groves along the floodplain, kept out of the town grounds
-  const nG = Math.round(N * N / 2000);
-  for (let g = 0, tries = 0; g < nG && tries < nG * 30; tries++) {
-    const x = 2 + ((rnd() * (N - 4)) | 0), z = 2 + ((rnd() * (N - 4)) | 0), k = z * N + x;
-    if (!green(k) || D[k] < 3 || sMin(x, z) < 20) continue;
-    for (const j of grow(N, x, z, 10 + ((rnd() * 30) | 0), (X, Z) => green(Z * N + X) && D[Z * N + X] >= 2.5 && sMin(X, Z) > 18, rnd)) TT[j] = 6;
-    g++;
-  }
+  // 6. rock outcrops and scrub in the sand (small, stones to steer round)
+  W.areas(Math.round(M * M / 2500), Math.round(M * M / 100), anyW, () => 3 + rnd() * 9, 0.6, 0.5, { t: 5, add: 0.9, blend: 1.5 }, { water: 8, green: 4, player: 20, mesa: 4 }, []);
 
   // 7. town grounds: flat and open (no rock, wood or water) within 14, easing into the land up to 22
-  for (const s of starts) for (let z = Math.max(0, s[1] - 23 | 0); z < Math.min(N, s[1] + 23); z++) for (let x = Math.max(0, s[0] - 23 | 0); x < Math.min(N, s[0] + 23); x++) {
-    const k = z * N + x, d = dhypot(x + 0.5 - s[0], z + 0.5 - s[1]); if (d > 22) continue;
-    if (d < 14 && TT[k] !== 0) TT[k] = 1;
-    const t = sstep(13, 22, d); TH[k] = 0.9 + (TH[k] - 0.9) * t;
+  for (const s of S) for (let z = Math.floor(s[1] - 23); z < s[1] + 23; z++) for (let x = Math.floor(s[0] - 23); x < s[0] + 23; x++) {
+    const k = z * M + x, d = dhypot(x + 0.5 - s[0], z + 0.5 - s[1]); if (d > 22) continue;
+    if (d < 14 && W.t[k] !== 0) W.t[k] = 1;
+    let t = Math.max(0, Math.min(1, (d - 13) / 9)); t = t * t * (3 - 2 * t); W.h[k] = 1.1 + (W.h[k] - 1.1) * t;
   }
 
-  blur(N, TH, TT, 2);
-  toVertices(N, V, TH, TT, heights);
-  tiles.set(TT);
+  // out: the playable window into the world, and the whole world for the view beyond the edge
+  const hv = vertices(W), MV = M + 1;
+  for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) heights[vz * V + vx] = hv[(vz + B) * MV + vx + B];
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) tiles[z * N + x] = W.t[(z + B) * M + x + B];
+  return { B, M, hv, t: W.t };
 }

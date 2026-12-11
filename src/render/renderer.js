@@ -43,7 +43,7 @@ export const CLIMATES = {
     leaf: [0x4a7a46, 0x5c8a50, 0x3e6a3e, 0x6e9458], pine: [0x24473a, 0x2c5242, 0x1f3e34, 0x36584a], blade: [0x6c9454, 0x82a462, 0x5a8448, 0x96ac70],
     flowers: [0xffffff, 0xb0b8ff, 0xffe08a], flowerMul: 0.5, hill: [0x5e844c, 0x77955c, 0x4a6c40], atmo: { h: 0xd6e0e6, z: 0x5f86ad, s: 0xffe6c8, mix: 0.6 }, fog: 1.25,
     deep: 0x12384e, shallow: 0x4a8a94, mm: [[86, 120, 70], [56, 86, 58]] },
-  nile: { name: 'Nil', grass: 0x6f9a3c, forest: 0x4f7a2e, grass2: 0x86a848, grass3: 0x5e8a34, dry: 0xe8c88a, sand: 0xf0e0b0, dirt: 0xf4e0aa,
+  nile: { name: 'Nil', noSnow: true, grass: 0x6f9a3c, forest: 0x4f7a2e, grass2: 0x86a848, grass3: 0x5e8a34, dry: 0xe8c88a, sand: 0xf0e0b0, dirt: 0xf4e0aa,
     leaf: [0x5f8a34, 0x76a03e, 0x4c7a2c, 0x8aa848], pine: [0x3c6a2c, 0x467432, 0x345e28, 0x527e38], blade: [0x86a848, 0x9ab454, 0x72963e, 0xc8b878],
     flowers: [0xffffff, 0xffd84a], flowerMul: 0.3, hill: [0xdcc08a, 0xe8d09c, 0xc4a874], atmo: { h: 0xf4e4c0, z: 0x5a96d6, s: 0xfff0c8, mix: 0.5 }, fog: 0.85,
     deep: 0x1a6080, shallow: 0x4cc0b8, mm: [[200, 180, 120], [110, 150, 60]] },
@@ -630,7 +630,7 @@ export class Renderer {
       tmp.setRGB(r, g, b);
       const h = H[i], ny = nrm[i * 3 + 1];
       if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85));
-      if (h > 5.2) tmp.lerp(snow, clamp((h - 5.2) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
+      if (h > 5.2 && !K.noSnow) tmp.lerp(snow, clamp((h - 5.2) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
       if (h < 0) tmp.multiplyScalar(clamp(1 + h * 0.25, 0.45, 1));
       const j = 0.9 + vnoise(vx * 0.9, vz * 0.9) * 0.14 + (hash2(vx, vz) - 0.5) * 0.06;
       col[i * 3] = tmp.r * j; col[i * 3 + 1] = tmp.g * j; col[i * 3 + 2] = tmp.b * j;
@@ -684,7 +684,70 @@ export class Renderer {
   // Natural hills around the map (view only; the simulation never sees them): a ring of rolling, rocky,
   // partly snowy hills that rises from the map's edge, with pines on the lower slopes, so the world does not
   // end in a cut-off edge. Fog of war darkens them like the map edge next to them.
+  // (owner 2026-12-11: no frame round the map) a map script built the world far past the edge (map.outer): show it
+  // as it is - same ground types, heights, water and woods - so the land just runs on; past it, it fades into haze
+  _buildOuter(O) {
+    const N = this.N, B = O.B, M = O.M, MV = M + 1, hv = O.hv, T = O.t, K = this.climate || CLIMATES.temperate;
+    const hAt = (x, z) => {
+      const X = clamp(x + B, 0, M - 0.001), Z = clamp(z + B, 0, M - 0.001), x0 = X | 0, z0 = Z | 0, fx = X - x0, fz = Z - z0, i = z0 * MV + x0;
+      return (hv[i] + (hv[i + 1] - hv[i]) * fx) * (1 - fz) + (hv[i + MV] + (hv[i + MV + 1] - hv[i + MV]) * fx) * fz;
+    };
+    const tAt = (x, z) => T[clamp(Math.floor(z + B), 0, M - 1) * M + clamp(Math.floor(x + B), 0, M - 1)];
+    const pal = [K.grass, K.dirt || K.grass2, K.sand, K.sand, K.sand, 0xa8957a, K.forest].map((c) => new THREE.Color(c));
+    const dry = new THREE.Color(K.dry), g2 = new THREE.Color(K.grass2), rock = new THREE.Color(0x8f8272), c = new THREE.Color();
+    const inside = (x, z) => x > 0.5 && z > 0.5 && x < N - 0.5 && z < N - 0.5;
+    const R = B + 260;
+    const build = (S, keep) => {
+      const G = Math.round((N + 2 * R) / S) + 1, verts = [], idx = [], id = new Int32Array(G * G).fill(-1);
+      const cellOk = (i, j) => { if (i < 0 || j < 0 || i >= G - 1 || j >= G - 1) return false; const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; return keep(x, z); };
+      for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+        if (!cellOk(i, j) && !cellOk(i - 1, j) && !cellOk(i, j - 1) && !cellOk(i - 1, j - 1)) continue;
+        const x = -R + i * S, z = -R + j * S;
+        id[j * G + i] = verts.length / 3; verts.push(x, hAt(x, z) - (inside(x, z) ? 0.6 : 0), z);
+      }
+      for (let j = 0; j < G - 1; j++) for (let i = 0; i < G - 1; i++) if (cellOk(i, j)) { const a = id[j * G + i], b = id[j * G + i + 1], cc = id[(j + 1) * G + i], d = id[(j + 1) * G + i + 1]; idx.push(a, cc, b, b, cc, d); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      const nv = verts.length / 3, uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3);
+      for (let v = 0; v < nv; v++) { uv[v * 2] = verts[v * 3] / 5; uv[v * 2 + 1] = verts[v * 3 + 2] / 5; }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+      const nrm = geo.attributes.normal.array;
+      for (let v = 0; v < nv; v++) {
+        const x = verts[v * 3], z = verts[v * 3 + 2], t = tAt(x, z), n = vnoise(x * 0.09 + 7, z * 0.09 + 3);
+        c.copy(pal[t] || pal[1]);
+        if (t === 1) c.lerp(dry, n * 0.7); else if (t === 0 || t === 6) c.lerp(g2, n * 0.5);
+        if (nrm[v * 3 + 1] < 0.8) c.lerp(rock, clamp((0.8 - nrm[v * 3 + 1]) * 3, 0, 0.8));
+        const j = 0.92 + vnoise(x * 0.7, z * 0.7) * 0.12; col[v * 3] = c.r * j; col[v * 3 + 1] = c.g * j; col[v * 3 + 2] = c.b * j;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const mesh = new THREE.Mesh(geo, this.patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0 }), { outside: true }));
+      mesh.receiveShadow = true; mesh.frustumCulled = false; this.world.add(mesh);
+    };
+    const dOut = (x, z) => Math.max(x < 0 ? -x : x > N ? x - N : 0, z < 0 ? -z : z > N ? z - N : 0);
+    build(1, (x, z) => !(x > 2 && z > 2 && x < N - 2 && z < N - 2) && dOut(x, z) < B - 2);
+    build(6, (x, z) => dOut(x, z) >= B - 8);
+    // woods: one tree per forest tile beyond the edge, round crowns like the map's own
+    const spots = [];
+    for (let z = -B; z < N + B; z++) for (let x = -B; x < N + B; x++) {
+      if (x >= -1 && z >= -1 && x <= N && z <= N) continue;
+      if (tAt(x + 0.5, z + 0.5) !== 6) continue;
+      const jx = x + 0.5 + (hash2(x * 7, z * 3) - 0.5) * 0.8, jz = z + 0.5 + (hash2(x * 5, z * 11) - 0.5) * 0.8;
+      spots.push(jx, hAt(jx, jz), jz);
+    }
+    const n = spots.length / 3; if (!n) return;
+    const tg = this._foliageGeo([new THREE.CylinderGeometry(0.07, 0.11, 0.7, 4).translate(0, 0.35, 0), new THREE.IcosahedronGeometry(0.7, 0).translate(0, 1.15, 0)]);
+    const im = new THREE.InstancedMesh(tg, this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { outside: true }), n);
+    const lc = K.leaf.map((cc) => new THREE.Color(cc)), m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < n; k++) {
+      const x = spots[k * 3], y = spots[k * 3 + 1], z = spots[k * 3 + 2], r = hash2((x * 31) | 0, (z * 17) | 0);
+      q.setFromAxisAngle(up, r * 6.283); const sc = 0.9 + r * 0.6; sv.set(sc, sc, sc); p.set(x, y - 0.05, z);
+      m.compose(p, q, sv); im.setMatrixAt(k, m); im.setColorAt(k, lc[k % lc.length]);
+    }
+    im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; this.world.add(im);
+  }
+
   _buildBorderHills() {
+    { const O = this.game && this.game.map && this.game.map.outer; if (O) return this._buildOuter(O); }
     const N = this.N, H = this._heights, W = N + 1, B = 40, S = 1;      // ring width (tiles), grid step
     const edgeH = (x, z) => { const cx = clamp(Math.round(x), 0, N), cz = clamp(Math.round(z), 0, N); return H[cz * W + cx]; };
     // (owner 2026-12-11: no "you are inside the borders" feel) the world runs on past the edge: the ground keeps its

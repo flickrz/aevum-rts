@@ -564,7 +564,7 @@ export class Game {
       heights[vz * V + vx] = h;
     }
     // (islands, owner 2026-11-25: no land link between players at all - war there is by ship only)
-    if (SCR) SCR({ N, V, seed, starts: starts.slice(0, na), heights, tiles, vn, fbm, sstep });
+    if (SCR) this.map.outer = SCR({ N, V, seed, starts: starts.slice(0, na), heights, tiles, vn, fbm, sstep });   // (outer: the world beyond the edge, view only, not saved)
     else if (mt === 'islands') { this._mapSeparate(heights, N, starts.slice(0, na), SEA); this._mapBalanceIslands(heights, N, starts.slice(0, na), SEA, seed, fbm); }
     else this._mapConnect(heights, N, starts.slice(0, na), seed, hsh);
     // Forests take a fixed share (P.fs) of the open land on every seed: the fbm threshold is the matching quantile,
