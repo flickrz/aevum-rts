@@ -326,6 +326,7 @@ export default {
   " tuşu ile hep geri seçersin.": " to reselect them any time.",
   "<b>Geliştirici</b>": "<b>Developer</b>",
   "k üçgen · {0} çizim": "k triangles · {0} draw calls",
+  "Ekran {0} FPS": "Screen {0} FPS",
   "Harita: ": "Map: ",
   " · İklim: ": " · Climate: ",
   "Sisin içinde": "In the fog",

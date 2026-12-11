@@ -826,7 +826,9 @@ function frame(now) {
       if (app.demo && app.ui?.settings?.menuSpin !== false) app.renderer.cam.yaw += dt * 0.04;
     }
     app.input.update(dt);
+    gpuBegin();
     app.renderer.render(dt);
+    gpuEnd();
     app.ui.update(dt);
     const cam = app.renderer.cam;
     app.audio.setListener(cam.tx, cam.tz, cam.dist);
@@ -836,6 +838,27 @@ function frame(now) {
     failCount = 0;
   } catch (err) {
     if (++failCount === 1 || failCount === 60) showError(err);
+  }
+}
+
+// (owner 2026-12-11: "gerçek fps'i görmüyoruz") the browser never draws faster than the monitor refreshes, so the FPS
+// label stops at 60 on a 60 Hz screen. The GPU time of each frame is measured with a timer query; the label's detail
+// view shows the frame rate the machine could reach without that cap: 1000 / max(CPU ms, GPU ms).
+let gpuExt = null, gpuQ = null, gpuQs = [], gpuTried = false;
+function gpuBegin() {
+  const rr = app.renderer && app.renderer.renderer; if (!rr || gpuQ) return;
+  const gl = rr.getContext();
+  if (!gpuTried) { gpuTried = true; gpuExt = gl.getExtension('EXT_disjoint_timer_query_webgl2'); }
+  if (!gpuExt || gpuQs.length > 4) return;
+  gpuQ = gl.createQuery(); gl.beginQuery(gpuExt.TIME_ELAPSED_EXT, gpuQ);
+}
+function gpuEnd() {
+  const rr = app.renderer && app.renderer.renderer; if (!rr || !gpuExt) return;
+  const gl = rr.getContext();
+  if (gpuQ) { gl.endQuery(gpuExt.TIME_ELAPSED_EXT); gpuQs.push(gpuQ); gpuQ = null; }
+  while (gpuQs.length && gl.getQueryParameter(gpuQs[0], gl.QUERY_RESULT_AVAILABLE)) {
+    const q = gpuQs.shift(), ok = !gl.getParameter(gpuExt.GPU_DISJOINT_EXT), ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; gl.deleteQuery(q);
+    if (ok) app.gpuMs = app.gpuMs == null ? ms : app.gpuMs * 0.9 + ms * 0.1;
   }
 }
 

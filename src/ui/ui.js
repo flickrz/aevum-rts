@@ -1552,7 +1552,8 @@ export class UI {
       let more = '';
       if (this.fpsMore) {   // clicked: frame cost details (CPU time per frame, render resolution, triangles drawn)
         const R = this.app.renderer, rr = R && R.renderer;
-        if (rr) more = ' · CPU ' + (this.app.cpuMs || 0).toFixed(1) + ' ms · ' + rr.getPixelRatio().toFixed(2) + 'x ' +
+        const cpu = this.app.cpuMs || 0, gpu = this.app.gpuMs;
+        if (rr) more = ' · ' + tr('Ekran {0} FPS', Math.round(this.frames / this.fpsT)) + ' · CPU ' + cpu.toFixed(1) + ' ms' + (gpu != null ? ' · GPU ' + gpu.toFixed(1) + ' ms' : '') + ' · ' + rr.getPixelRatio().toFixed(2) + 'x ' +
           Math.round(R._w * rr.getPixelRatio()) + '×' + Math.round(R._h * rr.getPixelRatio()) + ' · ' + Math.round(rr.info.render.triangles / 1000) + tr('k üçgen · {0} çizim', rr.info.render.calls);
       }
       let netTxt = '';
@@ -1562,7 +1563,11 @@ export class UI {
         if (ni.kind === 'poll') netTxt += ' · ⚠ HTTP';
         else if (ni.kind && this.fpsMore) netTxt += ' · ' + String(ni.kind).toUpperCase();
       }
-      this.fpsEl.textContent = Math.round(this.frames / this.fpsT) + ' FPS' + netTxt + more;
+      // (owner 2026-12-11: the label shows the game's own frame rate, not the monitor's refresh cap) frames the machine
+      // could draw per second from this frame's CPU and GPU time; the shown rate (vsync) is in the detail view
+      const shown = this.frames / this.fpsT, cpuMs = this.app.cpuMs, gpuMs = this.app.gpuMs;
+      const real = cpuMs != null ? Math.max(shown, 1000 / Math.max(0.5, cpuMs, gpuMs || 0)) : shown;
+      this.fpsEl.textContent = Math.round(real) + ' FPS' + netTxt + more;
       this.frames = 0; this.fpsT = 0;
     }
     if (this.mode !== 'hud' || !this.game) return;
