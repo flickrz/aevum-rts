@@ -230,6 +230,8 @@ const MAP_P = {
   river: { base: 0.45, amp: 2.2, mt: 0.63, mg: 45, mc: 5, lt: 0.33, lg: 30, river: true, pi: 9, po: 16, fs: 0.2, vt: 0.6 },
   continent: { base: 0.5, amp: 2.0, mt: 0.66, mg: 40, mc: 5, lt: 0.28, lg: 30, pi: 12, po: 20, fs: 0.2, vt: 0.6, shape: 'continent', border: true },
   highlands: { base: 0.8, amp: 2.0, mt: 0.66, mg: 45, mc: 5, lt: 0.2, lg: 30, ridge: true, pi: 9, po: 16, fs: 0.24, vt: 0.6 },
+  // (owner 2026-12-11: map scripts, one landscape each) nile: a green river valley through open desert with mesas
+  nile: { base: 0.8, amp: 0, mt: 9, mg: 0, mc: 0, lt: 0, lg: 0, pi: 9, po: 16, fs: 0.1, vt: 9 },
   plains: { base: 0.75, amp: 1.0, mt: 9, mg: 0, mc: 0, lt: 0.31, lg: 25, pi: 9, po: 16, fs: 0.14, vt: 0.58 },
   inlandsea: { base: 0.5, amp: 2.0, mt: 0.67, mg: 40, mc: 5, lt: 0.25, lg: 30, pi: 12, po: 20, fs: 0.2, vt: 0.6, shape: 'inlandsea' },
   islands: { base: 0.55, amp: 1.6, mt: 0.7, mg: 40, mc: 4, lt: 0.2, lg: 30, pi: 12, po: 20, fs: 0.18, vt: 0.6, shape: 'islands', border: true },
@@ -269,7 +271,7 @@ export class Game {
     this.cfg.mapSize = Number(this.cfg.mapSize);
     if (savedSize) this.cfg.mapSize = savedSize;
     else if (![96, 128, 160, 192, 256, 320, 384, 448, 512].includes(this.cfg.mapSize)) this.cfg.mapSize = 128;
-    if (!MAP_TYPES.includes(this.cfg.mapType) && this.cfg.mapType !== 'random') this.cfg.mapType = 'river';
+    if (!MAP_P[this.cfg.mapType] && this.cfg.mapType !== 'random') this.cfg.mapType = 'river';
     const pt = Number(this.cfg.peaceTime);
     this.cfg.peaceTime = !this.cfg.tutorial && Number.isFinite(pt) && pt > 0 ? Math.min(180, pt) : 0;
     this.cfg.ecoSpeed = !this.cfg.tutorial && ECO_SPEEDS.includes(Number(this.cfg.ecoSpeed)) ? Number(this.cfg.ecoSpeed) : 1;
@@ -472,6 +474,7 @@ export class Game {
     if (mt === 'random') mt = MAP_TYPES[Math.min(MAP_TYPES.length - 1, (hsh(seed, 7331, 911) * MAP_TYPES.length) | 0)];
     if (!MAP_P[mt]) mt = 'river';
     cfg.mapType = mt;
+    if (mt === 'nile' && (!cfg.climate || cfg.climate === 'random')) cfg.climate = 'nile';
     const P = MAP_P[mt], riv = mt === 'river', SEA = -1.3, H = N / 2;
     const sstep = (a, b, x) => { let t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     // non-river plateaus: per start, the inner radius stays clear of the map border (sea border must not cut it)
@@ -496,7 +499,7 @@ export class Game {
     // rivers crossing at any angle and winding, mountain ranges with passes, lakes. The start grounds are flattened
     // afterwards as before and _mapConnect still links every start, so no one is boxed in.
     const FX = [];
-    if (mt !== 'islands' && !cfg.tutorial) {   // (the tutorial keeps its fixed map)
+    if (mt !== 'islands' && mt !== 'nile' && !cfg.tutorial) {   // (the tutorial keeps its fixed map)
       const fr = (k) => hsh(seed, 2100 + k, 97);
       const nRiv = (riv ? 0 : (fr(1) < 0.55 ? 1 : 0)) + (fr(2) < 0.3 ? 1 : 0);
       for (let k = 0; k < nRiv; k++) { const ang = fr(10 + k) * Math.PI, off = (fr(20 + k) - 0.5) * N * 0.5; FX.push({ t: 'r', cx: dcos(ang), cz: dsin(ang), off, amp: N * (0.04 + fr(30 + k) * 0.08), fq: 0.02 + fr(40 + k) * 0.04, ph: fr(50 + k) * 6.28, w: 1.8 + fr(60 + k) * 1.6 }); }
@@ -506,6 +509,11 @@ export class Game {
       for (let k = 0; k < nLake; k++) FX.push({ t: 'l', x: N * (0.15 + fr(140 + k) * 0.7), z: N * (0.15 + fr(150 + k) * 0.7), r: 4 + fr(160 + k) * 9 });
     }
     // signed distance across a winding line (u: along it, v: across it)
+    // nile script: one great river (roughly across the map, seeded angle and bends), its floodplain, then desert
+    const NL = mt === 'nile' ? { cx: 0, cz: 0, off: (hsh(seed, 2301, 5) - 0.5) * N * 0.12, amp: N * (0.05 + hsh(seed, 2302, 5) * 0.05), fq: 0.025 + hsh(seed, 2303, 5) * 0.02, ph: hsh(seed, 2304, 5) * 6.28 } : null;
+    if (NL) { const a = Math.PI / 2 + (hsh(seed, 2305, 5) - 0.5) * 0.6; NL.cx = dcos(a); NL.cz = dsin(a); }
+    const nileD = NL ? new Float32Array(V * V) : null;
+    const dr0 = (dv, w) => (dv - w) / 2.5;
     const fxLine = (F, vx, vz) => { const px = vx - H, pz = vz - H, u = px * F.cx + pz * F.cz, v = -px * F.cz + pz * F.cx - F.off; return [u, v - dsin(u * F.fq + F.ph) * F.amp - dsin(u * F.fq * 2.3 + F.ph * 1.7) * F.amp * 0.35]; };
     for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
       let h = P.base + fbm(vx / N * 5, vz / N * 5, seed) * P.amp;
@@ -517,6 +525,17 @@ export class Game {
         const rr = 1 - Math.abs(fbm(vx / N * 3.5 + 700, vz / N * 3.5 + 700, seed + 7) - 0.5) * 2;
         // (2026-11-13: lower, softer ridges with more and wider passes - they stood like walls and boxed starts in)
         if (rr > 0.9) h += Math.min(3.6, (rr - 0.9) * 45) * sstep(0.42, 0.58, vn(vx / N * 8 + 800, vz / N * 8 + 800, seed + 8));
+      }
+      if (NL) {
+        const [u, v] = fxLine(NL, vx, vz), dv = Math.abs(v), band = 9 + vn(u * 0.04 + 40, 3, seed + 51) * 9, w = 2.8;
+        nileD[vz * V + vx] = dv - band;
+        if (dv < w + 2.5) { const ford = ((u + 4000) % 30) < 6; const dep = ford ? -0.15 : -0.9; const t = Math.max(0, (dr0(dv, w))); h = dep + (0.55 - dep) * t; }
+        else {
+          const plain = 0.55 + Math.min(1, (dv - w) / band) * 0.3 + (vn(vx / N * 20, vz / N * 20, seed + 52) - 0.5) * 0.1;
+          const du = vn(u * 0.02 + 70, v * 0.16, seed + 53), dune = Math.pow(1 - Math.abs(du * 2 - 1), 2) * 1.7;
+          const m = fbm(vx / N * 6 + 1500, vz / N * 6 + 1500, seed + 54), mesa = m > 0.6 ? Math.min(3.6, (m - 0.6) * 45) : 0;
+          const t = sstep(band, band + 8, dv); h = plain + (0.85 + dune + mesa - plain) * t;
+        }
       }
       for (const F of FX) {
         if (F.t === 'm') { const [u, v] = fxLine(F, vx, vz), dv = Math.abs(v); if (dv < F.w) { const pass = sstep(0.38, 0.55, vn(u * 0.03 + 900, F.ph * 10, seed + 31)); const k = 1 - dv / F.w; h += F.ht * k * k * (3 - 2 * k) * pass * (0.7 + vn(vx / N * 14 + 950, vz / N * 14, seed + 33) * 0.6); } }
@@ -556,11 +575,12 @@ export class Game {
       if (ha < -0.4) t = 4; else if (ha < 0.05) t = 3; else if (ha < 0.38) t = 2; else if (ha > 3.3) t = 5;
       else {
         const sd = aDist(tx + 0.5, tz + 0.5);
-        if (sDist(tx + 0.5, tz + 0.5) >= (riv ? 8 : 13)) {   // (inside that radius: open ground round the start)
+        const ndz = nileD ? (nileD[i] + nileD[i + 1] + nileD[i + V] + nileD[i + V + 1]) / 4 : -1;
+        if (sDist(tx + 0.5, tz + 0.5) >= (riv ? 8 : 13) && ndz < 0) {   // (inside that radius: open ground round the start)
           const v = fbm(tx / N * 7 + 200, tz / N * 7 + 200, seed + 3) - (sd < FC0 ? 9 : sd < FC1 ? (FC1 - sd) / (FC1 - FC0) * 0.18 : 0);
           fv[tz * N + tx] = v; cand.push(v);
         }
-        if (fbm(tx / N * 6 + 300, tz / N * 6 + 300, seed + 4) > P.vt) t = 1;
+        if (fbm(tx / N * 6 + 300, tz / N * 6 + 300, seed + 4) > P.vt || ndz > 0) t = 1;
       }
       tiles[tz * N + tx] = t;
     }
@@ -618,7 +638,7 @@ export class Game {
     // (owner 2026-12-11: "dümdüz bir şey istemiyorum") rolling land: after the tiles are set, open land gets hills and
     // dips (broad swells plus smaller knolls), never on water, coast or rock and fading out around the town grounds, so
     // the tile layout and every start stay as they were; only the ground itself is no longer a table
-    if (!cfg.tutorial) {
+    if (!cfg.tutorial && mt !== 'nile') {
       const RA = { plains: 1.6, river: 1.4, highlands: 1.2, continent: 1.5, inlandsea: 1.4, islands: 1.1 }[mt] || 1.3, RV = 0.55 + hsh(seed, 1401, 77) * 1.0, RF = 2.0 + hsh(seed, 1403, 79) * 3.0, KF = 7 + hsh(seed, 1405, 81) * 8;   // (every seed its own land: height, size and count of the swells)
       const land = (tx, tz) => { if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false; const t = tiles[tz * N + tx]; return t !== 3 && t !== 4 && t !== 5; };
       for (let vz = 1; vz < N; vz++) for (let vx = 1; vx < N; vx++) {

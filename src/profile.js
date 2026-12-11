@@ -17,7 +17,7 @@ export const MODES = ['sp', 'mp'];
 export const MAP_SIZES = [96, 128, 160, 192, 256, 320, 384, 448, 512];   // (the first four: older matches)
 export const DIFFS = ['easy', 'normal', 'hard'];
 // map types a record can carry (the sim's MAP_TYPES plus 'random'); anything else is rejected on import
-export const MAP_TYPES = ['river', 'continent', 'highlands', 'plains', 'inlandsea', 'islands', 'random'];
+export const MAP_TYPES = ['river', 'continent', 'highlands', 'plains', 'inlandsea', 'islands', 'nile', 'random'];
 export const FUTURE_MARGIN_MS = 24 * 3600 * 1000;   // imported endedAt may be at most this far in the future
 export const STAT_KEYS = ['unitsTrained', 'unitsLost', 'kills', 'buildingsBuilt', 'buildingsLost', 'razed', 'techs'];
 export const RES_KEYS = ['food', 'wood', 'stone', 'gold'];

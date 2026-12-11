@@ -3,6 +3,7 @@ export default {
   'Kurak': 'Arid',
   'Kış': 'Winter',
   'Sonbahar': 'Autumn',
+  'Nil Vadisi': 'Nile Valley',
   'Akdeniz': 'Mediterranean',
   'Kuzey': 'Nordic',
   'Bozkır': 'Steppe',

@@ -20,9 +20,9 @@ export const MAX_CMDS = 40;
 export const MAX_MSG = 3500;
 export const MAX_PLAYERS = 8;
 // map types the lobby may pick ('random' is resolved from the seed inside the simulation, identically on every client)
-export const MAP_TYPES = ['random', 'river', 'continent', 'highlands', 'plains', 'inlandsea', 'islands'];
+export const MAP_TYPES = ['random', 'river', 'continent', 'highlands', 'plains', 'inlandsea', 'islands', 'nile'];
 // map climates: view only (the renderer's colours), never read by the simulation
-export const CLIMATES = ['random', 'temperate', 'spring', 'autumn', 'winter', 'arid', 'mediterranean', 'nordic', 'steppe'];
+export const CLIMATES = ['random', 'temperate', 'spring', 'autumn', 'winter', 'arid', 'mediterranean', 'nordic', 'steppe', 'nile'];
 // peace time options in minutes (0 = none)
 export const PEACE_TIMES = [0, 10, 20, 30, 45];
 export const ECO_SPEEDS = [0.5, 0.75, 1, 1.5, 2];   // (the game speed, see src/sim/game.js ECO_SPEEDS)

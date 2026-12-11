@@ -43,6 +43,10 @@ export const CLIMATES = {
     leaf: [0x4a7a46, 0x5c8a50, 0x3e6a3e, 0x6e9458], pine: [0x24473a, 0x2c5242, 0x1f3e34, 0x36584a], blade: [0x6c9454, 0x82a462, 0x5a8448, 0x96ac70],
     flowers: [0xffffff, 0xb0b8ff, 0xffe08a], flowerMul: 0.5, hill: [0x5e844c, 0x77955c, 0x4a6c40], atmo: { h: 0xd6e0e6, z: 0x5f86ad, s: 0xffe6c8, mix: 0.6 }, fog: 1.25,
     deep: 0x12384e, shallow: 0x4a8a94, mm: [[86, 120, 70], [56, 86, 58]] },
+  nile: { name: 'Nil', grass: 0x6f9a3c, forest: 0x4f7a2e, grass2: 0x86a848, grass3: 0x5e8a34, dry: 0xd2b27a, sand: 0xead6a2, dirt: 0xe6cf98,
+    leaf: [0x5f8a34, 0x76a03e, 0x4c7a2c, 0x8aa848], pine: [0x3c6a2c, 0x467432, 0x345e28, 0x527e38], blade: [0x86a848, 0x9ab454, 0x72963e, 0xc8b878],
+    flowers: [0xffffff, 0xffd84a], flowerMul: 0.3, hill: [0xdcc08a, 0xe8d09c, 0xc4a874], atmo: { h: 0xf4e4c0, z: 0x5a96d6, s: 0xfff0c8, mix: 0.5 }, fog: 0.85,
+    deep: 0x1a6080, shallow: 0x4cc0b8, mm: [[200, 180, 120], [110, 150, 60]] },
   steppe: { name: 'Bozkır', grass: 0xb0a45e, forest: 0x7c7c44, grass2: 0xc4b46a, grass3: 0x969350, dry: 0xd0b46e, sand: 0xdccaa0,
     leaf: [0x8c9a4c, 0xa0a456, 0x7a8a44, 0xb4aa5e], pine: [0x4c6438, 0x566e3e, 0x445a34, 0x627844], blade: [0xc8b468, 0xd8c276, 0xb0a05a, 0xe2cc84],
     flowers: [0xffd84a, 0xff9a3a, 0xffffff], flowerMul: 0.5, hill: [0xb4a462, 0xc8b674, 0x988e52], atmo: { h: 0xeee0c0, z: 0x6a9ad0, s: 0xffe8c0, mix: 0.5 }, fog: 0.9,
@@ -603,7 +607,7 @@ export class Renderer {
 
     const C = (h) => new THREE.Color(h);
     const K = this.climate || CLIMATES.temperate;
-    const pal = [C(K.grass), C(K.snowy ? 0x8a8278 : 0x66492a), C(K.sand), C(0xbfb27e), C(0x5f6f62), C(0x8d8780), C(K.forest)];
+    const pal = [C(K.grass), C(K.dirt || (K.snowy ? 0x8a8278 : 0x66492a)), C(K.sand), C(0xbfb27e), C(0x5f6f62), C(0x8d8780), C(K.forest)];
     const grass2 = C(K.grass2), grass3 = C(K.grass3), rock = C(0x8a847c), snow = C(0xf5f8fc), dry = C(K.dry);
     const tmp = new THREE.Color();
     for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
@@ -619,7 +623,7 @@ export class Renderer {
           const nz2 = vnoise(tx * 0.045 + 31, tz * 0.045 + 17);
           if (nz > 0.5) tmp.lerp(grass2, (nz - 0.5) * 1.5); else tmp.lerp(grass3, (0.5 - nz) * 1.2);
           if (nz2 > 0.62) tmp.lerp(dry, (nz2 - 0.62) * 1.6);
-        }
+        } else if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
         r += tmp.r; g += tmp.g; b += tmp.b; n++;
       }
       if (n) { r /= n; g /= n; b /= n; }
