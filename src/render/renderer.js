@@ -1283,14 +1283,20 @@ export class Renderer {
     const map = this.game.map, N = this.N, T = map.tiles;
     const rnd = mulberry((this.game.cfg && this.game.cfg.seed) || 1337);
     const d = this._dummy;
-    // grass tuft: 3 blades
+    // grass tuft (owner 2026-12-11: more like real grass, same count): 7 thin blades of mixed height, each bent in
+    // two segments so it arcs outward, dark at the root and light at the tip
     const gp = [], gc = [], gn = [];
-    for (let b = 0; b < 3; b++) {
-      const a = (b / 3) * Math.PI * 2 + 0.4, cx = Math.cos(a), sz = Math.sin(a);
-      const px = -sz * 0.035, pz = cx * 0.035, lean = 0.09;
-      gp.push(cx * 0.03 - px, 0, sz * 0.03 - pz, cx * 0.03 + px, 0, sz * 0.03 + pz, cx * (0.03 + lean), 0.3, sz * (0.03 + lean));
-      gc.push(0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 1.15, 1.15, 1.15);
-      gn.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+    const BL = [[0.4, 0.3, 0.1], [1.3, 0.24, 0.13], [2.2, 0.33, 0.08], [3.1, 0.2, 0.15], [4.0, 0.28, 0.11], [4.9, 0.22, 0.14], [5.7, 0.35, 0.06]];
+    for (const [a, h, lean] of BL) {
+      const cx = Math.cos(a), sz = Math.sin(a), w = 0.022, px = -sz * w, pz = cx * w;
+      const r0 = 0.025, m = h * 0.55, rm = r0 + lean * 0.35, rt = r0 + lean;
+      const bx = cx * r0, bz = sz * r0, mx = cx * rm, mz = sz * rm, tx = cx * rt, tz = sz * rt;
+      // lower segment (quad as two triangles), then the tapering tip
+      gp.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, mx + px * 0.6, m, mz + pz * 0.6);
+      gp.push(bx - px, 0, bz - pz, mx + px * 0.6, m, mz + pz * 0.6, mx - px * 0.6, m, mz - pz * 0.6);
+      gp.push(mx - px * 0.6, m, mz - pz * 0.6, mx + px * 0.6, m, mz + pz * 0.6, tx, h, tz);
+      gc.push(0.45, 0.45, 0.45, 0.45, 0.45, 0.45, 0.85, 0.85, 0.85, 0.45, 0.45, 0.45, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 1.2, 1.2, 1.2);
+      for (let k = 0; k < 9; k++) gn.push(0, 1, 0);
     }
     const gGeo = new THREE.BufferGeometry();
     gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
