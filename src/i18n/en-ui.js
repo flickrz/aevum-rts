@@ -4,6 +4,7 @@ export default {
   'Kış': 'Winter',
   'Sonbahar': 'Autumn',
   'Nil Vadisi': 'Nile Valley',
+  'Yeşil Vadi': 'Green Valley',
   'Akdeniz': 'Mediterranean',
   'Kuzey': 'Nordic',
   'Bozkır': 'Steppe',

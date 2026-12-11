@@ -93,7 +93,7 @@ const FARM_RATE_UI = 16 / 9 * 0.85, FARM_RIPE_SHARE = 0.22, PASTURE_HERD_C = [1,
 const ATTACK_MS = 4000;  // how long the attack banner stays
 const DIR_TR = [tr('doğusunda'), tr('güneydoğusunda'), tr('güneyinde'), tr('güneybatısında'), tr('batısında'), tr('kuzeybatısında'), tr('kuzeyinde'), tr('kuzeydoğusunda')];   // how long a map flare stays on the minimap
 // map types (must match the generator's cfg.mapType values; 'random' is resolved by the simulation)
-const MAP_TYPES = [['random', tr('Rastgele')], ['river', tr('Nehir Vadisi')], ['continent', tr('Kıta')], ['highlands', tr('Yaylalar')], ['plains', tr('Ovalar')], ['inlandsea', tr('İç Deniz')], ['islands', tr('Adalar')], ['nile', tr('Nil Vadisi')]];
+const MAP_TYPES = [['random', tr('Rastgele')], ['river', tr('Nehir Vadisi')], ['continent', tr('Kıta')], ['highlands', tr('Yaylalar')], ['plains', tr('Ovalar')], ['inlandsea', tr('İç Deniz')], ['islands', tr('Adalar')], ['nile', tr('Nil Vadisi')], ['valley', tr('Yeşil Vadi')]];
 const MAP_TYPE_TR = Object.fromEntries(MAP_TYPES);
 // what each map type plays like (the "Yeni Oyun" screen)
 const MAP_DESC = {

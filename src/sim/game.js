@@ -2,7 +2,7 @@
 import { AGES, RES, UNITS, BUILDINGS, TECHS, PLAYER_COLORS, FARM_SLOTS } from '../data.js';
 import { tr } from '../i18n.js';
 import { dsin, dcos, datan2, dhypot, sq } from './dmath.js';
-import { scriptNile } from './mapscript.js';
+import { scriptNile, scriptValley } from './mapscript.js';
 // big farm: cells (x, z) of its 3x3 grid, ring order around the granary (1, 1); food / s of a farmer while his plot is ripe
 export const FARM_CELLS = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]];
 const FARM_RATE = 16 / 9 * 0.85;
@@ -232,6 +232,7 @@ const MAP_P = {
   continent: { base: 0.5, amp: 2.0, mt: 0.66, mg: 40, mc: 5, lt: 0.28, lg: 30, pi: 12, po: 20, fs: 0.2, vt: 0.6, shape: 'continent', border: true },
   highlands: { base: 0.8, amp: 2.0, mt: 0.66, mg: 45, mc: 5, lt: 0.2, lg: 30, ridge: true, pi: 9, po: 16, fs: 0.24, vt: 0.6 },
   // (owner 2026-12-11: map scripts, one landscape each) nile: a green river valley through open desert with mesas
+  valley: { base: 1, amp: 0, mt: 9, mg: 0, mc: 0, lt: 0, lg: 0, pi: 9, po: 16, fs: 0, vt: 9 },
   nile: { base: 0.8, amp: 0, mt: 9, mg: 0, mc: 0, lt: 0, lg: 0, pi: 9, po: 16, fs: 0.1, vt: 9 },
   plains: { base: 0.75, amp: 1.0, mt: 9, mg: 0, mc: 0, lt: 0.31, lg: 25, pi: 9, po: 16, fs: 0.14, vt: 0.58 },
   inlandsea: { base: 0.5, amp: 2.0, mt: 0.67, mg: 40, mc: 5, lt: 0.25, lg: 30, pi: 12, po: 20, fs: 0.2, vt: 0.6, shape: 'inlandsea' },
@@ -517,7 +518,7 @@ export class Game {
     const dr0 = (dv, w) => (dv - w) / 2.5;
     const fxLine = (F, vx, vz) => { const px = vx - H, pz = vz - H, u = px * F.cx + pz * F.cz, v = -px * F.cz + pz * F.cx - F.off; return [u, v - dsin(u * F.fq + F.ph) * F.amp - dsin(u * F.fq * 2.3 + F.ph * 1.7) * F.amp * 0.35]; };
     // map scripts build the whole landscape themselves (src/sim/mapscript.js); the old noise terrain is skipped
-    const SCR = mt === 'nile' && !cfg.tutorial ? scriptNile : null;
+    const SCR = cfg.tutorial ? null : mt === 'nile' ? scriptNile : mt === 'valley' ? scriptValley : null;
     if (!SCR) for (let vz = 0; vz < V; vz++) for (let vx = 0; vx < V; vx++) {
       let h = P.base + fbm(vx / N * 5, vz / N * 5, seed) * P.amp;
       const m = fbm(vx / N * 3 + 50, vz / N * 3 + 50, seed + 1);
