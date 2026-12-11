@@ -509,7 +509,9 @@ export function addGlbPiece(body, type, era, color, w, h, d, x, z, rot) {
 // renderer's crown mesh with their texture (trunk mesh emptied); untextured ones are split by colour into a trunk and
 // a grey-shaded crown the climate tints. Height as the procedural trees, crown squeezed to their width so forests
 // read as separate trees. The renderer swaps its tree chunks' geometry once a file has loaded (treeGeo / treeVersion).
-const TREES = { pine: [2.6, 1.0] };   // [height, max crown width] (owner 2026-11-18: the broadleaf keeps the old low-poly tree)
+// [height, max crown width]; empty (owner 2026-12-12: "modellemeli ağaçlar çok kastırıyor ... normal halindeki ağaç"):
+// the generated pine model is off, both kinds are the renderer's light low-poly trees. Was { pine: [2.6, 1.0] }.
+const TREES = {};
 const TREE_GEO = {};
 let treeVer = 0, treesStarted = false;
 function prepTree(scene, height, width) {
