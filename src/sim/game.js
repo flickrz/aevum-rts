@@ -90,9 +90,7 @@ export const MAX_WEAPON_RANGE = (() => {
   return m;
 })();
 export const COMBAT_LOS = Math.ceil(MAX_WEAPON_RANGE * 1.2 * 10) / 10;
-// (owner 2026-12-11: "birimlerin karanlıktaki görüş mesafesini 2 kat genişletelim, çok dar") every unit sees twice as far
-const UNIT_LOS_MUL = 2;
-const LOS_U = {}; for (const [k, u] of Object.entries(UNITS)) LOS_U[k] = UNIT_LOS_MUL * (u.cls !== 'civil' && u.cls !== 'train' && u.atk > 0 ? Math.max(u.los, COMBAT_LOS) : u.los);
+const LOS_U = {}; for (const [k, u] of Object.entries(UNITS)) LOS_U[k] = u.cls !== 'civil' && u.cls !== 'train' && u.atk > 0 ? Math.max(u.los, COMBAT_LOS) : u.los;
 // sight radius of a unit type (shared by the fog, the AI's vision and the view); ranged siege sees at least effectiveRange + 1
 export const unitLos = (type, p) => {
   const base = LOS_U[type] || 0, d = UNITS[type];
