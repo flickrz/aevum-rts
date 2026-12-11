@@ -4,6 +4,35 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.30', date: '2026-12-12', title: 'Dev Güncelleme: Yepyeni Haritalar ve Daha Akıcı Oyun',
+    players: [],
+    items: [
+      'Tüm harita türleri yeni bir harita sistemiyle baştan yapıldı: kıvrılan nehirler ve sığ geçitler, geçitli dağ sıraları, göller, yumuşak tepeler ve inişli çıkışlı arazi her oyunda farklı oluşuyor.',
+      'Ada, kıta ve iç deniz haritalarında kıyılar artık düz değil: burunlar ve girintilerle doğal bir kıyı şeridi var.',
+      'Kasabalar haritanın ortası etrafında bir çember üzerine yerleşiyor, her oyunda farklı açıyla.',
+      'Haritanın kenarında duvar ya da çerçeve yok: dünya kenardan sonra da devam ediyor ve yumuşakça karanlığa karışıyor.',
+      'Göl ve nehir kenarlarında koyu yeşil bir kıyı şeridi, öbek öbek sazlıklar, çalılar ve uzun ıslak otlar var.',
+      'Yeni toprak dokusu: açık alanlarda yeşilin arasında sıcak kiremit renginde toprak lekeleri var, çöl haritalarında zemin tamamen bu topraktan.',
+      'Zemin güneşi düzensiz yansıtıyor, düz ve yapay görünmüyor.',
+      'Tüm ağaçlar artık çam ve eskisinin iki katı büyüklükte.',
+      'Keşfedilmiş ama şu an görülmeyen alanlar daha karanlık; görüş alanının kenarı yumuşak ve kademesiz.',
+      'Sis altında kalan her şey (binalar, hayvanlar, maden ve çalılar) artık karanlıkta parlamıyor, sisle birlikte kararıyor.',
+      'Gölgelerin titremesi tamamen giderildi: güneş artık kaymıyor ve yakınlaştırırken gölgeler sabit kalıyor.',
+      'Birimlerin sesli cevapları artık sahadan geliyor: kamera uzaktaysa daha kısık ve boğuk, birimin olduğu taraftan duyuluyor.',
+      'Okçular toplu ok attığında gerçek bir ok yağmuru sesi duyuluyor.',
+      'Haritaya emir verirken tık sesi çıkmıyor, sadece birimin sesli cevabı duyuluyor; menülerdeki tık sesleri aynen duruyor.',
+      'Sağ tıkla verilen hareket emri anında gidiyor; sağ tık hafifçe kayınca yanlışlıkla ikinci bir yön emri verilmiyor.',
+      'Sağ tıkla sürükleyerek yön verirken ok küçük ve soluk başlayıp sürükledikçe büyüyor.',
+      'Maç yüklenirken seçtiğin harita kartı ekranın ortasında büyüyor, altın bir çizgiyle dolup dünyaya dalıyor.',
+      'Yeni oyun ekranındaki harita önizlemeleri ilk ziyaretten sonra neredeyse anında açılıyor (3,6 sn yerine 0,4 sn).',
+      'Maçın ilk saniyelerindeki takılmalar giderildi: oyun görüntüsü yükleme sırasında hazırlanıyor.',
+      'Uzaktaki ve sis altındaki çam ağaçları çok daha hafif çiziliyor: kalabalık ormanlarda performans arttı.',
+      'Büyük savaşlarda birimlerin çizimi daha hızlı: yüzlerce asker varken zayıf bilgisayarlarda FPS yaklaşık üçte bir arttı.',
+      'FPS göstergesi artık ekranın yenileme hızını değil oyunun gerçek kare hızını gösteriyor; tıklayınca işlemci ve ekran kartı süreleri görünüyor.',
+      'Bina temelleri eğimli arazide yeniden düzgün görünüyor.',
+    ],
+  },
+  {
     v: '0.9.29', date: '2026-12-11', title: 'Gemiler: Menzil, Akıcılık ve Deniz Hissi',
     players: [],
     items: [

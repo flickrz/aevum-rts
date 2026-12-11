@@ -3,6 +3,8 @@
 // Entry: { id: 'unique-id', date: 'YYYY-MM-DD', title, body, changelog?: '0.9.8' (lists that release's items),
 // link?, linkText?, img? }  (body: paragraphs split by a blank line)
 export const NEWS = [
+  { id: 'n-0930', date: '2026-12-12', changelog: '0.9.30', title: 'Dev güncelleme: Yepyeni haritalar',
+    body: 'Bugüne kadarki en büyük güncellemelerden biri geldi! Tüm haritalar yeni bir sistemle baştan yapıldı: kıvrılan nehirler, dağ sıraları, göller ve inişli çıkışlı araziyle her oyun farklı. Harita kenarında artık duvar yok, dünya karanlığa karışarak devam ediyor. Yeni toprak dokusu, büyük çam ağaçları, daha yumuşak savaş sisi ve titremeyen gölgeler de geldi.\n\nOyun da daha akıcı: büyük savaşlarda performans arttı ve FPS göstergesi artık gerçek kare hızını gösteriyor. Tüm değişiklikler aşağıda.' },
   { id: 'n-0919', date: '2026-12-02', changelog: '0.9.19', title: 'Oda sohbeti, Teslim Ol ve Haftanın Oyuncuları',
     body: 'Sizden gelen @claude önerileriyle büyük bir güncelleme daha! Çok oyunculu odalarda artık ayrı bir oda sohbeti var, maçta istediğin an Teslim Ol diyebiliyorsun ve Haftanın Oyuncuları ana ekranda, sohbetin hemen altında. Limandan şifacılara, kenar kaydırmadan tablette sese kadar kırktan fazla hata düzeltildi. Tüm değişiklikler için tıklayın. İyi oyunlar!' },
   { id: 'n-0913', date: '2026-11-27', changelog: '0.9.13', title: 'Dev güncelleme: Yepyeni görünüm',
