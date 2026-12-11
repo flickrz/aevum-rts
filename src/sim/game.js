@@ -4174,6 +4174,28 @@ export class Game {
       cell.push(u);
     }
     for (let i = 0; i < units.length; i++) { const u = units[i]; if (u.dead || u.aboard || u.garrisoned) continue; if (u.naval || (u.order && u.order.type === 'board')) this._navUpdateUnit(u, dt); else this._updateUnit(u, dt); }
+    // fine separation grid (1x1 cells, counting sort over the occupied cells only): land units, in unit order per cell
+    const sepN = this.map.size;
+    if (!this._sepS || this._sepS.length !== sepN * sepN) { this._sepS = new Int32Array(sepN * sepN); this._sepE = new Int32Array(sepN * sepN); this._sepC = new Int32Array(sepN * sepN); this._sepD = []; }
+    const sepS = this._sepS, sepE = this._sepE, sepC = this._sepC, sepD = this._sepD;
+    for (let i = 0; i < sepD.length; i++) { const c = sepD[i]; sepS[c] = 0; sepE[c] = 0; sepC[c] = 0; }
+    sepD.length = 0;
+    let sepTot = 0;
+    for (let i = 0; i < units.length; i++) {
+      const e = units[i]; if (e.dead || e.aboard || e.garrisoned || e.naval) continue;
+      const c = Math.min(sepN - 1, Math.max(0, e.z | 0)) * sepN + Math.min(sepN - 1, Math.max(0, e.x | 0));
+      if (sepC[c]++ === 0) sepD.push(c);
+      sepTot++;
+    }
+    let acc = 0;
+    for (let i = 0; i < sepD.length; i++) { const c = sepD[i]; sepS[c] = acc; acc += sepC[c]; sepE[c] = acc; sepC[c] = sepS[c]; }
+    if (!this._sepList || this._sepList.length < sepTot) { this._sepList = new Array(sepTot * 2 + 64); this._sepRad = new Float64Array(sepTot * 2 + 64); }
+    const sepList = this._sepList, sepRad = this._sepRad;
+    for (let i = 0; i < units.length; i++) {
+      const e = units[i]; if (e.dead || e.aboard || e.garrisoned || e.naval) continue;
+      const k = sepC[Math.min(sepN - 1, Math.max(0, e.z | 0)) * sepN + Math.min(sepN - 1, Math.max(0, e.x | 0))]++;
+      sepList[k] = e; sepRad[k] = SEP_R[UNITS[e.type].cls] || SEP_R.other;
+    }
     // separation for idle units. Each unit has a body radius (SEP_R by class): two units are pushed apart when they
     // are closer than the sum, so cannons and catapults no longer sit inside each other (2026-11-17 playtest: "the
     // cannons clump up and lock together"); siege engines are also spread while they fire (they stand still then).
@@ -4225,17 +4247,19 @@ export class Game {
       let px = 0, pz = 0;
       const r = mv ? 0.7 : ru + SEP_R.siege + 0.15;
       const ux = u.x, uz = u.z, fixedSr = mv ? (u.order ? 0.42 : 0.55) : 0;
-      const c0 = Math.max(0, ((ux - r) / CELL) | 0), c1 = Math.min(hc - 1, ((ux + r) / CELL) | 0);
-      const r0 = Math.max(0, ((uz - r) / CELL) | 0), r1 = Math.min(hc - 1, ((uz + r) / CELL) | 0);
-      for (let cj = r0; cj <= r1; cj++) {
-        const row = cj * hc;
-        for (let ci = c0; ci <= c1; ci++) {
-          const cell = cells[row + ci];
-          for (let k = 0; k < cell.length; k++) {
-            const e = cell[k];
-            if (e === u || e.dead || e.naval) continue;
+      // (perf 2026-12-11) a fine 1x1 grid of the land units, built once per tick below: a unit only looks at the bodies
+      // within reach instead of every unit of the 4x4 cells (4000-unit battles spent half the tick here)
+      const fN = sepN, fc0 = Math.max(0, (ux - r) | 0), fc1 = Math.min(fN - 1, (ux + r) | 0);
+      const fr0 = Math.max(0, (uz - r) | 0), fr1 = Math.min(fN - 1, (uz + r) | 0);
+      for (let cj = fr0; cj <= fr1; cj++) {
+        const row = cj * fN;
+        for (let ci = fc0; ci <= fc1; ci++) {
+          const a0 = sepS[row + ci], a1 = sepE[row + ci];
+          for (let k = a0; k < a1; k++) {
+            const e = sepList[k];
+            if (e === u || e.dead) continue;
             let dx = ux - e.x, dz = uz - e.z;
-            const sr = fixedSr || (ru + (SEP_R[UNITS[e.type].cls] || SEP_R.other));
+            const sr = fixedSr || (ru + sepRad[k]);
             if (dx >= sr || dx <= -sr || dz >= sr || dz <= -sr) continue;
             const d = dhypot(dx, dz);
             if (d < sr) { if (d < 0.01) { const a = u.id * 2.39996; dx = dcos(a); dz = dsin(a); px += dx; pz += dz; } else { px += dx / d; pz += dz / d; } }
