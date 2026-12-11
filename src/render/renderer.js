@@ -16,7 +16,7 @@ const FOG_DENSITY = 0.0034;
 export const CLIMATES = {
   // (owner 2026-12-11, style trial after his reference picture) warm painterly look: olive greens broken by big
   // ochre-orange patches, warm pines, a low warm sun with cool teal shadows and a minty haze
-  temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, sand: 0xe0c48a,
+  temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, dryTex: true, sand: 0xe0c48a,
     leaf: [0x6aa83c, 0x8fb447, 0x5a9236, 0xb0b84a], pine: [0x2f6b3a, 0x3a7a44, 0x285c38, 0x44804a], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
     flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: { h: 0xc8e2d0, z: 0x5fb3c6, s: 0xfff4e6, mix: 0.75 }, fog: 1.15, hemi: [0x8fd0d0, 0x6a4a3a], hemiI: 0.78, sunK: 1.3,
     deep: 0x14507a, shallow: 0x4fc0c8, mm: [[79, 125, 58], [47, 90, 44]] },
@@ -147,6 +147,28 @@ function makeDetailTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  return t;
+}
+
+// (owner 2026-12-11 style trial: "turuncu toprak dokusunu texture ile çözelim") a tileable painted soil: ochre ground,
+// big soft light/dark clouds, brush dabs, clumps of darker earth, pebbles and a few dry grass strands
+function makeDryTexture() {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c27a40'; g.fillRect(0, 0, S, S);
+  const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
+  const R = Math.random;
+  for (let i = 0; i < 70; i++) { const x = R() * S, y = R() * S, r = 30 + R() * 90, lt = R() < 0.5;
+    wrap(() => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, lt ? 'rgba(232,160,92,0.35)' : 'rgba(150,82,40,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }); }
+  for (let i = 0; i < 2600; i++) { const x = R() * S, y = R() * S, a = -0.7 + (R() - 0.5) * 0.9, L = 4 + R() * 12, w = 1.2 + R() * 3, k = R();
+    const col = k < 0.4 ? `rgba(230,150,84,${0.15 + R() * 0.2})` : k < 0.8 ? `rgba(140,74,36,${0.12 + R() * 0.18})` : `rgba(196,140,80,${0.2 + R() * 0.2})`;
+    wrap(() => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, L, w, 0, 0, Math.PI * 2); g.fill(); g.restore(); }); }
+  for (let i = 0; i < 90; i++) { const cx = R() * S, cy = R() * S, n = 4 + (R() * 9 | 0);
+    for (let j = 0; j < n; j++) { const x = cx + (R() - 0.5) * 22, y = cy + (R() - 0.5) * 22, r = 1.5 + R() * 3.5; wrap(() => { g.fillStyle = `rgba(130,72,38,${0.18 + R() * 0.18})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }); } }
+  for (let i = 0; i < 260; i++) { const x = R() * S, y = R() * S, r = 1 + R() * 2.4; wrap(() => { g.fillStyle = `rgba(236,214,180,${0.35 + R() * 0.35})`; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.fillStyle = 'rgba(80,44,24,0.25)'; g.beginPath(); g.arc(x + r * 0.4, y + r * 0.5, r * 0.8, 0, Math.PI * 2); g.fill(); }); }
+  for (let i = 0; i < 420; i++) { const x = R() * S, y = R() * S; wrap(() => { g.strokeStyle = `rgba(${150 + R() * 60 | 0},${130 + R() * 40 | 0},60,${0.35 + R() * 0.3})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (R() - 0.5) * 4, y - 3 - R() * 6); g.stroke(); }); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 
@@ -638,9 +660,10 @@ export class Renderer {
     for (let k = 0; k < N * N; k++) if (T[k] === 3 || T[k] === 4) wetD[k] = 0;
     for (let pass = 1; pass <= 4; pass++) for (let tz = 0; tz < N; tz++) for (let tx = 0; tx < N; tx++) { const k = tz * N + tx; if (wetD[k] < 9) continue; if ((tx > 0 && wetD[k - 1] === pass - 1) || (tx < N - 1 && wetD[k + 1] === pass - 1) || (tz > 0 && wetD[k - N] === pass - 1) || (tz < N - 1 && wetD[k + N] === pass - 1)) wetD[k] = pass; }
     const lush = C(K.forest).lerp(C(K.grass3), 0.35);
+    const dryA = new Float32Array(W * W);
     for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
       const i = vz * W + vx;
-      let r = 0, g = 0, b = 0, n = 0, wl = 0;
+      let r = 0, g = 0, b = 0, n = 0, wl = 0, dsum = 0;
       for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
         const tx = vx + dx, tz = vz + dz;
         if (tx < 0 || tz < 0 || tx >= N || tz >= N) continue;
@@ -650,13 +673,13 @@ export class Renderer {
           const nz = vnoise(tx * 0.13 + 7, tz * 0.13 + 3);
           const nz2 = vnoise(tx * 0.045 + 31, tz * 0.045 + 17);
           if (nz > 0.5) tmp.lerp(grass2, (nz - 0.5) * 1.5); else tmp.lerp(grass3, (0.5 - nz) * 1.2);
-          const da = K.dryAt || 0.62, dn = nz2 + (K.dryEdge ? (nz - 0.5) * K.dryEdge : 0); if (dn > da) tmp.lerp(dry, Math.min(K.dryEdge ? 0.85 : 1, (dn - da) * (K.dryK || 1.6)));   // (dryEdge: the finer noise breaks the patch edges)
+          const da = K.dryAt || 0.62, dn = nz2 + (K.dryEdge ? (nz - 0.5) * K.dryEdge : 0); if (dn > da) { const dw = Math.min(K.dryEdge ? 0.9 : 1, (dn - da) * (K.dryK || 1.6)); if (K.dryTex) dsum += dw; else tmp.lerp(dry, dw); }   // (dryEdge: the finer noise breaks the patch edges)
           const wd = wetD[tz * N + tx]; if (wd >= 1 && wd <= 4 && !K.snowy) { const w = (5 - wd) / 4 * (0.75 + vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.25); tmp.lerp(lush, w * 0.7); wl = Math.max(wl, w); }
         } else if (t === 3 && !K.snowy && !K.dirt && H[i] > -0.35) { tmp.copy(lush).lerp(grass3, vnoise(tx * 0.3 + 2, tz * 0.3 + 8) * 0.3); wl = 1;   // (the wet rim above the waterline: lush green, not a sand ring)
         } if (t === 1 && K.dirt) { const nz = vnoise(tx * 0.08 + 5, tz * 0.08 + 9); tmp.lerp(dry, nz * 0.7); }
         r += tmp.r; g += tmp.g; b += tmp.b; n++;
       }
-      if (n) { r /= n; g /= n; b /= n; }
+      if (n) { r /= n; g /= n; b /= n; dryA[i] = dsum / n; }
       tmp.setRGB(r, g, b);
       const h = H[i], ny = nrm[i * 3 + 1];
       if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85) * (1 - wl * 0.8));   // (green banks stay green)
@@ -666,7 +689,18 @@ export class Renderer {
       col[i * 3] = tmp.r * j; col[i * 3 + 1] = tmp.g * j; col[i * 3 + 2] = tmp.b * j;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aDry', new THREE.BufferAttribute(dryA, 1));
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0, flatShading: true });   // (style trial: faceted low-poly ground, every slope catches the light on its own)
+    if (K.dryTex) {
+      // the ochre patches take the painted soil texture, laid in world space (one tile of it every 14 tiles)
+      const dryTex = (this._dryTex = this._dryTex || makeDryTexture());
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uDryTex = { value: dryTex };
+        sh.vertexShader = 'attribute float aDry;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDry = aDry; vDXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+        sh.fragmentShader = 'uniform sampler2D uDryTex;\nvarying float vDry;\nvarying vec2 vDXZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  if (vDry > 0.001) { vec3 dT = texture2D(uDryTex, vDXZ / 14.0).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, dT, smoothstep(0.0, 0.6, vDry)); }');
+      };
+      mat.customProgramCacheKey = () => 'drytex';
+    }
     this.patchMaterial(mat);
     this._seat = new Uint8Array(N * N);   // per tile: decor (1) / trees (2) to seat again on the next terrain patch there
     this._terrChunks = null;
@@ -688,7 +722,7 @@ export class Renderer {
           ci[q++] = a; ci[q++] = c; ci[q++] = b; ci[q++] = b; ci[q++] = c; ci[q++] = d;
         }
         const g = new THREE.BufferGeometry();
-        for (const name of ['position', 'normal', 'uv', 'color']) g.setAttribute(name, geo.attributes[name]);
+        for (const name of ['position', 'normal', 'uv', 'color', 'aDry']) if (geo.attributes[name]) g.setAttribute(name, geo.attributes[name]);
         g.setIndex(new THREE.BufferAttribute(ci, 1));
         const m = new THREE.Mesh(g, mat);
         m.receiveShadow = true; m.frustumCulled = true;
