@@ -606,6 +606,9 @@ function attachGame(game, demo) {
   app.input?.reset();
   if (!demo) try { app.input?.restoreGroups?.(game); } catch (err) { console.warn('[groups]', err); }   // control groups saved with the game
   app.renderer.setGame(game);
+  // (owner 2026-12-11: hitches in the first seconds of a match) build every shader of the new world now, inside the
+  // start freeze the player already sits through, instead of one by one in the first frames of play
+  if (!demo) try { const R = app.renderer; R.renderer.compile(R.scene, R.camera); } catch (err) { /* ignore */ }
   try { app.renderer.setSelection([]); } catch (err) { /* ignore */ }
   const p = game.players[app.me] || game.players[0];
   const cam = app.renderer.cam;
