@@ -687,6 +687,18 @@ export class Renderer {
     // own height for a while (how far wanders with noise, so there is no straight line) before it rises into hills,
     // and water at the edge flows on outward, winding a little, so rivers and seas do not stop at a wall
     const side = (x, z) => { const ox = x < 0 ? -x : x > N ? x - N : 0, oz = z < 0 ? -z : z > N ? z - N : 0; return ox >= oz ? 0 : 1; };
+    // (owner 2026-12-11: "dış çevre de değişmesi lazım") the land beyond the edge differs per map and per direction:
+    // around the map a few seeded control points each pick alpine peaks, low hills, flat lowland, open sea or
+    // stepped mesas; they blend smoothly with the angle, so one side may be mountains and another a coast
+    let sseed = 0; for (let k = 0; k < 24; k++) sseed = (sseed * 31 + Math.round(H[((k * 7919) % (W * W))] * 1000)) | 0;
+    const shh = (k) => { let h = Math.imul(sseed ^ (k * 2654435761), 1274126177); h ^= h >>> 15; h = Math.imul(h, 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+    const SO = shh(1) * 500, NC = 5, CTL = [];
+    const STY = [[1, 1, 0, 0], [0.35, 0.15, 0, 0], [0.15, 0.05, 0, 0], [0.2, 0, 1, 0], [0.7, 0.35, 0, 1]];   // [top, mountains, sea, mesa]
+    for (let k = 0; k < NC; k++) CTL.push(STY[(shh(10 + k) * STY.length) | 0]);
+    const styleAt = (x, z) => {
+      let a = (Math.atan2(z - N / 2, x - N / 2) / (Math.PI * 2) + 1 + shh(3)) % 1 * NC; const i0 = Math.floor(a) % NC, i1 = (i0 + 1) % NC; let t = a - Math.floor(a); t = t * t * (3 - 2 * t);
+      const A = CTL[i0], Bq = CTL[i1]; return [A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t, A[2] + (Bq[2] - A[2]) * t, A[3] + (Bq[3] - A[3]) * t];
+    };
     const hAt = (x, z) => {
       const ox = x < 0 ? -x : x > N ? x - N : 0, oz = z < 0 ? -z : z > N ? z - N : 0;
       const d = Math.max(ox, oz);
@@ -694,18 +706,22 @@ export class Renderer {
       const sd = side(x, z);
       const wob = (vnoise(d * 0.045 + (sd ? 13 : 57), (sd ? x : z) * 0.02 + 3) - 0.5) * Math.min(d, 40) * 0.5;
       const e = sd ? edgeH(x + wob, z) : edgeH(x, z + wob);
-      const n1 = vnoise(x * 0.06 + 11, z * 0.06 + 5), n2 = vnoise(x * 0.17 + 3, z * 0.17 + 29);
+      const n1 = vnoise(x * 0.06 + 11 + SO, z * 0.06 + 5), n2 = vnoise(x * 0.17 + 3, z * 0.17 + 29 + SO);
       const s0 = 2 + vnoise(x * 0.035 + 23, z * 0.035 + 61) * 14 + vnoise(x * 0.11 + 7, z * 0.11 + 2) * 6;
       const rise = clamp((d - s0) / 34, 0, 1), foot = rise * rise * (3 - 2 * rise);
       const top = 2.6 + n1 * 6.5 + n2 * 1.6 + Math.min(1, Math.max(0, (d - 20) / 24)) * 2.5;
-      const far = Math.min(1, Math.max(0, (d - 22) / 70)), mtn = far * (0.4 + far * 0.6) * (vnoise(x * 0.011 + 71, z * 0.011 + 13) * 30 + vnoise(x * 0.034 + 5, z * 0.034 + 41) * 10 + Math.pow(vnoise(x * 0.02 + 9, z * 0.02 + 3), 3) * 18);
+      const far = Math.min(1, Math.max(0, (d - 22) / 70)), mtn = far * (0.4 + far * 0.6) * (vnoise(x * 0.011 + 71 + SO, z * 0.011 + 13) * 30 + vnoise(x * 0.034 + 5, z * 0.034 + 41 + SO) * 10 + Math.pow(vnoise(x * 0.02 + 9 + SO, z * 0.02 + 3), 3) * 18);
       const roll = (n2 - 0.5) * 0.5 * Math.min(1, d / 6);
       if (e < 0) return e;
       // near water that runs on outward, the land stays low (river banks, a coast), not a wall
       let wd = 12; for (let k = 1; k < 12; k++) { const a = sd ? edgeH(x + wob + k, z) : edgeH(x, z + wob + k), b = sd ? edgeH(x + wob - k, z) : edgeH(x, z + wob - k); if (a < 0 || b < 0) { wd = k; break; } }
       const bank = clamp((wd - 1) / 10, 0, 1), bk = bank * bank * (3 - 2 * bank);
-      const base = Math.max(e, 0.05);
-      return Math.max(base + roll * (1 - foot) + (foot * top + mtn) * bk, 0.12);
+      const base = Math.max(e, 0.05), st = styleAt(x, z);
+      let hh = base + roll * (1 - foot) + (foot * top * st[0] + mtn * st[1]) * bk;
+      if (st[3] > 0.01) { const q = Math.floor(hh / 2.6) * 2.6, fr = hh - q; hh += ((q + Math.min(1, fr * 4) * 2.6 * 0.15) - hh) * st[3] * foot; }
+      hh = Math.max(hh, 0.12);
+      if (st[2] > 0.01) { const sea = clamp((d - s0 * 0.6) / 10, 0, 1) * st[2]; hh = hh + (-1.3 - hh) * sea * sea * (3 - 2 * sea); }
+      return hh;
     };
     const distOut = (x, z) => Math.max(x < 0 ? -x : x > N ? x - N : 0, z < 0 ? -z : z > N ? z - N : 0);
     // signed: outside the map the distance to it, inside MINUS the distance to the nearest edge. (The grids pick
