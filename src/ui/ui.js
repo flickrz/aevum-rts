@@ -711,7 +711,7 @@ export class UI {
         for (let i = 1; i <= (cfg.enemies | 0); i++) cfg.players.push({ kind: 'ai', team: i + 1, difficulty: cfg.difficulty });
       }
       this.app.newGame(cfg);
-    }, { paint: true }), 'primary');
+    }, { paint: true, loading: tr('Dünya kuruluyor') }), 'primary');
     redraw();
   }
   // (owner 2026-11-20: "oda kur kısmında da harita görselleri olsun") the seven map cards of the Yeni Oyun screen, no big
@@ -863,7 +863,7 @@ export class UI {
   _menuHowto() {
     const box = this._menuBox(`<h2>${tr('Nasıl Oynanır')}</h2>${this._howtoHtml()}`, 't3-howto');
     // the tutorial battle (sim/tutorial.js): a story with Bilge Ayaz that teaches the mechanics step by step
-    const tutBtn = this._mbtn(box, tr('Öğretici Savaşı Başlat'), () => withBusy(tutBtn, () => { try { this.app.newGame({ ...TUT_CFG }); } catch (err) { console.error(err); } }, { paint: true }), 'primary');
+    const tutBtn = this._mbtn(box, tr('Öğretici Savaşı Başlat'), () => withBusy(tutBtn, () => { try { this.app.newGame({ ...TUT_CFG }); } catch (err) { console.error(err); } }, { paint: true, loading: tr('Dünya kuruluyor') }), 'primary');
     this._mbtn(box, tr('Geri'), () => this._menuMain());
   }
   // opts.noLang: no language row (the lobby modal: switching the language reloads the page and leaves the room)
@@ -2942,7 +2942,7 @@ export class UI {
     this._graphs(m, true);
     const btn = (t, fn, cls = '') => { const b = el('button', 'mbtn small ' + cls, t); b.onclick = () => { this._click(); fn(b); }; m.append(b); };
     const cfg = this.game.cfg;
-    if (!this.app.net) btn(tr('Yeniden Oyna'), (b) => withBusy(b, () => { this._closeModal(true); this.app.newGame({ ...cfg, seed: (Math.random() * 1e9) | 0 }); }, { paint: true }), 'primary');
+    if (!this.app.net) btn(tr('Yeniden Oyna'), (b) => withBusy(b, () => { this._closeModal(true); this.app.newGame({ ...cfg, seed: (Math.random() * 1e9) | 0 }); }, { paint: true, loading: tr('Dünya kuruluyor') }), 'primary');
     btn(tr('Haritayı İzle'), () => { safe(() => this.app.recordGame?.(this.game, true)); this._closeModal(true); if (!this.app.net) { this.game.spectate = true; safe(() => this.app.setPaused?.(false)); } this.toast?.(tr('👁 Tüm harita açıldı — izleme modu'), 'info'); });
     btn(tr('Ana Menü'), () => { this._closeModal(true); if (this.app.net) safe(() => this.app.leaveMultiplayer ? this.app.leaveMultiplayer() : this.app.net.close?.()); safe(() => this.app.toMenu?.()); this.showMenu(); });
     this.modalEl.append(m); this.modalEl.classList.remove('hidden');

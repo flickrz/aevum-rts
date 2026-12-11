@@ -52,12 +52,14 @@ export async function withBusy(btn, fn, opts) {
   showBusy(btn);
   for (const x of also) x.disabled = true;
   try {
+    if (opts && opts.loading) { showLoading(opts.loading); await new Promise((r) => setTimeout(r, 380)); }   // (the veil fades in first)
     if (opts && opts.paint) {
       await afterPaint();
-      if (btn.isConnected === false) return undefined;
+      if (btn.isConnected === false) { if (opts.loading) hideLoading(); return undefined; }
     }
     return await fn();
   } finally {
+    if (opts && opts.loading) hideLoading();
     hideBusy(btn);
     for (const x of also) x.disabled = false;
   }
@@ -70,3 +72,34 @@ export function busyOn(btn, r) {
 }
 
 export default { withBusy, afterPaint, showBusy, hideBusy, isBusy, busyOn };
+
+// (owner 2026-12-11: "minik bir loading olsun, yüklensin sonra açılsın") a full-screen loading veil while a match is
+// built. Its spin and pulse are transform/opacity CSS animations, which the browser runs off the main thread, so they
+// keep moving through the synchronous world build.
+let veil = null;
+export function showLoading(text) {
+  if (typeof document === 'undefined') return;
+  if (!veil) {
+    const st = document.createElement('style');
+    st.textContent = '#aev-load{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;'
+      + 'background:radial-gradient(ellipse at center,#1b2230 0%,#0a0d13 75%);opacity:0;transition:opacity .35s ease;pointer-events:all}'
+      + '#aev-load.on{opacity:1}#aev-load .rg{position:relative;width:74px;height:74px}'
+      + '#aev-load .rg i{position:absolute;inset:0;border-radius:50%;border:3px solid transparent;border-top-color:#e8c46a;will-change:transform;animation:aevsp 1.1s cubic-bezier(.5,.1,.5,.9) infinite}'
+      + '#aev-load .rg i+i{inset:12px;border-top-color:transparent;border-bottom-color:#c9d4e6;animation-duration:1.6s;animation-direction:reverse}'
+      + '#aev-load .rg b{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;background:#e8c46a;transform:rotate(45deg);will-change:transform,opacity;animation:aevpl 1.1s ease-in-out infinite}'
+      + '#aev-load .tx{font:600 15px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#c9d4e6;will-change:opacity;animation:aevfd 1.6s ease-in-out infinite}'
+      + '@keyframes aevsp{to{transform:rotate(360deg)}}@keyframes aevpl{50%{transform:rotate(45deg) scale(.6);opacity:.5}}@keyframes aevfd{50%{opacity:.45}}';
+    document.head.appendChild(st);
+    veil = document.createElement('div'); veil.id = 'aev-load';
+    veil.innerHTML = '<div class="rg"><i></i><i></i><b></b></div><div class="tx"></div>';
+  }
+  veil.querySelector('.tx').textContent = text || '';
+  if (!veil.isConnected) document.body.appendChild(veil);
+  void veil.offsetWidth; veil.classList.add('on');
+}
+export function hideLoading() {
+  if (!veil || !veil.isConnected) return;
+  const v = veil;
+  // two frames after the build so the first frame of the match is already drawn behind it, then fade
+  requestAnimationFrame(() => requestAnimationFrame(() => { v.classList.remove('on'); setTimeout(() => { if (!v.classList.contains('on')) v.remove(); }, 400); }));
+}
