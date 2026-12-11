@@ -295,19 +295,27 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
   const anyIn = () => [B + 4 + rnd() * (N - 8), B + 4 + rnd() * (N - 8)];
   for (const s of S) W.mark(W.clump(s[0], s[1], PI * 19 * 19, 1, 1), 'player');
   const LAND = { h: 1.0, blend: 5, t: 0, layers: [[2, 2]], cls: 'land' };
+  // (owner 2026-12-11: islands too round and smooth) a landmass is a rough main clump plus 3-6 lobes round its rim -
+  // capes, bays and peninsulas, like real coasts
+  const isle = (x, z, area) => {
+    const st = new Set(W.clump(x, z, area * R(0.5, 0.7), 0.3, 0.2)), rr = Math.sqrt(area / PI);
+    for (let i = 0, n = RI(3, 6); i < n; i++) { const a = rnd() * 6.2832, d = rr * R(0.45, 0.95); for (const k of W.clump(x + dcos(a) * d, z + dsin(a) * d, area * R(0.06, 0.22), 0.3, 0.2)) st.add(k); }
+    return [...st];
+  };
+  const isles = (n, tries, where, size, avoid, o) => { for (let i = 0, t = 0; i < n && t < tries; t++) { const p = where(); if (!p) continue; const c = isle(p[0], p[1], size()); if (!W.fits(c, avoid)) continue; W.paint(c, o || LAND); i++; } };
 
   // water layout
   if (L.sea === 'all') {
-    for (const s of S) { const r = R(30, 40); W.paint(W.clump(s[0], s[1], PI * r * r, 0.6, 0.5), LAND); }
-    W.areas(RI(4, 8) + Math.round(M * M / 16000), 900, anyW, () => R(120, 1100), 0.55, 0.5, LAND, { player: 34, land: 7 }, []);
+    for (const s of S) { const r = R(30, 40); W.paint(W.clump(s[0], s[1], PI * 24 * 24, 0.8, 0.5).concat(isle(s[0], s[1], PI * r * r)), LAND); }
+    isles(RI(4, 8) + Math.round(M * M / 16000), 900, anyW, () => R(120, 1400), { player: 34, land: 7 });
   } else if (L.sea === 'out') {
-    const r = N * R(0.55, 0.66); W.paint(W.clump(M / 2, M / 2, PI * r * r, R(0.4, 0.7), 0.5), LAND);
+    const r = N * R(0.55, 0.66); W.paint(isle(M / 2, M / 2, PI * r * r), LAND);
     for (const s of S) W.paint(W.clump(s[0], s[1], PI * 30 * 30, 0.7, 0.5), LAND);
-    W.areas(RI(2, 6), 600, anyOut, () => R(800, 4000), 0.5, 0.5, LAND, { land: 12 }, []);
+    isles(RI(2, 6), 600, anyOut, () => R(800, 4000), { land: 12 });
   } else if (L.sea === 'in') {
     const r = N * R(0.2, 0.3), D = W.distTo('player');
-    W.paint(W.clump(M / 2 + R(-8, 8), M / 2 + R(-8, 8), PI * r * r, R(0.4, 0.7), 0.5).filter(k => D[k] > 16), { h: -1.3, blend: 4, t: 4, layers: [[2, 1], [3, 2]], cls: 'water' });
-    if (rnd() < 0.5) W.areas(RI(1, 3), 200, () => [M / 2 + R(-r / 2, r / 2), M / 2 + R(-r / 2, r / 2)], () => R(30, 150), 0.6, 0.5, LAND, {}, ['water']);
+    W.paint(isle(M / 2 + R(-8, 8), M / 2 + R(-8, 8), PI * r * r).filter(k => D[k] > 16), { h: -1.3, blend: 4, t: 4, layers: [[2, 1], [3, 2]], cls: 'water' });
+    if (rnd() < 0.5) isles(RI(1, 3), 200, () => [M / 2 + R(-r / 2, r / 2), M / 2 + R(-r / 2, r / 2)], () => R(30, 150), { player: 20 });
   }
   const water = () => { const c = []; for (let k = 0; k < M * M; k++) if (W.t[k] === 3 || W.t[k] === 4) c.push(k); W.mark(c, 'water'); };
   water();

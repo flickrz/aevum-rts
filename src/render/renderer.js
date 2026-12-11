@@ -147,7 +147,7 @@ void main(){
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 const SKY_FRAG = `
-uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uSunDir;
+uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uSunDir; uniform float uSkyDim;
 varying vec3 vDir;
 void main(){
   vec3 d = normalize(vDir);
@@ -155,7 +155,7 @@ void main(){
   vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
   float s = max(dot(d, uSunDir), 0.0);
   col += vec3(1.0, 0.85, 0.6) * (pow(s, 350.0) * 2.0 + pow(s, 12.0) * 0.18);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col * uSkyDim, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -202,7 +202,7 @@ void main(){
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
-  col *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
+  col *= mix(1.0, 1.0 - 0.8 * smoothstep(0.5, 14.0, max(max(fo.x, fo.y), 0.0) * uMapSize), uEdge);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -303,6 +303,7 @@ export class Renderer {
     this.skyU = {
       uHorizon: { value: new THREE.Color(HORIZON) },
       uZenith: { value: new THREE.Color(ZENITH) },
+      uSkyDim: { value: 1 },   // (script maps: the sky dims with the world past the edge - no bright band above the dark)
       uSunDir: { value: this.sunDir },
     };
     this.sky = new THREE.Mesh(
@@ -402,7 +403,7 @@ export class Renderer {
           'gl_FragColor.rgb *= mix(mix(0.05, 1.0, texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r), 1.0, smoothstep(0.5, 7.0, fd));\n' +
           '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
           // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
-          'gl_FragColor.rgb *= mix(1.0, 1.0 - smoothstep(0.5, 10.0, fd), uEdge);\n'
+          'gl_FragColor.rgb *= mix(1.0, 1.0 - 0.8 * smoothstep(0.5, 14.0, fd), uEdge);\n'   // (owner 2026-12-11: dark, but the land out there still shows)
         : 'gl_FragColor.rgb *= mix(0.05, 1.0, texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r);\n';
       sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uEdge;\nvarying vec2 vFowUv;\n' +
         sh.fragmentShader.replace('#include <dithering_fragment>', fowLine + '#include <dithering_fragment>');
@@ -692,7 +693,7 @@ export class Renderer {
   // as it is - same ground types, heights, water and woods - so the land just runs on; past it, it fades into haze
   _buildOuter(O) {
     const N = this.N, B = O.B, M = O.M, MV = M + 1, hv = O.hv, T = O.t, K = this.climate || CLIMATES.temperate;
-    this.shared.uEdge.value = 1;
+    this.shared.uEdge.value = 1; this.skyU.uSkyDim.value = 0.2;
     const hAt = (x, z) => {
       const X = clamp(x + B, 0, M - 0.001), Z = clamp(z + B, 0, M - 0.001), x0 = X | 0, z0 = Z | 0, fx = X - x0, fz = Z - z0, i = z0 * MV + x0;
       const ho = (hv[i] + (hv[i + 1] - hv[i]) * fx) * (1 - fz) + (hv[i + MV] + (hv[i + MV + 1] - hv[i + MV]) * fx) * fz;
@@ -788,7 +789,7 @@ export class Renderer {
   }
 
   _buildBorderHills() {
-    this.shared.uEdge.value = 0;
+    this.shared.uEdge.value = 0; this.skyU.uSkyDim.value = 1;
     { const O = this.game && this.game.map && this.game.map.outer; if (O) return this._buildOuter(O); }
     const N = this.N, H = this._heights, W = N + 1, B = 40, S = 1;      // ring width (tiles), grid step
     const edgeH = (x, z) => { const cx = clamp(Math.round(x), 0, N), cz = clamp(Math.round(z), 0, N); return H[cz * W + cx]; };
