@@ -189,7 +189,7 @@ void main(){
   vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.75, depth));
   col = mix(col, uSky, clamp(fres * 0.65, 0.0, 1.0));
   vec3 hv = normalize(uSunDir + v);
-  col += vec3(1.0, 0.95, 0.8) * pow(max(dot(n, hv), 0.0), 140.0) * 1.3;
+  col += vec3(1.0, 0.97, 0.88) * pow(max(dot(n, hv), 0.0), 110.0) * 2.6;   // (2026-12-11: brighter sun glitter)
   float foam = smoothstep(0.17, 0.0, depth) * (0.55 + 0.45 * sin(depth * 55.0 - t * 2.2 + p.x * 0.9 + p.y * 0.7));
   foam = clamp(foam, 0.0, 1.0);
   col = mix(col, vec3(1.0), foam * 0.75);
@@ -286,7 +286,7 @@ export class Renderer {
     this.sunDir = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 
     // lights
-    this.hemi = new THREE.HemisphereLight(0xd6eaff, 0x7a6845, 1.15);
+    this.hemi = new THREE.HemisphereLight(0xd6eaff, 0x8a7a55, 1.4);   // (2026-12-11: brighter fill - lighter, sky-tinted shadows)
     this.scene.add(this.hemi);
     const sun = (this.sun = new THREE.DirectionalLight(0xffedcf, 3.0));
     sun.castShadow = true;
@@ -1894,12 +1894,63 @@ export class Renderer {
     this._adaptResolution();
     try { glbWarm(this.renderer); } catch (err) { /* warming is only a head start */ }
     try {
-      this.renderer.render(this.scene, this.camera);
+      if (!this._postDraw()) this.renderer.render(this.scene, this.camera);
     } catch (err) {
       // Loss can occur inside the draw, before webglcontextlost is dispatched.
       // Three r160 passes a null createShader result straight to shaderSource.
       if (!gl.isContextLost()) throw err;
     }
+  }
+
+  // (owner 2026-12-11: a shader look, but BRIGHT - nothing may darken) the scene is drawn into an HDR target, a
+  // quarter-size copy of it is blurred twice, and one full-screen shader adds only light: a soft glow round bright
+  // surfaces (bloom), a touch more colour and a gentle lift of the shadows. No vignette, no haze, no occlusion.
+  // Off on low quality or without WebGL2.
+  _postDraw() {
+    const r = this.renderer;
+    if (this.quality === 'low' || !r.capabilities.isWebGL2) return false;
+    const sz = r.getDrawingBufferSize(this._postSz || (this._postSz = new THREE.Vector2()));
+    const W = sz.x, H = sz.y, hw = Math.max(1, W >> 2), hh = Math.max(1, H >> 2);
+    if (!this._post) {
+      const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, colorSpace: THREE.LinearSRGBColorSpace });
+      const mk = () => new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.LinearSRGBColorSpace });
+      const A = mk(), B = mk();
+      const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+      const quadOf = (mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); m.frustumCulled = false; const sc = new THREE.Scene(); sc.add(m); return sc; };
+      const mat = (u, fs, tm) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: !!tm });
+      const down = mat({ tIn: { value: rt.texture }, uPx: { value: new THREE.Vector2() } },
+        'uniform sampler2D tIn; uniform vec2 uPx; varying vec2 vUv;\n' +
+        'void main() { vec3 c = 0.25 * (texture2D(tIn, vUv + uPx * vec2(-1.0, -1.0)).rgb + texture2D(tIn, vUv + uPx * vec2(1.0, -1.0)).rgb + texture2D(tIn, vUv + uPx * vec2(-1.0, 1.0)).rgb + texture2D(tIn, vUv + uPx).rgb);\n' +
+        '  gl_FragColor = vec4(c, 1.0); }');
+      const blur = mat({ tIn: { value: null }, uDir: { value: new THREE.Vector2() } },
+        'uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;\n' +
+        'void main() { vec4 s = texture2D(tIn, vUv) * 0.227; s += (texture2D(tIn, vUv + uDir * 1.385) + texture2D(tIn, vUv - uDir * 1.385)) * 0.316;\n' +
+        '  s += (texture2D(tIn, vUv + uDir * 3.231) + texture2D(tIn, vUv - uDir * 3.231)) * 0.070; gl_FragColor = s; }');
+      const comp = mat({ tScene: { value: rt.texture }, tBlur: { value: A.texture } },
+        'uniform sampler2D tScene; uniform sampler2D tBlur; varying vec2 vUv;\n' +
+        'void main() {\n' +
+        '  vec3 c = texture2D(tScene, vUv).rgb, b = texture2D(tBlur, vUv).rgb;\n' +
+        '  c += max(b - 0.55, 0.0) * 0.8 + b * 0.05;\n' +                                   // bloom: bright things glow
+        '  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));\n' +
+        '  c = mix(vec3(l), c, 1.18);\n' +                                                // a touch more colour
+        '  c += vec3(0.035, 0.04, 0.05) * (1.0 - smoothstep(0.0, 0.35, l));\n' +           // shadows lifted, a hint of sky blue
+        '  gl_FragColor = vec4(max(c, 0.0), 1.0);\n' +
+        '  #include <tonemapping_fragment>\n' +
+        '  #include <colorspace_fragment>\n' +
+        '}', true);
+      this._post = { rt, A, B, down, blur, comp, sDown: quadOf(down), sBlur: quadOf(blur), sComp: quadOf(comp), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    }
+    const P = this._post;
+    if (P.rt.width !== W || P.rt.height !== H) { P.rt.setSize(W, H); P.A.setSize(hw, hh); P.B.setSize(hw, hh); }
+    P.down.uniforms.uPx.value.set(1 / W, 1 / H);
+    r.setRenderTarget(P.rt); r.render(this.scene, this.camera);
+    r.setRenderTarget(P.A); r.render(P.sDown, P.cam);
+    for (let i = 0; i < 2; i++) {
+      P.blur.uniforms.tIn.value = P.A.texture; P.blur.uniforms.uDir.value.set((1 + i) / hw, 0); r.setRenderTarget(P.B); r.render(P.sBlur, P.cam);
+      P.blur.uniforms.tIn.value = P.B.texture; P.blur.uniforms.uDir.value.set(0, (1 + i) / hh); r.setRenderTarget(P.A); r.render(P.sBlur, P.cam);
+    }
+    r.setRenderTarget(null); r.render(P.sComp, P.cam);
+    return true;
   }
 
   // a screenshot for a @claude feedback line (2026-11-25): draws the scene again and copies the canvas in the same
@@ -1909,7 +1960,7 @@ export class Renderer {
     try {
       if (this._ctxLost || this.renderer.getContext().isContextLost()) return null;
       const src = this.renderer.domElement;
-      this.renderer.render(this.scene, this.camera);
+      if (!this._postDraw()) this.renderer.render(this.scene, this.camera);
       const k = Math.min(1, maxW / Math.max(1, src.width)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
       c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
