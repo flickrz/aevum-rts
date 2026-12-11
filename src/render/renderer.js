@@ -1280,14 +1280,14 @@ export class Renderer {
     gGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
     gGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
     const gMat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: 0.28, hide: true });
-    const nGrass = Math.min(30000, Math.floor(N * N * 0.85));   // (owner 2026-12-11: much richer ground cover)
+    const nGrass = Math.min(9000, Math.floor(N * N * 0.45));
     const fGeo = new THREE.IcosahedronGeometry(0.06, 0).translate(0, 0.06, 0);
     const fMat = this.patchMaterial(new THREE.MeshLambertMaterial({}), { sway: 0.2, hide: true });
     const KD = this.climate || CLIMATES.temperate;
-    const nFl = Math.floor(Math.min(5000, Math.floor(N * N * 0.16)) * KD.flowerMul);
+    const nFl = Math.floor(Math.min(1400, Math.floor(N * N * 0.07)) * KD.flowerMul);
     const rGeo = new THREE.DodecahedronGeometry(0.22, 0);
     const rMat = this.patchMaterial(new THREE.MeshLambertMaterial({ color: 0x9a948c, flatShading: true }), { hide: true });
-    const nRock = Math.min(1400, Math.floor(N * N * 0.05));
+    const nRock = Math.min(700, Math.floor(N * N * 0.035));
     const gcols = KD.blade.map((c) => new THREE.Color(c));
     const fcols = KD.flowers.map((c) => new THREE.Color(c));
     const CH = 32, cs = Math.ceil(N / CH);
@@ -1315,13 +1315,13 @@ export class Renderer {
       const pick = rnd();
       d.rotation.set(0, rnd() * 6.28, 0);
       if ((t === 0 || t === 6) && pick < 0.8 && ng < nGrass) {
-        if (vnoise(x * 0.2, z * 0.2) < 0.28) continue; // clumps
-        const s = 1.0 + rnd() * 1.2, rad = 0.09 * s, sink = -0.02, gy = this.slopeGroundY(x, z, rad) + sink;
+        if (vnoise(x * 0.2, z * 0.2) < 0.35) continue; // clumps
+        const s = 0.8 + rnd() * 1.0, rad = 0.09 * s, sink = -0.02, gy = this.slopeGroundY(x, z, rad) + sink;
         d.position.set(x, gy, z); d.scale.set(s, s * (0.8 + rnd() * 0.6), s); d.updateMatrix();
         put(gBk, x, gy, z, d.matrix.elements, gcols[(rnd() * gcols.length) | 0], rad, sink);
         ng++;
       } else if (t === 0 && pick < 0.9 && nf < nFl) {
-        if (vnoise(x * 0.11 + 50, z * 0.11) < 0.6) continue;   // meadows: flowers gather in patches
+        if (vnoise(x * 0.11 + 50, z * 0.11) < 0.55) continue;
         const s = 0.8 + rnd() * 0.7, rad = 0.07 * s, sink = -0.01, gy = this.slopeGroundY(x, z, rad) + sink;
         d.position.set(x, gy, z); d.scale.set(s, s, s); d.updateMatrix();
         put(fBk, x, gy, z, d.matrix.elements, fcols[(rnd() * fcols.length) | 0], rad, sink);
@@ -1361,39 +1361,7 @@ export class Renderer {
     const gb = buildChunks(gBk, gGeo, gMat, false, true);
     const fb = buildChunks(fBk, fGeo, fMat, false, false);
     const rb = buildChunks(rBk, rGeo, rMat, true, true);
-    // richer ground: bushes along wood edges and in the open, ferns under the trees, reeds on every shore, fallen logs
-    const near = (x, z, rr, f) => { for (let zz = Math.max(0, (z | 0) - rr); zz <= Math.min(N - 1, (z | 0) + rr); zz++) for (let xx = Math.max(0, (x | 0) - rr); xx <= Math.min(N - 1, (x | 0) + rr); xx++) if (f(T[zz * N + xx])) return true; return false; };
-    const isW = (t) => t === 3 || t === 4, cOf = (a) => a.map((c) => new THREE.Color(c));
-    const KINDS = [
-      { n: Math.min(4500, N * N * 0.12 | 0), cols: cOf(KD.leaf), cast: true, sway: 0.12, s: [1.1, 2.3],
-        geo: this._foliageGeo([new THREE.IcosahedronGeometry(0.26, 0).translate(0, 0.2, 0), new THREE.IcosahedronGeometry(0.2, 0).translate(0.22, 0.14, 0.05), new THREE.IcosahedronGeometry(0.18, 0).translate(-0.15, 0.13, 0.17)]),
-        ok: (t, x, z) => t === 0 && (near(x, z, 2, (u) => u === 6) ? true : vnoise(x * 0.09 + 7, z * 0.09) > 0.62) },
-      { n: Math.min(5000, N * N * 0.14 | 0), cols: cOf(KD.blade).map((c) => c.multiplyScalar(0.7)), cast: false, sway: 0.2, s: [1.2, 2.2],
-        geo: this._foliageGeo([0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.05, 0.5, 3).rotateX(Math.PI / 2 - 0.55).translate(0, 0.12, 0.2).rotateY(i * 1.2566))),
-        ok: (t) => t === 6 },
-      { n: Math.min(3500, N * N * 0.1 | 0), cols: cOf(KD.blade).map((c) => c.lerp(new THREE.Color(0x8a8a40), 0.35)), cast: false, sway: 0.35, s: [1.2, 1.9],
-        geo: this._foliageGeo([[0.04, 0.8, 0.03, 0], [0.035, 0.65, -0.04, 0.03], [0.03, 0.9, 0.0, -0.05], [0.035, 0.7, 0.05, 0.05]].map(([w, h, ox, oz]) => new THREE.ConeGeometry(w, h, 3).translate(ox, h / 2, oz))),
-        ok: (t, x, z) => (t === 0 || t === 2 || t === 3) && near(x, z, 1, isW) },
-      { n: Math.min(220, N * N * 0.006 | 0), cols: [new THREE.Color(0x6b4a2e), new THREE.Color(0x7a5836)], cast: true, sway: 0, s: [0.8, 1.5],
-        geo: this._foliageGeo([new THREE.CylinderGeometry(0.07, 0.085, 0.8, 5).rotateZ(Math.PI / 2).translate(0, 0.07, 0)]),
-        ok: (t, x, z) => (t === 0 || t === 6) && near(x, z, 2, (u) => u === 6) },
-    ];
-    const extra = [], extraMeta = [];
-    for (const K of KINDS) {
-      const bk = new Map(); let c = 0;
-      for (let i = 0; i < K.n * 12 && c < K.n; i++) {
-        const x = rnd() * N, z = rnd() * N, t = T[(z | 0) * N + (x | 0)];
-        if (!K.ok(t, x, z) || (map.blocked && map.blocked[(z | 0) * N + (x | 0)] && t !== 6)) continue;
-        const y = this.heightAt(x, z); if (y < -0.2) continue;
-        const sc = K.s[0] + rnd() * (K.s[1] - K.s[0]), rad = 0.2 * sc, sink = -0.03, gy = this.slopeGroundY(x, z, rad) + sink;
-        d.rotation.set(0, rnd() * 6.28, 0); d.position.set(x, gy, z); d.scale.set(sc, sc * (0.8 + rnd() * 0.4), sc); d.updateMatrix();
-        put(bk, x, gy, z, d.matrix.elements, K.cols[(rnd() * K.cols.length) | 0], rad, sink); c++;
-      }
-      const mat = this.patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { sway: K.sway, hide: true });
-      const b = buildChunks(bk, K.geo, mat, K.cast, true); extra.push(...b.out); extraMeta.push(...b.metas);
-    }
-    const grass = gb.out, flowers = fb.out.concat(extra), rocks = rb.out;
-    fb.metas.push(...extraMeta);
+    const grass = gb.out, flowers = fb.out, rocks = rb.out;
     this.decor = { grass, flowers, rocks };
     d.rotation.set(0, 0, 0);
     // tile -> decor instances (packed meshIndex * 2^16 + instance), so buildings / rails can hide what they cover
