@@ -109,7 +109,7 @@ function makeDetailTexture() {
   const g = c.getContext('2d');
   g.fillStyle = 'rgb(222,222,222)';
   g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 0; i++) {   // (owner 2026-12-11: the dots on the grass looked unnatural; off)
     const x = Math.random() * S, y = Math.random() * S;
     const v = Math.random() < 0.5 ? 255 : 120;
     g.fillStyle = `rgba(${v},${v},${v},${0.05 + Math.random() * 0.12})`;
@@ -813,7 +813,7 @@ export class Renderer {
         for (let k = 0; k < n; k++) {
           const x = tufts[k * 3], z = tufts[k * 3 + 2], r = hash2((x * 31) | 0, (z * 29) | 0);
           q.setFromAxisAngle(up, r * 6.283); const sc = 0.8 + r * 0.6; sv.set(sc, sc, sc); p.set(x, tufts[k * 3 + 1] - 0.02, z);
-          m.compose(p, q, sv); im.setMatrixAt(k, m); im.setColorAt(k, fl.length && r > 0.93 ? fl[k % fl.length] : bc[k % bc.length]);
+          m.compose(p, q, sv); im.setMatrixAt(k, m); im.setColorAt(k, bc[k % bc.length]);   // (no flower-coloured tufts)
         }
         im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false; this.world.add(im);
       }
@@ -1339,7 +1339,7 @@ export class Renderer {
     const fGeo = new THREE.IcosahedronGeometry(0.06, 0).translate(0, 0.06, 0);
     const fMat = this.patchMaterial(new THREE.MeshLambertMaterial({}), { sway: 0.2, hide: true });
     const KD = this.climate || CLIMATES.temperate;
-    const nFl = Math.floor(Math.min(1400, Math.floor(N * N * 0.07)) * KD.flowerMul);
+    const nFl = 0;   // (owner 2026-12-11: no flower dots on the grass)
     const rGeo = new THREE.DodecahedronGeometry(0.22, 0);
     const rMat = this.patchMaterial(new THREE.MeshLambertMaterial({ color: 0x9a948c, flatShading: true }), { hide: true });
     const nRock = Math.min(700, Math.floor(N * N * 0.035));
