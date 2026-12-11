@@ -114,7 +114,7 @@ export class Input {
   // a drop-off camp (lumber camp, mining camp, mill): a rally flag on it sends new villagers to work around it
   _dropCamp(e) { const d = BUILDINGS[e.type]; return !!d && !!d.dropoff && !(d.trains || []).length; }
   ownBuildings() { return this.app.selection.filter(id => { const e = this.ent(id); return e && e.kind === 'building' && e.owner === this.me(); }); }
-  sfx(name, kind) { try { this.app.audio.ui(name === 'command' ? 'order' : name);   // (owner 2026-12-11: orders on the map click crisper than the menus)
+  sfx(name, kind) { try { if (name !== 'command') this.app.audio.ui(name);   // (owner 2026-12-11: no click on map orders, the unit's answer is enough)
     if (name === 'command') this.app.audio.voice?.(this.app.selection, kind); } catch (err) { /* ignore */ } }
   // the target an order went to pulses for a moment (renderer.flashTarget), so the player sees which one was taken
   flash(id, col) { const r = this.app.renderer; try { if (r && typeof r.flashTarget === 'function') r.flashTarget(id, col); } catch (err) { /* ignore */ } }
