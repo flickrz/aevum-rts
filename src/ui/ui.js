@@ -638,6 +638,7 @@ export class UI {
       if (type === 'random') { holder.append(el('div', 'su-rand', '?')); return; }
       const put = (c) => {
         if (!c || holder.dataset.t !== type) return;
+        holder._src = c;   // (the full picture, for the loading card)
         holder.innerHTML = '';
         const k = document.createElement('canvas'); k.width = px; k.height = px;
         const x = k.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(c, 0, 0, px, px);
@@ -711,7 +712,7 @@ export class UI {
         for (let i = 1; i <= (cfg.enemies | 0); i++) cfg.players.push({ kind: 'ai', team: i + 1, difficulty: cfg.difficulty });
       }
       this.app.newGame(cfg);
-    }, { paint: true, loading: tr('Dünya kuruluyor') }), 'primary');
+    }, { paint: true, loading: tr('Dünya kuruluyor'), card: () => { const b = document.querySelector('.su-card.on'), th = b && b.querySelector('.su-thumb'); return { el: th, src: th && th._src, name: b && b.querySelector('.su-cname')?.textContent }; } }), 'primary');
     redraw();
   }
   // (owner 2026-11-20: "oda kur kısmında da harita görselleri olsun") the seven map cards of the Yeni Oyun screen, no big
@@ -723,6 +724,7 @@ export class UI {
       if (type === 'random') { holder.append(el('div', 'su-rand', '?')); return; }
       const put = (c) => {
         if (!c || holder.dataset.t !== type) return;
+        holder._src = c;   // (the full picture, for the loading card)
         holder.innerHTML = '';
         const k = document.createElement('canvas'); k.width = px; k.height = px;
         const x = k.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(c, 0, 0, px, px);

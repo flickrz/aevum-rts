@@ -52,7 +52,7 @@ export async function withBusy(btn, fn, opts) {
   showBusy(btn);
   for (const x of also) x.disabled = true;
   try {
-    if (opts && opts.loading) { showLoading(opts.loading); await new Promise((r) => setTimeout(r, 380)); }   // (the veil fades in first)
+    if (opts && opts.loading) { showLoading(opts.loading, opts.card && opts.card()); await new Promise((r) => setTimeout(r, 480)); }   // (the veil fades in first)
     if (opts && opts.paint) {
       await afterPaint();
       if (btn.isConnected === false) { if (opts.loading) hideLoading(); return undefined; }
@@ -73,33 +73,57 @@ export function busyOn(btn, r) {
 
 export default { withBusy, afterPaint, showBusy, hideBusy, isBusy, busyOn };
 
-// (owner 2026-12-11: "minik bir loading olsun, yüklensin sonra açılsın") a full-screen loading veil while a match is
-// built. Its spin and pulse are transform/opacity CSS animations, which the browser runs off the main thread, so they
-// keep moving through the synchronous world build.
+// (owner 2026-12-11) match loading: the chosen map card lifts off the setup screen, grows in the middle with its
+// name and a thin gold line filling under it; when the world is ready the card dives in (grows and fades) onto the
+// first frame. Only transform/opacity animate, which the browser runs off the main thread, so it keeps moving while the
+// world is built synchronously.
 let veil = null;
-export function showLoading(text) {
+export function showLoading(text, card) {
   if (typeof document === 'undefined') return;
   if (!veil) {
     const st = document.createElement('style');
-    st.textContent = '#aev-load{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;'
-      + 'background:radial-gradient(ellipse at center,#1b2230 0%,#0a0d13 75%);opacity:0;transition:opacity .35s ease;pointer-events:all}'
-      + '#aev-load.on{opacity:1}#aev-load .rg{position:relative;width:74px;height:74px}'
-      + '#aev-load .rg i{position:absolute;inset:0;border-radius:50%;border:3px solid transparent;border-top-color:#e8c46a;will-change:transform;animation:aevsp 1.1s cubic-bezier(.5,.1,.5,.9) infinite}'
-      + '#aev-load .rg i+i{inset:12px;border-top-color:transparent;border-bottom-color:#c9d4e6;animation-duration:1.6s;animation-direction:reverse}'
-      + '#aev-load .rg b{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;background:#e8c46a;transform:rotate(45deg);will-change:transform,opacity;animation:aevpl 1.1s ease-in-out infinite}'
-      + '#aev-load .tx{font:600 15px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#c9d4e6;will-change:opacity;animation:aevfd 1.6s ease-in-out infinite}'
-      + '@keyframes aevsp{to{transform:rotate(360deg)}}@keyframes aevpl{50%{transform:rotate(45deg) scale(.6);opacity:.5}}@keyframes aevfd{50%{opacity:.45}}';
+    st.textContent = '#aev-load{position:fixed;inset:0;z-index:99999;pointer-events:all;display:flex;align-items:center;justify-content:center}'
+      + '#aev-load .bd{position:absolute;inset:0;background:rgba(6,8,12,.72);opacity:0;transition:opacity .4s ease}'
+      + '#aev-load.on .bd{opacity:1}'
+      + '#aev-load .cd{position:relative;width:340px;display:flex;flex-direction:column;align-items:center;gap:16px;will-change:transform,opacity;transform-origin:50% 40%;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .45s ease}'
+      + '#aev-load .pic{width:340px;height:340px;border-radius:14px;overflow:hidden;border:1px solid rgba(242,197,82,.55);box-shadow:0 24px 70px rgba(0,0,0,.7),0 0 0 6px rgba(242,197,82,.06);background:#0d1118;display:flex;align-items:center;justify-content:center;font:700 120px/1 var(--serif,Georgia,serif);color:rgba(242,197,82,.5)}'
+      + '#aev-load .pic canvas{width:100%;height:100%;display:block}'
+      + '#aev-load .nm{font:600 22px/1 var(--serif,Georgia,serif);letter-spacing:.14em;color:var(--gold,#f2c552)}'
+      + '#aev-load .sub{font:500 11px/1 var(--sans,system-ui,sans-serif);letter-spacing:.28em;text-transform:uppercase;color:rgba(201,212,230,.7);margin-top:-8px}'
+      + '#aev-load .ln{width:220px;height:2px;background:rgba(242,197,82,.15);border-radius:2px;overflow:hidden}'
+      + '#aev-load .ln i{display:block;height:100%;background:var(--gold,#f2c552);transform-origin:0 50%;transform:scaleX(0);will-change:transform}'
+      + '#aev-load.on .ln i{animation:aevln 3s cubic-bezier(.15,.7,.3,1) forwards}'
+      + '#aev-load.done .ln i{animation:none;transform:scaleX(1);transition:transform .2s ease}'
+      + '#aev-load.done .cd{transform:scale(2.6)!important;opacity:0;transition:transform .6s cubic-bezier(.5,0,.75,0),opacity .5s ease .1s}'
+      + '#aev-load.done .bd{opacity:0;transition:opacity .5s ease .15s}'
+      + '@keyframes aevln{to{transform:scaleX(.9)}}';
     document.head.appendChild(st);
     veil = document.createElement('div'); veil.id = 'aev-load';
-    veil.innerHTML = '<div class="rg"><i></i><i></i><b></b></div><div class="tx"></div>';
+    veil.innerHTML = '<div class="bd"></div><div class="cd"><div class="pic"></div><div class="nm"></div><div class="sub"></div><div class="ln"><i></i></div></div>';
   }
-  veil.querySelector('.tx').textContent = text || '';
+  veil.className = '';
+  const pic = veil.querySelector('.pic'), cd = veil.querySelector('.cd');
+  pic.innerHTML = '';
+  const src = card && card.src;
+  if (src && src.width) { const k = document.createElement('canvas'); k.width = 680; k.height = 680; const x = k.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(src, 0, 0, 680, 680); pic.append(k); }
+  else pic.textContent = '?';
+  veil.querySelector('.nm').textContent = (card && card.name) || '';
+  veil.querySelector('.sub').textContent = text || '';
   if (!veil.isConnected) document.body.appendChild(veil);
-  void veil.offsetWidth; veil.classList.add('on');
+  // start where the card sat on the setup screen (FLIP), then glide to the middle
+  const from = card && card.el && card.el.getBoundingClientRect ? card.el.getBoundingClientRect() : null;
+  cd.style.transition = 'none';
+  if (from && from.width) {
+    const r = pic.getBoundingClientRect(), k = from.width / r.width;
+    cd.style.transform = 'translate(' + (from.left + from.width / 2 - (r.left + r.width / 2)) + 'px,' + (from.top + from.height / 2 - (r.top + r.height / 2)) + 'px) scale(' + k + ')';
+  } else { cd.style.transform = 'scale(.85)'; cd.style.opacity = '0'; }
+  void cd.offsetWidth;
+  cd.style.transition = ''; cd.style.transform = ''; cd.style.opacity = '';
+  veil.classList.add('on');
 }
 export function hideLoading() {
   if (!veil || !veil.isConnected) return;
   const v = veil;
-  // two frames after the build so the first frame of the match is already drawn behind it, then fade
-  requestAnimationFrame(() => requestAnimationFrame(() => { v.classList.remove('on'); setTimeout(() => { if (!v.classList.contains('on')) v.remove(); }, 400); }));
+  // two frames after the build, so the first frame of the match is drawn behind it, then the card dives in
+  requestAnimationFrame(() => requestAnimationFrame(() => { v.classList.add('done'); setTimeout(() => { if (v.classList.contains('done')) v.remove(); }, 700); }));
 }
