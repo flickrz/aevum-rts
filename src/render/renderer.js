@@ -1795,7 +1795,7 @@ export class Renderer {
     this.scene.add(mesh);
     // (owner 2026-12-11: a new click replaces the last plain marker, so quick clicks never stack two rings)
     if (!(radius > 0)) for (let i = this._markers.length - 1; i >= 0; i--) { const o = this._markers[i]; if (!(o.r > 0)) { this.scene.remove(o.mesh); o.mesh.material.dispose(); this._markers.splice(i, 1); } }
-    mesh.scale.set(0.55, 1, 0.55); mesh.material.opacity = 0;
+    if (!(radius > 0)) mesh.scale.set(1.35, 1, 1.35);
     this._markers.push({ mesh, t: 0, r: radius });
     if (this._markers.length > 24) { const m = this._markers.shift(); this.scene.remove(m.mesh); m.mesh.material.dispose(); }
   }
@@ -1804,14 +1804,13 @@ export class Renderer {
     for (let i = this._markers.length - 1; i >= 0; i--) {
       const m = this._markers[i];
       m.t += dt;
-      // (owner 2026-12-11: the old ring jumped from wide to a dot in 0.65 s, which read as two rings and felt rushed)
-      // one calm ring: it opens gently to its size, holds, and fades out over 1.1 s; a replaced one fades fast
-      const L = 1.1, k = m.t / L;
+      // (owner 2026-12-11) the same inward-closing ring as before, only smoother: a longer ease-out close (0.9 s,
+      // was 0.65 s), so it slides into its spot instead of snapping
+      const L = 0.9, k = m.t / L;
       if (k >= 1) { this.scene.remove(m.mesh); m.mesh.material.dispose(); this._markers.splice(i, 1); continue; }
-      const a = Math.min(1, m.t / 0.35), e = 1 - Math.pow(1 - a, 3);
-      const s = m.r > 0 ? m.r * (1.12 - 0.12 * e) : 0.55 + 0.45 * e;
+      const e = 1 - Math.pow(1 - k, 3), s = m.r > 0 ? m.r * (1.35 - 0.35 * e) : 1.35 - 0.95 * e;
       m.mesh.scale.set(s, 1, s);
-      m.mesh.material.opacity = Math.min(1, m.t / 0.08) * (k < 0.55 ? 1 : 1 - (k - 0.55) / 0.45);
+      m.mesh.material.opacity = Math.min(1, m.t / 0.06) * (1 - k * k * k);
     }
   }
 
