@@ -162,12 +162,10 @@ void main(){
   // the even wave stripes into irregular swell
   vec2 p = p0 + vec2(sin(p0.y * 0.23 + t * 0.35), cos(p0.x * 0.19 - t * 0.3)) * 1.6;
   vec2 g = vec2(0.0);
-  // far away the fine ripples are smaller than a pixel and turn into stripes and grey haze: fade them out with distance
-  float cd = distance(cameraPosition, vWorld), nearK = 1.0 - smoothstep(20.0, 70.0, cd), midK = 1.0 - smoothstep(45.0, 130.0, cd);
   g += vec2(1.0, 0.6) * cos(dot(p, vec2(1.0, 0.6)) * 0.9 + t * 1.1) * 0.10;
-  g += vec2(-0.7, 1.0) * cos(dot(p, vec2(-0.7, 1.0)) * 1.7 + t * 1.6) * 0.07 * (0.35 + 0.65 * midK);
-  g += vec2(0.3, -1.0) * cos(dot(p, vec2(0.3, -1.0)) * 3.1 + t * 2.3) * 0.045 * nearK;
-  g += vec2(1.0, 1.0) * cos(dot(p, vec2(1.0, 1.0)) * 5.3 - t * 2.9) * 0.03 * nearK;
+  g += vec2(-0.7, 1.0) * cos(dot(p, vec2(-0.7, 1.0)) * 1.7 + t * 1.6) * 0.07;
+  g += vec2(0.3, -1.0) * cos(dot(p, vec2(0.3, -1.0)) * 3.1 + t * 2.3) * 0.045;
+  g += vec2(1.0, 1.0) * cos(dot(p, vec2(1.0, 1.0)) * 5.3 - t * 2.9) * 0.03;
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
   vec3 v = normalize(cameraPosition - vWorld);
   float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
@@ -181,11 +179,11 @@ void main(){
   col *= 1.0 + wpat * 0.07 * smoothstep(0.4, 0.9, depth);
   // soft light ripples on the sea floor in the shallows
   float cau = sin(p.x * 2.1 + t * 1.3 + sin(p.y * 1.7 + t)) * sin(p.y * 2.3 - t * 1.1 + sin(p.x * 1.5 - t * 0.8));
-  col += vec3(0.08, 0.11, 0.09) * smoothstep(0.55, 1.0, cau) * smoothstep(0.45, 0.08, depth) * midK;
+  col += vec3(0.08, 0.11, 0.09) * smoothstep(0.55, 1.0, cau) * smoothstep(0.45, 0.08, depth);
   col = mix(col, uSky, clamp(fres * 0.65, 0.0, 1.0));
   vec3 hv = normalize(uSunDir + v);
   float sh = max(dot(n, hv), 0.0);
-  col += vec3(1.0, 0.95, 0.8) * (pow(sh, 140.0) * 1.3 + pow(sh, 18.0) * 0.12 * nearK);   // sharp glint + a wide sheen
+  col += vec3(1.0, 0.95, 0.8) * (pow(sh, 140.0) * 1.3 + pow(sh, 18.0) * 0.12);   // sharp glint + a wide sheen
   float br = sin(p.x * 3.7 + p.y * 1.3 - t * 1.7) * sin(p.y * 2.9 - p.x * 0.8 + t * 1.2);   // breaks the foam line
   float foam = smoothstep(0.17, 0.0, depth) * (0.55 + 0.45 * sin(depth * 55.0 - t * 2.2 + p.x * 0.9 + p.y * 0.7)) * (0.7 + 0.3 * br);
   foam = clamp(foam, 0.0, 1.0);
