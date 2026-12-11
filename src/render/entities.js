@@ -1762,7 +1762,7 @@ mat4 uPose() {
   if (role == 1) return uPT(pv) * uPrX(iPB.z);
   mat4 T = uPT(vec3(0., iPA.w, 0.)) * uPrX(iPA.z);
   if (role == 3) return T;
-  if (role == 4) return T * uPT(pv) * uPrY(iPB.x);
+  if (role == 4) return T * uPT(pv) * uPrX(iPB.w) * uPrY(iPB.x);
   if (role == 5) return T * uPT(pv) * uPrX(iPA.x);
   mat4 A = T * uPT(vec3(pv.x, pv.y, iPB.y)) * uPrX(iPA.y);
   return role == 6 ? A : A * uPT(vec3(0., -.34, 0.));
@@ -2082,13 +2082,13 @@ class IBatch {
     this.n++;
   }
   // a GPU-posed segment: anchor world matrix + slot data (pivot, role + 1) + the unit's pose A / B, and the slot's angle
-  pushP(el, sg, pa, pb0, pb1, ang) {
+  pushP(el, sg, pa, pb0, pb1, ang, hx) {
     if (this.n >= this.cap) this._grow();
     this.arr.set(el, this.n * 16);
     const x = this.ex, o = this.n * 12;
     x[o] = sg[0]; x[o + 1] = sg[1]; x[o + 2] = sg[2]; x[o + 3] = sg[3];
     x[o + 4] = pa[0]; x[o + 5] = pa[1]; x[o + 6] = pa[2]; x[o + 7] = pa[3];
-    x[o + 8] = pb0; x[o + 9] = pb1; x[o + 10] = ang; x[o + 11] = 0;
+    x[o + 8] = pb0; x[o + 9] = pb1; x[o + 10] = ang; x[o + 11] = hx || 0;
     this.n++;
   }
   // returns true once it has been empty long enough to be dropped
@@ -2822,6 +2822,7 @@ export class EntityView {
     }
     if (!riding) { P.legL.rotation.x = ll; P.legR.rotation.x = rl; P.torso.position.y = .38 + bob; }
     P.armL.rotation.x = la; P.armR.rotation.x = ra; P.torso.rotation.x = lean; P.head.rotation.y = hy;
+    if (v.look || P.head.rotation.x) P.head.rotation.x = v.look ? v.lean0 * 2.6 : 0;   // (menu: the head tips back to look up)
     if (P.spear) { if (v.az0 === undefined) v.az0 = P.armR.position.z; P.armR.position.z = v.az0 + thrust * .3; }
     if (P.tools) {
       if (tool !== v.tool) { if (v.tool) P.tools[v.tool].visible = false; if (tool) P.tools[tool].visible = true; v.tool = tool; }
@@ -2973,7 +2974,7 @@ export class EntityView {
     }
     const pa = gp.pa, T = P.torso;
     pa[0] = P.armL.rotation._x; pa[1] = P.armR.rotation._x; pa[2] = T.rotation._x; pa[3] = T.position.y;
-    const hy = P.head.rotation._y, az = P.armR.position.z;
+    const hy = P.head.rotation._y, hx = P.head.rotation._x, az = P.armR.position.z;
     outer: for (let i = 0; i < sl.length; i++) {
       const s = sl[i];
       for (let o = s.p; o && o !== root; o = o.parent) if (!o.visible) continue outer;
@@ -2983,7 +2984,7 @@ export class EntityView {
         if (!b) { b = new IBatch(this.scene, s.g, UMAT, 0, s.g.userData.cast !== false, s.g.userData.recv !== false); b._k = s.g; this._ib.set(s.g, b); }
         s.b = b;
       }
-      b.pushP(s.a.matrixWorld.elements, s.sg, pa, hy, az, s.ang ? s.ang.rotation._x : 0);
+      b.pushP(s.a.matrixWorld.elements, s.sg, pa, hy, az, s.ang ? s.ang.rotation._x : 0, hx);
     }
     const bu = v.carryM && P.bundle;
     if (bu && bu.visible) {   // the carried load: its world matrix through the torso, on the CPU (carriers only)
