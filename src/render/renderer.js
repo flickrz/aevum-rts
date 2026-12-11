@@ -1639,9 +1639,9 @@ export class Renderer {
     this.sky.position.copy(this.camera.position);
 
     // sun: slow drift, shadow frustum follows camera target
-    const az = 0.85 + Math.sin(this.time * 0.012) * 0.4, el = 0.92 + Math.sin(this.time * 0.007) * 0.08;
+    const az = 0.85, el = 0.92;   // (owner 2026-12-11: the slow sun drift turned the shadow map a hair every frame - shadows flickered; the sun now stands still)
     this.sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
-    const half = clamp(c.dist * 1.05, 16, 80);
+    const half = Math.ceil(clamp(c.dist * 1.05, 16, 80) / 8) * 8;   // (in steps: a frustum that resizes every zoom frame made shadows shimmer)
     const sc = this.sun.shadow.camera;
     if (Math.abs(half - this._shadowHalf) > 0.5) {
       this._shadowHalf = half;
