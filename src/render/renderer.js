@@ -148,11 +148,11 @@ function makeDryTexture() {
   // (owner 2026-12-11, third reference) a calm terracotta: almost flat, faint soft horizontal streaks and a fine grain
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), R = Math.random;
-  g.fillStyle = '#a26944'; g.fillRect(0, 0, S, S);   // (darker than the target: the sun lifts it to the reference's terracotta)
+  g.fillStyle = '#a2582f'; g.fillRect(0, 0, S, S);   // (darker than the target: the sun lifts it to the reference's terracotta)
   const wrap = (fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
   g.filter = 'blur(6px)';
   for (let k = 0; k < 60; k++) { const x = R() * S, y = R() * S, w = 80 + R() * 220, h = 4 + R() * 12, lt = R() < 0.5;
-    wrap(() => { g.fillStyle = lt ? 'rgba(178,120,80,0.22)' : 'rgba(128,78,48,0.18)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
+    wrap(() => { g.fillStyle = lt ? 'rgba(190,118,72,0.22)' : 'rgba(136,72,40,0.18)'; g.beginPath(); g.ellipse(x, y, w, h, (R() - 0.5) * 0.12, 0, Math.PI * 2); g.fill(); }); }
   g.filter = 'none';
   const im = g.getImageData(0, 0, S, S), p = im.data;
   for (let i = 0; i < p.length; i += 4) { const v = (R() - 0.5) * 10; p[i] += v; p[i + 1] += v; p[i + 2] += v; }
