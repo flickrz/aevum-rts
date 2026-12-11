@@ -399,7 +399,8 @@ export class Input {
         this._eatCtx = true;
         return;
       }
-      this.contextCommand(e);
+      this._deferGround = true;
+      try { this.contextCommand(e); } finally { this._deferGround = false; }
       // a plain ground move: holding the button and dragging then sets the formation's facing (on release)
       const lm = this._lastMove; this._lastMove = null;
       if (lm) { this.fdrag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), ...lm, active: false }; this._eatCtx = true; }
@@ -450,7 +451,7 @@ export class Input {
     }
     if (this.fdrag) {
       if (e.buttons != null && !(e.buttons & 2)) {
-        this.fdrag = null; this.fline.style.display = 'none';
+        const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none'; this._sendHeld(f);
       } else {
         const f = this.fdrag, dx = e.clientX - f.x0, dy = e.clientY - f.y0, len = Math.hypot(dx, dy);
         if (len > 30 && performance.now() - f.t0 > 140) f.active = true;   // (2026-12-11: a plain right click that wobbles a little must not become a second, facing order - it felt like a double click)
@@ -502,7 +503,10 @@ export class Input {
     this._fPoly.setAttribute('points', `0,${c - 2} ${hs},${c - 4.5} ${hs},${c - hw} ${L},${c} ${hs},${c + hw} ${hs},${c + 4.5} 0,${c + 2}`);
   }
 
-  endDrag() { this.drag = null; this.box.style.display = 'none'; this.fdrag = null; this.fline.style.display = 'none'; }
+  // a held right-press move goes out now (plain, or facing [dx, dz])
+  _sendHeld(f, facing) { if (f && f.pending && this.active) this.game.cmdMove(f.units, f.x, f.z, false, null, facing || undefined); }
+
+  endDrag() { this.drag = null; this.box.style.display = 'none'; const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none'; this._sendHeld(f); }
 
   onUp(e) {
     if (e.button === 1) { if (!(this.rot && this.rot.space)) this.rot = null; this.mpan = null; return; }
@@ -510,11 +514,11 @@ export class Input {
     if (e.button === 2 && this.fdrag) {
       const f = this.fdrag; this.fdrag = null; this.fline.style.display = 'none';
       setTimeout(() => { this._eatCtx = false; }, 0);
-      if (!f.active || !this.active) return;
+      if (!f.active || !this.active) { this._sendHeld(f); return; }
       const g = this.app.renderer.screenToGround(e.clientX, e.clientY);
-      if (!g) return;
+      if (!g) { this._sendHeld(f); return; }
       const dx = g.x - f.x, dz = g.z - f.z;
-      if (Math.hypot(dx, dz) < 0.5) return;
+      if (Math.hypot(dx, dz) < 0.5) { this._sendHeld(f); return; }
       // the same move again, now facing the drag direction (replaces the order the press gave)
       this.game.cmdMove(f.units, f.x, f.z, false, null, [dx, dz]);   // (no second marker or voice: it is the same order, turned)
       return;
@@ -785,6 +789,10 @@ export class Input {
     if (!this.active) return;
     const units = this.ownUnits();
     if (units.length) {
+      // (2026-12-11) a plain right-press move is not sent yet: marker and voice answer at once, the order itself goes on
+      // release - plain, or turned by the facing arrow. Sending it on press and again on release made units stop and
+      // restart mid-step (the owner felt it as clicks that do not take or come late).
+      if (this._deferGround && !queue) { this.app.renderer.addMarker(x, z, C_MOVE); this.sfx('command'); this._lastMove = { units: units.slice(), x, z, pending: true }; return; }
       if (this.game.cmdMove(units, x, z, queue)) { this.app.renderer.addMarker(x, z, C_MOVE); this.sfx('command'); if (!queue) this._lastMove = { units: units.slice(), x, z }; }
       return;
     }
