@@ -680,7 +680,7 @@ export class Renderer {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aDry', new THREE.BufferAttribute(dryA, 1));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0, flatShading: true });   // (style trial: faceted low-poly ground, every slope catches the light on its own)
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0 });
     if (K.dryTex) {
       // the ochre patches take the painted soil texture, laid in world space (one tile of it every 14 tiles)
       const dryTex = (this._dryTex = this._dryTex || makeDryTexture());
