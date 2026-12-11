@@ -487,6 +487,9 @@ export class Game {
         const an = a0 + order[i] * 1.5708 + (hsh(seed, 3110 + i, 7) - 0.5) * 0.5, r = rr * (0.9 + hsh(seed, 3120 + i, 7) * 0.2);
         starts[i] = [Math.max(24, Math.min(N - 24, Math.round(N / 2 + dcos(an) * r))), Math.max(24, Math.min(N - 24, Math.round(N / 2 + dsin(an) * r)))];
       }
+      // (owner 2026-12-12) the main menu's village sits a seeded few tiles off the middle, so the map's edge never
+      // shows behind it (same small map, nothing more to load); its rival keeps its far spot
+      if (cfg.demo) { const a = hsh(seed, 3130, 7) * 6.2832, d = N * (0.03 + hsh(seed, 3131, 7) * 0.05); starts[0] = [Math.round(N / 2 + dcos(a) * d), Math.round(N / 2 + dsin(a) * d)]; }
       for (let i = 0; i < np; i++) startByPid[i] = starts[i];
     }
     const P = MAP_P[mt], riv = mt === 'river', SEA = -1.3, H = N / 2;
