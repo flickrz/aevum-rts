@@ -190,6 +190,30 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// (owner 2026-12-11: "adaların etrafı kötü duruyor") the coast is cut from tiles, so it ran as square steps and
+// little cliffs. View only: a copy of the heights is blurred in a narrow band around the waterline, so the shore
+// becomes a soft slope and the waterline (where it crosses 0) a rounded curve. Inland and open sea are untouched.
+function coastSmooth(map) {
+  const N = map.size, W = N + 1, H0 = map.heights, T = map.tiles, H = Float32Array.from(H0);
+  const wet = (tx, tz) => { if (tx < 0 || tz < 0 || tx >= N || tz >= N) return false; const t = T[tz * N + tx]; return t === 3 || t === 4; };
+  const band = new Uint8Array(W * W);
+  for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
+    let w = 0, l = 0;
+    for (let dz = -3; dz <= 2; dz++) for (let dx = -3; dx <= 2; dx++) { const tx = vx + dx, tz = vz + dz; if (tx < 0 || tz < 0 || tx >= N || tz >= N) continue; if (wet(tx, tz)) w++; else l++; }
+    if (w && l) band[vz * W + vx] = 1;
+  }
+  const tmp = new Float32Array(W * W);
+  for (let pass = 0; pass < 4; pass++) {
+    tmp.set(H);
+    for (let vz = 1; vz < W - 1; vz++) for (let vx = 1; vx < W - 1; vx++) {
+      const i = vz * W + vx; if (!band[i]) continue;
+      tmp[i] = (H[i] * 4 + H[i - 1] + H[i + 1] + H[i - W] + H[i + W]) / 8;
+    }
+    H.set(tmp);
+  }
+  return H;
+}
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -378,7 +402,7 @@ export class Renderer {
     this._atmoAge = -1; this._sunBoost = 0; this._celebrate = [];
     if (!game) return;
     const map = game.map, N = (this.N = map.size);
-    this._heights = map.heights;
+    this._heights = coastSmooth(map);   // (view only: the sim keeps map.heights)
     this.climateKey = climateOf(game.cfg); this.climate = CLIMATES[this.climateKey];
     this.hemi.groundColor.setHex(this.climate.snowy ? 0xb4c2c8 : this.climateKey === 'arid' ? 0x9a8458 : 0x7a6845);   // (light bounced off the ground)
     this.shared.uMapSize.value = N;
@@ -544,7 +568,7 @@ export class Renderer {
   }
 
   _buildTerrain() {
-    const map = this.game.map, N = this.N, W = N + 1, H = map.heights, T = map.tiles;
+    const map = this.game.map, N = this.N, W = N + 1, H = this._heights || map.heights, T = map.tiles;
     const pos = new Float32Array(W * W * 3), uv = new Float32Array(W * W * 2), col = new Float32Array(W * W * 3);
     for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
       const i = vz * W + vx;
@@ -859,7 +883,7 @@ export class Renderer {
   }
 
   _buildWater() {
-    const N = this.N, W = N + 1, H = this.game.map.heights;
+    const N = this.N, W = N + 1, H = this._heights || this.game.map.heights;
     const d = new Uint8Array(W * W);
     for (let i = 0; i < d.length; i++) d[i] = clamp(-H[i] / 1.4, 0, 1) * 255;
     const dt = (this.depthTex = new THREE.DataTexture(d, W, W, THREE.RedFormat, THREE.UnsignedByteType));
