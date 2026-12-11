@@ -198,7 +198,7 @@ void main(){
   vec2 fo = max(-uv, uv - 1.0);
   float fw = texture2D(uFow, clamp(uv, 0.0, 1.0)).r;
   if (uEdge > 0.5 && max(fo.x, fo.y) > 0.0) { float sp = (2.0 + max(fo.x, fo.y) * uMapSize) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(uv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fw = a / 81.0; }   // outside the map: daylight within a few tiles, like the border hills
-  fw = mix(fw, 1.0, smoothstep(0.5, 7.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)));
+  fw = mix(fw, 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)));
   col *= mix(0.05, 1.0, fw);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
@@ -403,7 +403,7 @@ export class Renderer {
         ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0);\n' +
           'float fwo = texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r;\n' +
           'if (uEdge > 0.5 && fd > 0.0) { float sp = (2.0 + fd) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(vFowUv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fwo = a / 81.0; }\n' +
-          'gl_FragColor.rgb *= mix(mix(0.05, 1.0, fwo), 1.0, smoothstep(0.5, 7.0, fd));\n' +
+          'gl_FragColor.rgb *= mix(mix(0.05, 1.0, fwo), 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, fd));\n' +
           '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
           // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
           'gl_FragColor.rgb *= mix(1.0, 1.0 - 0.96 * smoothstep(-2.0, 24.0, fd), uEdge);\n'   // (owner 2026-12-11: dark, but the land out there still shows)
