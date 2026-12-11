@@ -578,43 +578,6 @@ export class Renderer {
     this._fowVer = -1; this._fowFirst = true;
   }
 
-  // (owner 2026-12-11: no need to draw every pine at whole detail) a tree chunk with no tile in sight right now sits in
-  // the dark fog: its pines are drawn as a picture of the pine on two crossed cards (4 triangles instead of ~2000).
-  // Chunks in sight keep the full model. Rechecked whenever the fog changes.
-  _pineImpostor(gg) {
-    if (this._pImp && this._pImp.gg === gg) return this._pImp;
-    const bb = (gg.whole.boundingBox || (gg.whole.computeBoundingBox(), gg.whole.boundingBox));
-    const w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
-    const rt = new THREE.WebGLRenderTarget(128, Math.round(128 * h / w), { samples: 4 });
-    rt.texture.colorSpace = THREE.SRGBColorSpace;
-    const sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-w / 2, w / 2, bb.max.y, bb.min.y, -50, 50);
-    sc.add(new THREE.AmbientLight(0xffffff, 2.2), new THREE.Mesh(gg.whole, new THREE.MeshBasicMaterial({ map: gg.map })));
-    const r = this.renderer, prevT = r.getRenderTarget(), prevC = r.getClearColor(new THREE.Color()), prevA = r.getClearAlpha();
-    r.setRenderTarget(rt); r.setClearColor(0x000000, 0); r.clear(); r.render(sc, cam); r.setRenderTarget(prevT); r.setClearColor(prevC, prevA);
-    const p1 = new THREE.PlaneGeometry(w, h).translate(0, (bb.max.y + bb.min.y) / 2, 0);
-    const geo = mergeGeometries([p1, p1.clone().rotateY(Math.PI / 2)]);
-    const mat = this.patchMaterial(new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.5, side: THREE.DoubleSide }), { sway: 0.03, hide: true });
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: rt.texture, alphaTest: 0.5, side: THREE.DoubleSide });
-    return (this._pImp = { gg, geo, mat, depth });
-  }
-
-  _treeFogCull() {
-    const g = this.game, fog = g && g.fog;
-    if (!fog || !this.treeMeshes || this._tfcVer === g.fogVersion) return;
-    this._tfcVer = g.fogVersion;
-    const W = g.cfg.mapSize;
-    for (const tm of this.treeMeshes.values()) {
-      if (tm.kind !== 1 || !tm.look || !tm.look.whole) continue;
-      const x0 = Math.max(0, tm.ci * TREE_CHUNK), z0 = Math.max(0, tm.cj * TREE_CHUNK), x1 = Math.min(W, x0 + TREE_CHUNK), z1 = Math.min(W, z0 + TREE_CHUNK);
-      let lit = false;
-      for (let z = z0; z < z1 && !lit; z++) for (let x = x0; x < x1; x++) if (fog[z * W + x] === 2) { lit = true; break; }
-      if (tm.low === !lit) continue;
-      tm.low = !lit;
-      if (tm.low) { const im = this._pineImpostor(tm.look); tm.fullMat = tm.fullMat || tm.leaf.material; tm.leaf.geometry = im.geo; tm.leaf.material = im.mat; tm.leaf.customDepthMaterial = im.depth; }
-      else { tm.leaf.geometry = tm.look.whole; tm.leaf.material = tm.fullMat || tm.leaf.material; tm.leaf.customDepthMaterial = undefined; }
-    }
-  }
-
   _updateFow(dt) {
     const g = this.game;
     if (!g || !this.fowTex) return;
@@ -1270,7 +1233,7 @@ export class Renderer {
       let tm = this.treeMeshes.get(key);
       if (!tm) {
         const n = (caps.get(key) || 0) + 24, cx = (Math.floor(x / TREE_CHUNK) + 0.5) * TREE_CHUNK, cz = (Math.floor(z / TREE_CHUNK) + 0.5) * TREE_CHUNK;
-        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], kind === 1 ? leafMat : bLeafMat, n, cx, cz, kind === 1 ? null : bLeafDepth), n: 0, cap: n, kind, ci: Math.floor(x / TREE_CHUNK), cj: Math.floor(z / TREE_CHUNK) };
+        tm = { trunk: mk(geos[kind][0], trunkMat, n, cx, cz), leaf: mk(geos[kind][1], kind === 1 ? leafMat : bLeafMat, n, cx, cz, kind === 1 ? null : bLeafDepth), n: 0, cap: n, kind };
         this._treeLook(tm);   // (a generated tree if its file has loaded already)
         this.treeMeshes.set(key, tm);
       }
@@ -1293,7 +1256,7 @@ export class Renderer {
   _treeLook(tm) {
     const gg = treeGeo(tm.kind);
     if (!gg || tm.look === gg) return;
-    tm.look = gg; tm.low = false; tm.fullMat = null; this._tfcVer = -1;   // (re-pick full model / dark-fog card)
+    tm.look = gg;
     if (gg.whole) {
       this._treeTexMat = this._treeTexMat || [];
       let m = this._treeTexMat[tm.kind];
@@ -2059,7 +2022,6 @@ export class Renderer {
     }
     if (this.game) {
       this._updateFow(dt);
-      this._treeFogCull();
       this._updateTrees(dt);
       if (this.entityView) {
         try { this.entityView.update(dt, this.time, camFr, shFr); }
