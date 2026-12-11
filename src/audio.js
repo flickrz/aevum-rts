@@ -32,7 +32,7 @@ const SOUNDS = {
   bldHit:      { files: ['bld_hit1', 'bld_hit2'], vol: 0.5, minGap: 0.09, range: 40, pitch: 0.05, combat: 1 },
   ram:         { files: ['ram_hit1', 'ram_hit2'], vol: 0.75, minGap: 0.15, range: 48, pitch: 0.05, rate: 0.92, combat: 1 },
   // ranged release
-  bow:         { files: ['bow_gen1', 'bow_gen2'], vol: 0.5,   // (owner 2026-12-11: real bow shots, generated with Higgsfield Mirelo SFX)
+  bow:         { files: ['bow_release1'], vol: 0.5,   // (owner 2026-12-11: real bow shots, generated with Higgsfield Mirelo SFX)
                 minGap: 0.06, range: 38, pitch: 0.05, combat: 1 },
   crossbow:    { files: ['xbow_shot1'], vol: 0.45, minGap: 0.06, range: 40, pitch: 0.05, combat: 1 },
   musket:      { files: ['musket1', 'musket2', 'musket3'], vol: 0.5, minGap: 0.08, range: 58, pitch: 0.05, combat: 1 },
@@ -40,7 +40,8 @@ const SOUNDS = {
   cannon:      { files: ['cannon_shot1', 'cannon_shot2', 'cannon_shot3'], vol: 0.75, minGap: 0.15, range: 75, pitch: 0.05, combat: 2 },
   catapult:    { files: ['catapult1', 'catapult2'], vol: 0.6, minGap: 0.15, range: 50, pitch: 0.05, combat: 1 },
   // projectile impacts
-  arrowWood:   { files: ['arrow_wood1', 'arrow_wood2'], vol: 0.4, minGap: 0.06, range: 34, pitch: 0.05, combat: 1 },
+  arrowWood:   { files: ['arrow_thud1'], vol: 0.45,   // (owner 2026-12-11: arrow sticking in the ground, generated)
+               minGap: 0.06, range: 34, pitch: 0.05, combat: 1 },
   arrowFlesh:  { files: ['arrow_flesh1', 'arrow_flesh2'], vol: 0.45, minGap: 0.06, range: 34, pitch: 0.05, combat: 1 },
   stoneCrash:  { files: ['stone_crash1', 'stone_crash2'], vol: 0.65, minGap: 0.12, range: 60, pitch: 0.05, combat: 2 },
   explosion:   { files: ['explode1', 'explode2', 'explode3'], vol: 0.75, minGap: 0.15, range: 75, pitch: 0.05, combat: 2 },

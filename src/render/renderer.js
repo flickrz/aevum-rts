@@ -198,13 +198,13 @@ void main(){
   vec2 fo = max(-uv, uv - 1.0);
   vec2 fq = uv * uMapSize; vec2 fwp = (uv + vec2(sin(fq.y * 0.9 + sin(fq.x * 0.37) * 2.0), sin(fq.x * 0.8 + sin(fq.y * 0.41) * 2.0)) * 0.0 / uMapSize); float fws = 0.0; for (int k = -2; k <= 2; k++) for (int q = -2; q <= 2; q++) { float wk = (k == 0 ? 6.0 : (k == 1 || k == -1) ? 4.0 : 1.0) * (q == 0 ? 6.0 : (q == 1 || q == -1) ? 4.0 : 1.0); fws += wk * texture2D(uFow, clamp(fwp + vec2(float(k), float(q)) * 0.8 / uMapSize, 0.0, 1.0)).r; } fws /= 256.0; fws = fws * fws * (3.0 - 2.0 * fws) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;
   float fw = fws;
-  if (uEdge > 0.5 && max(fo.x, fo.y) > 0.0) { float sp = (2.0 + max(fo.x, fo.y) * uMapSize) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(uv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fw = a / 81.0 * (1.0 - smoothstep(0.0, 14.0, max(fo.x, fo.y) * uMapSize)); }   // outside the map: daylight within a few tiles, like the border hills
+  if (uEdge > 0.5 && max(fo.x, fo.y) > 0.0) { float sp = (2.0 + max(fo.x, fo.y) * uMapSize) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(uv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fw = a / 81.0 * (1.0 - smoothstep(0.0, 3.0, max(fo.x, fo.y) * uMapSize)); }   // outside the map: daylight within a few tiles, like the border hills
   fw = mix(fw, 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)));
   col *= mix(0.05, 1.0, fw);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
-  col *= mix(1.0, 1.0 - 0.96 * smoothstep(-2.0, 24.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)), uEdge);
+  col *= mix(1.0, 1.0 - 0.96 * smoothstep(-3.0, 10.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)), uEdge);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -402,12 +402,12 @@ export class Renderer {
       // far out a soft haze of the sky's fog colour
       const fowLine = opt.outside
         ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0);\n' +
-          'float fwo = texture2D(uFow, clamp(vFowUv, 0.0, 1.0)).r;\n' +
-          'if (uEdge > 0.5 && fd > 0.0) { float sp = (2.0 + fd) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(vFowUv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fwo = a / 81.0 * (1.0 - smoothstep(0.0, 14.0, fd)); }\n' +
+          'vec2 fwc = clamp(vFowUv, 0.0, 1.0); float fwo = 0.0; for (int k = -2; k <= 2; k++) for (int q = -2; q <= 2; q++) { float wk = (k == 0 ? 6.0 : (k == 1 || k == -1) ? 4.0 : 1.0) * (q == 0 ? 6.0 : (q == 1 || q == -1) ? 4.0 : 1.0); fwo += wk * texture2D(uFow, clamp(fwc + vec2(float(k), float(q)) * 0.8 / uMapSize, 0.0, 1.0)).r; } fwo /= 256.0; fwo = fwo * fwo * (3.0 - 2.0 * fwo);\n' +   // (owner 2026-12-11: same soft sample as the map itself, so no bright seam line at the edge)
+          'if (uEdge > 0.5 && fd > 0.0) { float sp = (2.0 + fd) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(vFowUv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fwo = mix(fwo, a / 81.0, smoothstep(0.0, 2.0, fd)) * (1.0 - smoothstep(0.0, 3.0, fd)); }\n' +
           'gl_FragColor.rgb *= mix(mix(0.05, 1.0, fwo), 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, fd));\n' +
-          '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
+          '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - uEdge) * 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
           // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
-          'gl_FragColor.rgb *= mix(1.0, 1.0 - 0.96 * smoothstep(-2.0, 24.0, fd), uEdge);\n'   // (owner 2026-12-11: dark, but the land out there still shows)
+          'gl_FragColor.rgb *= mix(1.0, 1.0 - 0.96 * smoothstep(-3.0, 10.0, fd), uEdge);\n'   // (owner 2026-12-11: dark, but the land out there still shows)
         : 'vec2 fq = vFowUv * uMapSize; vec2 fwp = (vFowUv + vec2(sin(fq.y * 0.9 + sin(fq.x * 0.37) * 2.0), sin(fq.x * 0.8 + sin(fq.y * 0.41) * 2.0)) * 0.0 / uMapSize); float fws = 0.0; for (int k = -2; k <= 2; k++) for (int q = -2; q <= 2; q++) { float wk = (k == 0 ? 6.0 : (k == 1 || k == -1) ? 4.0 : 1.0) * (q == 0 ? 6.0 : (q == 1 || q == -1) ? 4.0 : 1.0); fws += wk * texture2D(uFow, clamp(fwp + vec2(float(k), float(q)) * 0.8 / uMapSize, 0.0, 1.0)).r; } fws /= 256.0; fws = fws * fws * (3.0 - 2.0 * fws) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;\n' +
           'gl_FragColor.rgb *= mix(0.05, 1.0, fws);\n';   // (owner 2026-12-11: sight edges soft and natural, no tile steps)
       sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uEdge;\nvarying vec2 vFowUv;\n' +
