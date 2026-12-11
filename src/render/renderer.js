@@ -68,7 +68,7 @@ const AGE_ATMO = [
   { h: 0xd2d4d6, z: 0x4577bc, s: 0xffe6c4, d: 0.0038 }, // Barut Cagi: powder haze
   { h: 0xe8dcc6, z: 0x4f86c8, s: 0xfff0d6, d: 0.0036 }, // Sanayi Cagi: bright day, light warm industrial haze
 ];
-const SUN_BASE = 3.0;
+const SUN_BASE = 3.8;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const TREE_CHUNK = 24;   // tiles per side of one tree draw chunk (see _buildTrees)
@@ -189,7 +189,7 @@ void main(){
   vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.75, depth));
   col = mix(col, uSky, clamp(fres * 0.65, 0.0, 1.0));
   vec3 hv = normalize(uSunDir + v);
-  col += vec3(1.0, 0.95, 0.8) * pow(max(dot(n, hv), 0.0), 140.0) * 1.3;
+  col += vec3(1.0, 0.72, 0.4) * pow(max(dot(n, hv), 0.0), 90.0) * 3.2;   // (golden sun glitter on the water)
   float foam = smoothstep(0.17, 0.0, depth) * (0.55 + 0.45 * sin(depth * 55.0 - t * 2.2 + p.x * 0.9 + p.y * 0.7));
   foam = clamp(foam, 0.0, 1.0);
   col = mix(col, vec3(1.0), foam * 0.75);
@@ -286,7 +286,7 @@ export class Renderer {
     this.sunDir = new THREE.Vector3(0.55, 0.66, 0.35).normalize();   // (2026-12-11: a little lower - longer shadows, slopes read)
 
     // lights
-    this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6f6a48, 1.05);
+    this.hemi = new THREE.HemisphereLight(0x9fb2e0, 0x5a4a32, 0.8);   // (golden hour: a cooler, dimmer fill so the warm sun carries the picture)
     this.scene.add(this.hemi);
     const sun = (this.sun = new THREE.DirectionalLight(0xffedcf, 3.0));
     sun.castShadow = true;
@@ -1785,7 +1785,7 @@ export class Renderer {
     this.sky.position.copy(this.camera.position);
 
     // sun: slow drift, shadow frustum follows camera target
-    const az = 0.85 + Math.sin(this.time * 0.012) * 0.4, el = 0.92 + Math.sin(this.time * 0.007) * 0.08;
+    const az = 0.85 + Math.sin(this.time * 0.012) * 0.4, el = 0.44 + Math.sin(this.time * 0.007) * 0.04;   // (2026-12-11: golden hour - a low sun, long shadows)
     this.sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
     const half = clamp(c.dist * 1.05, 16, 80);
     const sc = this.sun.shadow.camera;
@@ -1824,6 +1824,7 @@ export class Renderer {
       const a = AGE_ATMO[age], ca = this.climate && this.climate.atmo;
       T.h.setHex(a.h); T.z.setHex(a.z); T.s.setHex(a.s); T.d = a.d * ((this.climate && this.climate.fog) || 1);
       if (ca) { const t = new THREE.Color(); if (ca.h) T.h.lerp(t.setHex(ca.h), ca.mix); if (ca.z) T.z.lerp(t.setHex(ca.z), ca.mix); if (ca.s) T.s.lerp(t.setHex(ca.s), ca.mix); }
+      { const t = new THREE.Color(); T.s.lerp(t.setHex(0xffa65a), 0.6); T.h.lerp(t.setHex(0xf0b27e), 0.4); T.z.lerp(t.setHex(0x5874b4), 0.3); }   // golden hour: orange sun, warm haze, deeper sky
       if (first) { this.scene.fog.color.copy(T.h); this.skyU.uHorizon.value.copy(T.h); this.skyU.uZenith.value.copy(T.z); this.sun.color.copy(T.s); this._fogD = T.d; }
     }
     const k = 1 - Math.exp(-dt * 0.9);
@@ -1954,15 +1955,15 @@ export class Renderer {
               float dz = z0 - vz(vUv + o);
               ao += smoothstep(0.04, 0.35, dz) * (1.0 - smoothstep(0.8, 1.6, dz));
             }
-            c *= mix(1.0, 1.0 - ao / 8.0, 0.6 * (1.0 - sky));
+            c *= mix(1.0, 1.0 - ao / 8.0, 0.45 * (1.0 - sky) * smoothstep(20.0, 45.0, z0));
             // distance haze, blue-grey, deeper with distance
-            c = mix(c, uHaze, smoothstep(110.0, 320.0, z0) * 0.35 * (1.0 - sky));
+            c = mix(c, uHaze, smoothstep(130.0, 360.0, z0) * 0.25 * (1.0 - sky));
             vec4 bl = texture2D(tBlur, vUv);
             // tilt-shift: the top and bottom of the screen go soft, like looking at a model landscape
             float ts = smoothstep(0.3, 0.5, abs(vUv.y - 0.55));
             c = mix(c, bl.rgb, ts * 0.6);
             // bloom round bright light
-            c += max(bl.rgb - 0.75, 0.0) * 0.55 + bl.rgb * 0.06;
+            c += max(bl.rgb - 0.6, 0.0) * 0.9 + bl.rgb * 0.08;
             // light shafts from the sun across the sky and bright light
             vec2 st = (uSun - vUv) / 40.0; vec2 p = vUv; float ill = 0.0, w = 1.0;
             for (int i = 0; i < 40; i++) { p += st; ill += texture2D(tBlur, clamp(p, 0.001, 0.999)).a * w; w *= 0.955; }
@@ -1970,14 +1971,14 @@ export class Renderer {
             // golden grade: cool shadows, warm light, more colour, soft vignette
             float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
             c = mix(vec3(l), c, 1.2);
-            c *= mix(vec3(1.0), vec3(0.9, 0.96, 1.1), (1.0 - smoothstep(0.0, 0.45, l)) * 0.85);
+            c *= mix(vec3(1.0), vec3(0.78, 0.86, 1.05), (1.0 - smoothstep(0.0, 0.45, l)) * 0.9);
             c *= mix(vec3(1.0), vec3(1.1, 1.0, 0.86), smoothstep(0.35, 1.3, l) * 0.85);
             vec2 dv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-            c *= mix(1.0, 0.72, smoothstep(0.35, 1.05, length(dv)));
+            c *= mix(1.0, 0.8, smoothstep(0.45, 1.1, length(dv)));
             gl_FragColor = vec4(max(c, 0.0), 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
-            vec3 g = clamp(gl_FragColor.rgb, 0.0, 1.0); gl_FragColor.rgb = mix(g, g * g * (3.0 - 2.0 * g), 0.3);
+            vec3 g = clamp(gl_FragColor.rgb, 0.0, 1.0); gl_FragColor.rgb = mix(g, g * g * (3.0 - 2.0 * g), 0.5);
           }` });
       this._post = { rt, dt, A, B, down, blur, comp, sDown: quadOf(down), sBlur: quadOf(blur), sComp: quadOf(comp), cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), v: new THREE.Vector3() };
     }
