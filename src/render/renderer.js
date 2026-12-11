@@ -156,11 +156,8 @@ uniform sampler2D uFow; uniform sampler2D uDepth;
 uniform vec3 uSunDir; uniform vec3 uFogColor; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uSky;
 varying vec3 vWorld;
 void main(){
-  vec2 p0 = vWorld.xz;
+  vec2 p = vWorld.xz;
   float t = uTime;
-  // (owner 2026-12-11: nicer water, no extra cost: a few more ALU ops, no textures or passes) a slow domain warp breaks
-  // the even wave stripes into irregular swell
-  vec2 p = p0 + vec2(sin(p0.y * 0.23 + t * 0.35), cos(p0.x * 0.19 - t * 0.3)) * 1.6;
   vec2 g = vec2(0.0);
   g += vec2(1.0, 0.6) * cos(dot(p, vec2(1.0, 0.6)) * 0.9 + t * 1.1) * 0.10;
   g += vec2(-0.7, 1.0) * cos(dot(p, vec2(-0.7, 1.0)) * 1.7 + t * 1.6) * 0.07;
@@ -173,19 +170,10 @@ void main(){
   float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
   float depth = mix(1.0, texture2D(uDepth, (p + 0.5) / (uMapSize + 1.0)).r, inside);
   vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 0.75, depth));
-  // turquoise band where the water turns shallow (light through the water), and slow broad patches on open sea
-  col += vec3(0.02, 0.10, 0.09) * smoothstep(0.55, 0.2, depth) * smoothstep(0.0, 0.12, depth);
-  float wpat = sin(p0.x * 0.045 + t * 0.05) * sin(p0.y * 0.052 - t * 0.04);
-  col *= 1.0 + wpat * 0.07 * smoothstep(0.4, 0.9, depth);
-  // soft light ripples on the sea floor in the shallows
-  float cau = sin(p.x * 2.1 + t * 1.3 + sin(p.y * 1.7 + t)) * sin(p.y * 2.3 - t * 1.1 + sin(p.x * 1.5 - t * 0.8));
-  col += vec3(0.08, 0.11, 0.09) * smoothstep(0.55, 1.0, cau) * smoothstep(0.45, 0.08, depth);
   col = mix(col, uSky, clamp(fres * 0.65, 0.0, 1.0));
   vec3 hv = normalize(uSunDir + v);
-  float sh = max(dot(n, hv), 0.0);
-  col += vec3(1.0, 0.95, 0.8) * (pow(sh, 140.0) * 1.3 + pow(sh, 18.0) * 0.12);   // sharp glint + a wide sheen
-  float br = sin(p.x * 3.7 + p.y * 1.3 - t * 1.7) * sin(p.y * 2.9 - p.x * 0.8 + t * 1.2);   // breaks the foam line
-  float foam = smoothstep(0.17, 0.0, depth) * (0.55 + 0.45 * sin(depth * 55.0 - t * 2.2 + p.x * 0.9 + p.y * 0.7)) * (0.7 + 0.3 * br);
+  col += vec3(1.0, 0.95, 0.8) * pow(max(dot(n, hv), 0.0), 140.0) * 1.3;
+  float foam = smoothstep(0.17, 0.0, depth) * (0.55 + 0.45 * sin(depth * 55.0 - t * 2.2 + p.x * 0.9 + p.y * 0.7));
   foam = clamp(foam, 0.0, 1.0);
   col = mix(col, vec3(1.0), foam * 0.75);
   float alpha = mix(0.5, 0.93, smoothstep(0.0, 0.55, depth));
