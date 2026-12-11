@@ -1240,7 +1240,7 @@ export class Renderer {
       return tm;
     };
     const KT = this.climate || CLIMATES.temperate;
-    this._leafCols = [KT.leaf.map((c) => new THREE.Color(c)), KT.pine.map((c) => new THREE.Color(c))]; this._leafCols[2] = this._leafCols[3] = [0xd8d8d8, 0xe6e6e6, 0xf2f2f2, 0xffffff].map((c) => new THREE.Color(c));   // (generated models keep their own painted colours)
+    this._leafCols = [KT.leaf.map((c) => new THREE.Color(c)), KT.pine.map((c) => new THREE.Color(c))]; this._leafCols[2] = this._leafCols[0]; this._leafCols[3] = this._leafCols[0];
     for (const e of list) this._addTree(e);
     for (const tm of this.treeMeshes.values()) {
       tm.trunk.instanceMatrix.needsUpdate = true; tm.leaf.instanceMatrix.needsUpdate = true;
@@ -1279,7 +1279,6 @@ export class Renderer {
 
   // pine high up; on low ground oak, poplar or umbrella tree in stands of a kind (a slow noise picks the stand)
   _treeKind(x, z, y) {
-    return 1;   // (owner 2026-12-11: only pines, everywhere)
     if (y > 3.0) return 1;
     const n = vnoise(x * 0.06 + 13, z * 0.06 + 71);
     return n < 0.36 ? 2 : n > 0.66 ? 3 : 0;
