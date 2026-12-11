@@ -1202,7 +1202,6 @@ export class Renderer {
     const geos = [[bTrunk, bLeaf], [pTrunk, pLeaf]];
     const mk = (geo, mat, n, cx, cz) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
-      if (depth) m.customDepthMaterial = depth;
       m.count = 0; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = true;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // (fixed sphere around the chunk: trees only ever shrink or fall inside it)
