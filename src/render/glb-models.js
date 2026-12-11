@@ -479,7 +479,7 @@ export function addGlbBuilding(body, type, era, size, color, fit = .96, height =
   if (even === 'exact' && height) { m0y = height / mh; mh = height; }   // (exact: stretched or squashed to the height, width kept)
   else if (even && height && mh > height) { k *= height / mh; mh = height; }   // (even: a taller model shrinks whole to the height)
   m.scale.set(k, m0y ? k * m0y : height > mh ? k * height / mh : k, k);
-  m.position.y = -.02;   // (the model's grass base sinks a hair into the pad)
+  m.position.y = -.14;   // (owner 2026-12-11: the model's own grass base ringed it in green on the soil; it sinks under the ground)
   m.castShadow = true; m.receiveShadow = true; m.userData.glb = true;   // (shared geometry: bake() keeps it as is)
   body.add(m);
   return Math.max(mh, height);
