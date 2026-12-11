@@ -612,6 +612,7 @@ export class Renderer {
     const K = this.climate || CLIMATES.temperate;
     const pal = [C(K.grass), C(K.dirt || (K.snowy ? 0x8a8278 : 0x66492a)), C(K.sand), C(0xbfb27e), C(0x5f6f62), C(0x8d8780), C(K.forest)];
     const grass2 = C(K.grass2), grass3 = C(K.grass3), rock = C(0x8a847c), snow = C(0xf5f8fc), dry = C(K.dry);
+    const snowH = this.game && this.game.map && this.game.map.outer ? 7.5 : 5.2;   // (script maps: the land itself rolls high, snow only on real peaks)
     const tmp = new THREE.Color();
     for (let vz = 0; vz < W; vz++) for (let vx = 0; vx < W; vx++) {
       const i = vz * W + vx;
@@ -633,7 +634,7 @@ export class Renderer {
       tmp.setRGB(r, g, b);
       const h = H[i], ny = nrm[i * 3 + 1];
       if (h > 0.15 && ny < 0.86) tmp.lerp(rock, clamp((0.86 - ny) * 4.5, 0, 0.85));
-      if (h > 5.2 && !K.noSnow) tmp.lerp(snow, clamp((h - 5.2) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
+      if (h > snowH && !K.noSnow) tmp.lerp(snow, clamp((h - snowH) / 1.1, 0, 1) * clamp(ny * 1.3 - 0.2, 0, 1));
       if (h < 0) tmp.multiplyScalar(clamp(1 + h * 0.25, 0.45, 1));
       const j = 0.9 + vnoise(vx * 0.9, vz * 0.9) * 0.14 + (hash2(vx, vz) - 0.5) * 0.06;
       col[i * 3] = tmp.r * j; col[i * 3 + 1] = tmp.g * j; col[i * 3 + 2] = tmp.b * j;

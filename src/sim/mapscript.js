@@ -322,6 +322,25 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
     let last = -99; path.forEach(([x, z], j) => { if (j - last < 30 || x < B + 4 || z < B + 4 || x > B + N - 4 || z > B + N - 4) return; last = j; W.paint(W.clump(x, z, PI * (wv + 2) * (wv + 2), 0.8, 1).filter(k => W.t[k] === 4 || W.t[k] === 2), { t: 3, h: -0.15, blend: 1 }); });
   }
 
+  // the lie of the land (owner 2026-12-11: no endless flat): broad rises and falls tens of tiles across - whole
+  // stretches sit higher, slopes run long - from two octaves of smooth value noise and a gentle tilt; it fades out
+  // towards water so shores stay at the waterline, and rivers run in their own valley
+  {
+    const amp = R(1.2, 2.5) * (type === 'highlands' ? 1.6 : type === 'plains' ? 0.7 : 1), WD = W.distTo('water');
+    const grid = (cell) => { const n = Math.ceil(M / cell) + 2, v = new Float32Array(n * n); for (let i = 0; i < n * n; i++) v[i] = rnd() * 2 - 1; return { n, v, cell }; };
+    const at = (G, x, z) => {
+      const gx = x / G.cell, gz = z / G.cell, ix = gx | 0, iz = gz | 0, v = G.v, n = G.n, k = iz * n + ix;
+      let u = gx - ix, w = gz - iz; u = u * u * (3 - 2 * u); w = w * w * (3 - 2 * w);
+      return (v[k] + (v[k + 1] - v[k]) * u) * (1 - w) + (v[k + n] + (v[k + n + 1] - v[k + n]) * u) * w;
+    };
+    const G1 = grid(R(34, 52)), G2 = grid(R(14, 22)), tx = R(-1, 1) * 0.012, tz = R(-1, 1) * 0.012;
+    for (let z = 0; z < M; z++) for (let x = 0; x < M; x++) {
+      const k = z * M + x; if (W.t[k] === 3 || W.t[k] === 4) continue;
+      const e = at(G1, x, z) + 0.35 * at(G2, x, z) + (x - M / 2) * tx + (z - M / 2) * tz;
+      let f = Math.min(1, WD[k] / 14); f = f * f * (3 - 2 * f);
+      W.h[k] = Math.max(Math.min(W.h[k], 0.4), W.h[k] + (e + 0.45) * amp * f);
+    }
+  }
   // mountains inside (rolled count and height) and a ring of them beyond the edge
   const [m0, m1] = L.mt || [1, 3], mh = R(5, 9) * (type === 'highlands' ? 1.3 : 1);
   for (let i = 0, n = RI(m0, m1), t = 0; i < n && t < 250; t++) { const p = anyIn(); if (mountain(W, p[0], p[1], mh * R(0.8, 1.2), 2, RI(4, 7), RI(8, 20), { player: 28, water: 10, mountain: 16 })) i++; }
@@ -341,11 +360,12 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
   // what sits too low is shore water, what sits deep is deep water
   for (let k = 0; k < M * M; k++) { if (W.t[k] === 5) continue; if (W.h[k] < -0.75) W.t[k] = 4; else if (W.h[k] < -0.3) W.t[k] = 3; else if (W.t[k] === 4) W.t[k] = 3; }
 
-  // town grounds: flat and open within 14, easing into the land up to 22
+  // town grounds: flat and open within 14 at the land's own height there, easing into it up to 22
+  for (const s of S) s[2] = Math.max(1.0, W.h[Math.round(s[1]) * M + Math.round(s[0])]);
   for (const s of S) for (let z = Math.floor(s[1] - 23); z < s[1] + 23; z++) for (let x = Math.floor(s[0] - 23); x < s[0] + 23; x++) {
     const k = z * M + x, d = dhypot(x + 0.5 - s[0], z + 0.5 - s[1]); if (d > 22) continue;
     if (d < 14 && W.t[k] !== 0) W.t[k] = 0;
-    let t = Math.max(0, Math.min(1, (d - 13) / 9)); t = t * t * (3 - 2 * t); W.h[k] = 1.0 + (W.h[k] - 1.0) * t;
+    let t = Math.max(0, Math.min(1, (d - 13) / 9)); t = t * t * (3 - 2 * t); W.h[k] = s[2] + (W.h[k] - s[2]) * t;
     if (d >= 14 && W.h[k] > -0.3 && (W.t[k] === 3 || W.t[k] === 4)) W.t[k] = 2;
   }
   const hv = vertices(W), MV = M + 1;
