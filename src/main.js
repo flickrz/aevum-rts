@@ -626,11 +626,18 @@ function attachGame(game, demo) {
   }
 }
 
+// (owner 2026-12-12) the menu villagers follow the mouse with their eyes
+const menuNdc = { x: 0, y: 0 };
+addEventListener('pointermove', (ev) => { menuNdc.x = ev.clientX / innerWidth * 2 - 1; menuNdc.y = 1 - ev.clientY / innerHeight * 2; }, { passive: true });
+
 function startDemoWork(game) {
   if (!game || !game.cfg || !game.cfg.demo) return;
   const tc = game.buildingsOf(0).find(b => b.type === 'towncenter');
   const vils = game.unitsOf(0).filter(u => u.type === 'villager');
   if (!tc || !vils.length) return;
+  // (owner 2026-12-12) all the villagers gather in one spot in front of the town centre
+  game.cmdMove(vils.map(u => u.id), tc.x, tc.z + 7);
+  return;
   const pick = (types) => {
     for (const t of types) { const r = game.resourceNear(tc.x, tc.z, 36, t); if (r) return r; }
     return null;
@@ -824,6 +831,7 @@ function frame(now) {
         if (alive.length !== app.selection.length) app.select(alive, true, true);
       }
       if (app.demo && app.ui?.settings?.menuSpin !== false) app.renderer.cam.yaw += dt * 0.04;
+      if (app.renderer.entityView) app.renderer.entityView.menuNdc = app.demo ? menuNdc : null;
     }
     app.input.update(dt);
     gpuBegin();
