@@ -4,6 +4,14 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.28', date: '2026-12-11', title: 'Akıcı Mesajlaşma ve Kamera Sıfırlama',
+    players: ['MAtalay83'],
+    items: [
+      'Özel mesajlarda yazdığın mesaj artık anında görünüyor ve arka planda gönderiliyor: gönderilmesini beklemeden bir sonraki mesajı yazmaya devam edebilirsin.',
+      'Home ve H tuşu (ve üst bardaki Şehir Merkezine Git düğmesi) artık kamerayı Şehir Merkezine götürürken açısını, eğimini ve yakınlığını da oyun başındaki haline döndürüyor.',
+    ],
+  },
+  {
     v: '0.9.27', date: '2026-12-10', title: 'Senkron Hatası ve İnşaat İptali',
     players: ['hikmet4853', 'Mahmut', 'mehmetsolves'],
     items: [
