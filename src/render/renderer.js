@@ -17,8 +17,8 @@ export const CLIMATES = {
   // (owner 2026-12-11, style trial after his reference picture) warm painterly look: olive greens broken by big
   // ochre-orange patches, warm pines, a low warm sun with cool teal shadows and a minty haze
   temperate: { name: 'Ilıman', grass: 0x5f9a45, forest: 0x4f7536, grass2: 0x86ab4c, grass3: 0x4f8a42, dry: 0xc98544, dryAt: 0.46, dryK: 5, dryEdge: 0.3, sand: 0xe0c48a,
-    leaf: [0x6aa83c, 0x8fb447, 0x5a9236, 0xb0b84a], pine: [0x8a6a30, 0x6e6a2c, 0x5c6c30, 0x9c7434], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
-    flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: { h: 0xbfe0c4, z: 0x5fb3c6, s: 0xffc890, mix: 0.75 }, fog: 1.15, hemi: [0xa6d9cf, 0x8a5a36],
+    leaf: [0x6aa83c, 0x8fb447, 0x5a9236, 0xb0b84a], pine: [0x2f6b3a, 0x3a7a44, 0x285c38, 0x44804a], blade: [0x7fbf45, 0x9ccc50, 0x66a83c, 0xb5c95a],
+    flowers: [0xffffff, 0xffd84a, 0xff7a8a, 0xb48cff, 0xff9a3a], flowerMul: 1, hill: [0x6da23d, 0x8fb84c, 0x4f8434], atmo: { h: 0xc8e2d0, z: 0x5fb3c6, s: 0xfff4e6, mix: 0.75 }, fog: 1.15, hemi: [0x8fd0d0, 0x6a4a3a], hemiI: 0.78, sunK: 1.3,
     deep: 0x14507a, shallow: 0x4fc0c8, mm: [[79, 125, 58], [47, 90, 44]] },
   spring: { name: 'İlkbahar', grass: 0x6fb83e, forest: 0x4a8a34, grass2: 0x8fd052, grass3: 0x58a63a, dry: 0x9fbf55, sand: 0xdccb92,
     leaf: [0x7cc04a, 0xf2a6c6, 0x98d058, 0xf7d0e0], pine: [0x2f6b3a, 0x3a7a44, 0x2d6a3e, 0x44804a], blade: [0x86c84a, 0xa4d658, 0x6cb440, 0xbcd862],
@@ -125,6 +125,14 @@ function makeDetailTexture() {
     g.moveTo(x, y);
     g.lineTo(x + (Math.random() - 0.5) * 5, y - 2 - Math.random() * 5);
     g.stroke();
+  }
+  // (owner 2026-12-11 style trial) painterly brush dabs: short strokes leaning one way, light and dark, so the ground
+  // reads as painted rather than flat
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * S, y = Math.random() * S, a = -0.7 + (Math.random() - 0.5) * 0.8;
+    const L = 5 + Math.random() * 13, w = 1.5 + Math.random() * 3.5, v = Math.random() < 0.5 ? 255 : 110;
+    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgba(${v},${v},${v},${0.05 + Math.random() * 0.09})`;
+    g.beginPath(); g.ellipse(0, 0, L, w, 0, 0, Math.PI * 2); g.fill(); g.restore();
   }
   for (let i = 0; i < 60; i++) {
     const x = Math.random() * S, y = Math.random() * S, r = 8 + Math.random() * 22;
@@ -287,7 +295,7 @@ export class Renderer {
     this._blankFow = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
     this._blankFow.needsUpdate = true;
     this.shared = { uFow: { value: this._blankFow }, uMapSize: { value: 96 }, uTime: { value: 0 }, uEdge: { value: 0 } };
-    this.sunDir = new THREE.Vector3(0.62, 0.55, 0.34).normalize();   // (style trial: a lower sun, longer shadows)
+    this.sunDir = new THREE.Vector3(0.7, 0.44, 0.3).normalize();   // (style trial: a lower sun, longer shadows)
 
     // lights
     this.hemi = new THREE.HemisphereLight(0xd6eaff, 0x7a6845, 1.15);
@@ -435,7 +443,7 @@ export class Renderer {
     this._heights = coastSmooth(map);   // (view only: the sim keeps map.heights)
     this.climateKey = climateOf(game.cfg); this.climate = CLIMATES[this.climateKey];
     this.hemi.groundColor.setHex(this.climate.snowy ? 0xb4c2c8 : this.climateKey === 'arid' ? 0x9a8458 : 0x7a6845);   // (light bounced off the ground)
-    this.hemi.color.setHex(this.climate.hemi ? this.climate.hemi[0] : 0xd6eaff); if (this.climate.hemi) this.hemi.groundColor.setHex(this.climate.hemi[1]);
+    this.hemi.color.setHex(this.climate.hemi ? this.climate.hemi[0] : 0xd6eaff); this.hemi.intensity = this.climate.hemiI || 1.15; if (this.climate.hemi) this.hemi.groundColor.setHex(this.climate.hemi[1]);
     this.shared.uMapSize.value = N;
     this.world = new THREE.Group();
     this._worldMacro = new Map();
@@ -658,7 +666,7 @@ export class Renderer {
       col[i * 3] = tmp.r * j; col[i * 3 + 1] = tmp.g * j; col[i * 3 + 2] = tmp.b * j;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: makeDetailTexture(), roughness: 0.95, metalness: 0, flatShading: true });   // (style trial: faceted low-poly ground, every slope catches the light on its own)
     this.patchMaterial(mat);
     this._seat = new Uint8Array(N * N);   // per tile: decor (1) / trees (2) to seat again on the next terrain patch there
     this._terrChunks = null;
@@ -1892,7 +1900,7 @@ export class Renderer {
     }
     if (this._sunBoost > 0) this._sunBoost = Math.max(0, this._sunBoost - dt / 2);
     const e = this._sunBoost;
-    this.sun.intensity = SUN_BASE * (1 + 0.25 * e * e * (3 - 2 * e));
+    this.sun.intensity = SUN_BASE * ((this.climate && this.climate.sunK) || 1) * (1 + 0.25 * e * e * (3 - 2 * e));
     const c = this._celebrate;
     if (c.length) {
       for (let i = c.length - 1; i >= 0; i--) {
