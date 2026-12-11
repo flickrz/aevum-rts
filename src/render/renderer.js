@@ -670,20 +670,29 @@ export class Renderer {
   _buildBorderHills() {
     const N = this.N, H = this._heights, W = N + 1, B = 40, S = 1;      // ring width (tiles), grid step
     const edgeH = (x, z) => { const cx = clamp(Math.round(x), 0, N), cz = clamp(Math.round(z), 0, N); return H[cz * W + cx]; };
+    // (owner 2026-12-11: no "you are inside the borders" feel) the world runs on past the edge: the ground keeps its
+    // own height for a while (how far wanders with noise, so there is no straight line) before it rises into hills,
+    // and water at the edge flows on outward, winding a little, so rivers and seas do not stop at a wall
+    const side = (x, z) => { const ox = x < 0 ? -x : x > N ? x - N : 0, oz = z < 0 ? -z : z > N ? z - N : 0; return ox >= oz ? 0 : 1; };
     const hAt = (x, z) => {
       const ox = x < 0 ? -x : x > N ? x - N : 0, oz = z < 0 ? -z : z > N ? z - N : 0;
       const d = Math.max(ox, oz);
-      const e = edgeH(x, z);
-      if (d <= 0) return e;
-      // rise: gentle foot, then hills; noise makes ridges and saddles, a second octave adds bumps
+      if (d <= 0) return edgeH(x, z);
+      const sd = side(x, z);
+      const wob = (vnoise(d * 0.045 + (sd ? 13 : 57), (sd ? x : z) * 0.02 + 3) - 0.5) * Math.min(d, 40) * 0.5;
+      const e = sd ? edgeH(x + wob, z) : edgeH(x, z + wob);
       const n1 = vnoise(x * 0.06 + 11, z * 0.06 + 5), n2 = vnoise(x * 0.17 + 3, z * 0.17 + 29);
-      const rise = Math.min(1, d / 14), foot = rise * rise * (3 - 2 * rise);
-      const top = 3.2 + n1 * 6.5 + n2 * 1.6 + Math.min(1, Math.max(0, (d - 14) / 20)) * 2.5;
+      const s0 = 2 + vnoise(x * 0.035 + 23, z * 0.035 + 61) * 14 + vnoise(x * 0.11 + 7, z * 0.11 + 2) * 6;
+      const rise = clamp((d - s0) / 34, 0, 1), foot = rise * rise * (3 - 2 * rise);
+      const top = 2.6 + n1 * 6.5 + n2 * 1.6 + Math.min(1, Math.max(0, (d - 20) / 24)) * 2.5;
+      const far = Math.min(1, Math.max(0, (d - 34) / 90)), mtn = far * far * (vnoise(x * 0.011 + 71, z * 0.011 + 13) * 22 + vnoise(x * 0.034 + 5, z * 0.034 + 41) * 7);
+      const roll = (n2 - 0.5) * 0.5 * Math.min(1, d / 6);
+      if (e < 0) return e;
+      // near water that runs on outward, the land stays low (river banks, a coast), not a wall
+      let wd = 12; for (let k = 1; k < 12; k++) { const a = sd ? edgeH(x + wob + k, z) : edgeH(x, z + wob + k), b = sd ? edgeH(x + wob - k, z) : edgeH(x, z + wob - k); if (a < 0 || b < 0) { wd = k; break; } }
+      const bank = clamp((wd - 1) / 10, 0, 1), bk = bank * bank * (3 - 2 * bank);
       const base = Math.max(e, 0.05);
-      // farther out the hills grow into mountain ranges that run to the horizon (the far grid below)
-      const far = Math.min(1, Math.max(0, (d - 30) / 90)), mtn = far * far * (vnoise(x * 0.011 + 71, z * 0.011 + 13) * 22 + vnoise(x * 0.034 + 5, z * 0.034 + 41) * 7);
-      // (always above the water plane, which is wider than the map: no stray lakes in the hills)
-      return Math.max(e + (base - e) * Math.min(1, d / 2) + foot * top + mtn, Math.min(1, d) * 0.3);
+      return Math.max(base + roll * (1 - foot) + (foot * top + mtn) * bk, 0.12);
     };
     const distOut = (x, z) => Math.max(x < 0 ? -x : x > N ? x - N : 0, z < 0 ? -z : z > N ? z - N : 0);
     // signed: outside the map the distance to it, inside MINUS the distance to the nearest edge. (The grids pick
@@ -737,8 +746,8 @@ export class Renderer {
         let r = c.r * jj, gg = c.g * jj, b = c.b * jj;
         // the first tiles out take the colour of the map's edge, so ground runs on without a line
         const dd = distOut(x, z);
-        if (near && tcol && dd < 8) {
-          const k = (clamp(Math.round(z), 0, N) * W + clamp(Math.round(x), 0, N)) * 3, t = 1 - clamp(dd / 8, 0, 1), tt = t * t * (3 - 2 * t);
+        if (near && tcol && dd < 18) {
+          const k = (clamp(Math.round(z), 0, N) * W + clamp(Math.round(x), 0, N)) * 3, t = 1 - clamp(dd / (8 + vnoise(x * 0.05 + 9, z * 0.05 + 4) * 10), 0, 1), tt = t * t * (3 - 2 * t);
           r += (tcol[k] - r) * tt; gg += (tcol[k + 1] - gg) * tt; b += (tcol[k + 2] - b) * tt;
         }
         col[v * 3] = r; col[v * 3 + 1] = gg; col[v * 3 + 2] = b;
@@ -760,7 +769,9 @@ export class Renderer {
       const jx = x + (hash2((x * 7) | 0, (z * 7) | 0) - 0.5) * 1.3, jz = z + (hash2((x * 13) | 0, (z * 3) | 0) - 0.5) * 1.3;
       const y = hAt(jx, jz), slope = Math.abs(hAt(jx + 0.6, jz) - y) + Math.abs(hAt(jx, jz + 0.6) - y);
       if (y < 0.3 || y > 6.4 || slope > 1.1) continue;
-      if (vnoise(jx * 0.09 + 50, jz * 0.09 + 20) < 0.48 || hash2((jx * 5) | 0, (jz * 5) | 0) < 0.25) continue;
+      // the woods thicken gradually with distance (where they start wanders), so they do not begin in a line at the edge
+      const tStart = 2 + vnoise(jx * 0.05 + 77, jz * 0.05 + 19) * 16, dens = clamp((d - tStart) / 14, 0, 1);
+      if (vnoise(jx * 0.09 + 50, jz * 0.09 + 20) < 0.48 || hash2((jx * 5) | 0, (jz * 5) | 0) < 0.25 + (1 - dens) * 0.75) continue;
       spots.push(jx, y, jz);
     }
     const n = spots.length / 3; if (!n) return;
