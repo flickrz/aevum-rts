@@ -149,4 +149,4 @@ Removed stand-ins: sword1-3, metal1, bow1-2, gun1-3, cannon1-2, explosion1-2, fa
 Banned by the owner and NOT used: kit `click2.wav`, `ping.wav`, `pop.wav` (and `k_bubble` / `k_pop2` are not used for combat).
 Not available from allowed sources (left unmapped): birdsong loop, horse whinny / gallop (only a jacket-on-bottle imitation exists as CC0, not used), war cries, a CC0 distant-battle ambience loop.
 
-- `bow_twang1.mp3` - "Bow & Arrow Shot" by dorkster (mix of qubodup sounds), https://opengameart.org/content/bow-arrow-shot - CC-BY-SA 3.0. Converted from OGG to MP3, otherwise unchanged.
+- `bow_gen1.mp3`, `bow_gen2.mp3` - generated for Aevum with Higgsfield (Mirelo text-to-audio), 2026-12-11.

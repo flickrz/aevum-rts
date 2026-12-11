@@ -32,7 +32,7 @@ const SOUNDS = {
   bldHit:      { files: ['bld_hit1', 'bld_hit2'], vol: 0.5, minGap: 0.09, range: 40, pitch: 0.05, combat: 1 },
   ram:         { files: ['ram_hit1', 'ram_hit2'], vol: 0.75, minGap: 0.15, range: 48, pitch: 0.05, rate: 0.92, combat: 1 },
   // ranged release
-  bow:         { files: ['bow_twang1'], vol: 0.5,   // (owner 2026-12-11: a real bow; 'Bow & Arrow Shot' by dorkster, OpenGameArt, CC-BY-SA 3.0)
+  bow:         { files: ['bow_gen1', 'bow_gen2'], vol: 0.5,   // (owner 2026-12-11: real bow shots, generated with Higgsfield Mirelo SFX)
                 minGap: 0.06, range: 38, pitch: 0.05, combat: 1 },
   crossbow:    { files: ['xbow_shot1'], vol: 0.45, minGap: 0.06, range: 40, pitch: 0.05, combat: 1 },
   musket:      { files: ['musket1', 'musket2', 'musket3'], vol: 0.5, minGap: 0.08, range: 58, pitch: 0.05, combat: 1 },
