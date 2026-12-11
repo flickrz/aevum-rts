@@ -3096,6 +3096,14 @@ export class Game {
   _approach(u, t, dt, reach) {
     const edge = this._edge(u, t);
     if (edge <= reach) { u.path = null; u.pk = null; if (u.order && u.order.apE != null) delete u.order.apE; return true; }
+    // (owner 2026-12-11: a big fleet sent at one target shook in place: the ships at the back kept pushing into the
+    // ones in front) a ship that has not got closer for a while waits where it is, like a queue, and tries again later
+    if (u.naval && u.order) {
+      const o = u.order;
+      if (this.time < (o.qw || 0)) { u.state = 'idle'; u.anim = 'idle'; u.path = null; return false; }
+      if (o.qe == null || edge < o.qe - 0.4) { o.qe = edge; o.qt = this.time; }
+      else if (this.time - o.qt > 1.2) { o.qw = this.time + 1.5; o.qt = o.qw; o.qe = edge; u.state = 'idle'; u.anim = 'idle'; u.path = null; return false; }
+    }
     u.state = 'move'; u.anim = 'walk';
     const half = t.kind === 'building' ? t.size / 2 : (t.kind === 'resource' && !PREY[t.type]) ? 0.5 : 0;
     const key = t.id + ':' + (t.x | 0) + ':' + (t.z | 0);
