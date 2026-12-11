@@ -1927,9 +1927,30 @@ const _hits = [];
 const _fm = new THREE.Matrix4(), _fs = new THREE.Sphere(new THREE.Vector3(), 2.5), _ss = new THREE.Sphere(new THREE.Vector3(), 6.5), _ps = new THREE.Sphere(new THREE.Vector3(), 6);
 const _bcBox = new THREE.Box3(), _bcPt = new THREE.Vector3();
 const B_MACRO = 64;   // spatial chunk size (tiles) for direct-rendered (unbatched) buildings
+// (perf 2026-12-11, weak PCs) the parts of an instanced unit compose their local matrix straight from position /
+// Euler rotation / scale (three's own XYZ rotation formula), and only when one of them changed since the last frame.
+// Their rotation setters no longer refresh a quaternion nobody reads (see _fastParts): saves the Euler->quaternion->
+// matrix round trip for every arm, leg and head of every unit, every frame.
+function fastLocal(o) {
+  const r = o.rotation, p = o.position, sc = o.scale, x = r._x, y = r._y, z = r._z;
+  let c = o._lc;
+  if (c && c[0] === x && c[1] === y && c[2] === z && c[3] === p.x && c[4] === p.y && c[5] === p.z && c[6] === sc.x && c[7] === sc.y && c[8] === sc.z) return;
+  if (!c) c = o._lc = new Float64Array(9);
+  c[0] = x; c[1] = y; c[2] = z; c[3] = p.x; c[4] = p.y; c[5] = p.z; c[6] = sc.x; c[7] = sc.y; c[8] = sc.z;
+  const te = o.matrix.elements;
+  const a = Math.cos(x), b = Math.sin(x), cc = Math.cos(y), d = Math.sin(y), e = Math.cos(z), f = Math.sin(z);
+  const ae = a * e, af = a * f, be = b * e, bf = b * f, sx = sc.x, sy = sc.y, sz = sc.z;
+  te[0] = cc * e * sx; te[4] = -cc * f * sy; te[8] = d * sz;
+  te[1] = (af + be * d) * sx; te[5] = (ae - bf * d) * sy; te[9] = -b * cc * sz;
+  te[2] = (bf - ae * d) * sx; te[6] = (be + af * d) * sy; te[10] = a * cc * sz;
+  te[3] = 0; te[7] = 0; te[11] = 0;
+  te[12] = p.x; te[13] = p.y; te[14] = p.z; te[15] = 1;
+}
+const _noop = () => {};
 function updVisMat(o, pmw) {
   if (!o.visible) return;
-  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o._fe) fastLocal(o);
+  else if (o.matrixAutoUpdate) o.updateMatrix();
   o.matrixWorld.multiplyMatrices(pmw, o.matrix);
   const ch = o.children;
   for (let i = 0, l = ch.length; i < l; i++) updVisMat(ch[i], o.matrixWorld);
@@ -2199,6 +2220,10 @@ export class EntityView {
       v.slots = ms.map(o => { const p = o.parent; p.remove(o); return { p, g: o.geometry }; });
       u.root.matrixWorldAutoUpdate = false;
       if (u.P.bundle) u.P.bundle.material = HIDE_M;
+      // (perf) its parts are only ever composed by updVisMat -> fastLocal, from their Euler angles
+      if (u.rig === 'human' || u.rig === 'cav' || u.rig === 'deer' || u.rig === 'cart' || u.rig === 'ram' || u.rig === 'catapult' || u.rig === 'cannon') {
+        u.root.traverse(o => { if (o !== u.root && o.matrixAutoUpdate && o.rotation.order === 'XYZ') { o.rotation._onChange(_noop); o._fe = true; } });
+      }
       let hasDirect = false;
       u.root.traverse(o => { if (o.isMesh && o.material !== HIDE_M) hasDirect = true; });
       v.noScene = !hasDirect;
