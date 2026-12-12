@@ -251,7 +251,7 @@ void main(){
   float fw = fws;
   if (uEdge > 0.5 && max(fo.x, fo.y) > 0.0) { float sp = (2.0 + max(fo.x, fo.y) * uMapSize) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(uv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fw = a / 81.0 * (1.0 - smoothstep(0.0, 3.0, max(fo.x, fo.y) * uMapSize)); }   // outside the map: daylight within a few tiles, like the border hills
   fw = mix(fw, 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0)));
-  col *= mix(0.16, 1.0, fw);
+  col *= mix(0.26, 1.0, fw);
   float d = distance(cameraPosition, vWorld);
   float ff = 1.0 - exp(-uFogDensity * uFogDensity * d * d);
   col = mix(col, uFogColor, ff);
@@ -457,12 +457,12 @@ export class Renderer {
         ? 'vec2 fo = max(-vFowUv, vFowUv - 1.0); float fd = (length(max(fo * uMapSize + 24.0, 0.0)) - 24.0);\n' +
           'vec2 fwc = clamp(vFowUv, 0.0, 1.0); float fwo = 0.0; for (int k = -2; k <= 2; k++) for (int q = -2; q <= 2; q++) { float wk = (k == 0 ? 6.0 : (k == 1 || k == -1) ? 4.0 : 1.0) * (q == 0 ? 6.0 : (q == 1 || q == -1) ? 4.0 : 1.0); fwo += wk * texture2D(uFow, clamp(fwc + vec2(float(k), float(q)) * 0.8 / uMapSize, 0.0, 1.0)).r; } fwo /= 256.0; fwo = fwo * fwo * (3.0 - 2.0 * fwo);\n' +   // (owner 2026-12-11: same soft sample as the map itself, so no bright seam line at the edge)
           'if (uEdge > 0.5 && fd > 0.0) { float sp = (2.0 + fd) / uMapSize; float a = 0.0; for (int k = -4; k <= 4; k++) for (int q = -4; q <= 4; q++) a += texture2D(uFow, clamp(vFowUv + vec2(float(k), float(q)) * sp * 0.25, 0.0, 1.0)).r; fwo = mix(fwo, a / 81.0, smoothstep(0.0, 2.0, fd)) * (1.0 - smoothstep(0.0, 3.0, fd)); }\n' +
-          'gl_FragColor.rgb *= mix(mix(0.16, 1.0, fwo), 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, fd));\n' +
+          'gl_FragColor.rgb *= mix(mix(0.26, 1.0, fwo), 1.0, (1.0 - uEdge) * smoothstep(0.5, 7.0, fd));\n' +
           '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, (1.0 - uEdge) * 0.3 * smoothstep(6.0, 90.0, fd));\n#endif\n' +
           // (owner 2026-12-11, as 0 A.D. does it: on script maps the world past the edge sinks into darkness within ~10 tiles)
           'gl_FragColor.rgb *= mix(1.0, 1.0 - 0.96 * smoothstep(-3.0, 10.0, fd), uEdge);\n'   // (owner 2026-12-11: dark, but the land out there still shows)
         : 'vec2 fq = vFowUv * uMapSize; vec2 fwp = (vFowUv + vec2(sin(fq.y * 0.9 + sin(fq.x * 0.37) * 2.0), sin(fq.x * 0.8 + sin(fq.y * 0.41) * 2.0)) * 0.0 / uMapSize); float fws = 0.0; for (int k = -2; k <= 2; k++) for (int q = -2; q <= 2; q++) { float wk = (k == 0 ? 6.0 : (k == 1 || k == -1) ? 4.0 : 1.0) * (q == 0 ? 6.0 : (q == 1 || q == -1) ? 4.0 : 1.0); fws += wk * texture2D(uFow, clamp(fwp + vec2(float(k), float(q)) * 0.8 / uMapSize, 0.0, 1.0)).r; } fws /= 256.0; fws = fws * fws * (3.0 - 2.0 * fws) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;\n' +
-          'gl_FragColor.rgb *= mix(0.16, 1.0, fws);\n';   // (owner 2026-12-11: sight edges soft and natural, no tile steps)
+          'gl_FragColor.rgb *= mix(0.26, 1.0, fws);\n';   // (owner 2026-12-11: sight edges soft and natural, no tile steps)
       sh.fragmentShader = 'uniform sampler2D uFow;\nuniform float uMapSize;\nuniform float uEdge;\nvarying vec2 vFowUv;\n' +
         sh.fragmentShader.replace('#include <dithering_fragment>', fowLine + '#include <dithering_fragment>');
     };
@@ -628,7 +628,7 @@ export class Renderer {
         }
       }
     }
-    if (actN === 0) { this._fowActN = 0; if (this._fowDirty) { this._fowDirty = false; this._fowSoft(); this.fowTex.needsUpdate = true; } return; }
+    if (actN === 0) { this._fowActN = 0; return; }
     const step = dt * 520;
     let changed = false;
     for (let k = actN - 1; k >= 0; k--) {
@@ -647,29 +647,36 @@ export class Renderer {
       if (c === target) { inAct[i] = 0; act[k] = act[--actN]; }
     }
     this._fowActN = actN;
-    // (the blur costs ~2 ms on a fast PC: at most ~12 times a second, the fade itself is slow)
-    if (changed) this._fowDirty = true;
-    this._fowSoftT = (this._fowSoftT || 0) + dt;
-    if (this._fowDirty && this._fowSoftT >= 0.08) { this._fowSoftT = 0; this._fowDirty = false; this._fowSoft(); this.fowTex.needsUpdate = true; }
+    if (changed) { this._fowSoft(); this.fowTex.needsUpdate = true; }
   }
 
-  // _fowData -> _fowBlur: box blur radius 2, twice in x and twice in z (close to a gaussian)
+  // _fowData -> _fowBlur: box blur radius 2, twice in x and twice in z (close to a gaussian). Edges clamp; the
+  // inner part of each line runs without bounds checks (~0.3 ms for a 192 map on a fast PC)
   _fowSoft() {
-    const N = this.N, src = this._fowData, out = this._fowBlur, tmp = this._fowTmp, R = 2, D = 2 * R + 1;
-    out.set(src);
+    const N = this.N, src = this._fowData, out = this._fowBlur, tmp = this._fowTmp;
+    let a = src, bufA = out;
     for (let pass = 0; pass < 2; pass++) {
-      for (let z = 0; z < N; z++) {   // x
-        const o = z * N; let sum = 0;
-        for (let k = -R; k <= R; k++) sum += out[o + Math.min(N - 1, Math.max(0, k))];
-        for (let x = 0; x < N; x++) { tmp[o + x] = sum; sum += out[o + Math.min(N - 1, x + R + 1)] - out[o + Math.max(0, x - R)]; }
-        for (let x = 0; x < N; x++) out[o + x] = (tmp[o + x] / D) | 0;
+      // x: a -> tmp
+      for (let z = 0, o = 0; z < N; z++, o += N) {
+        const L = a[o], Rr = a[o + N - 1];
+        let sum = L * 3 + a[o + 1] + a[o + 2];
+        for (let x = 0; x < N; x++) {
+          tmp[o + x] = sum;
+          const add = x + 3 < N ? a[o + x + 3] : Rr, sub = x - 2 >= 0 ? a[o + x - 2] : L;
+          sum += add - sub;
+        }
       }
-      for (let x = 0; x < N; x++) {   // z
-        let sum = 0;
-        for (let k = -R; k <= R; k++) sum += out[Math.min(N - 1, Math.max(0, k)) * N + x];
-        for (let z = 0; z < N; z++) { tmp[z * N + x] = sum; sum += out[Math.min(N - 1, z + R + 1) * N + x] - out[Math.max(0, z - R) * N + x]; }
-        for (let z = 0; z < N; z++) out[z * N + x] = (tmp[z * N + x] / D) | 0;
+      // z: tmp -> bufA (divided by 25)
+      for (let x = 0; x < N; x++) {
+        const T = tmp[x], B = tmp[(N - 1) * N + x];
+        let sum = T * 3 + tmp[N + x] + tmp[2 * N + x];
+        for (let z = 0, o = x; z < N; z++, o += N) {
+          bufA[o] = (sum / 25) | 0;
+          const add = z + 3 < N ? tmp[o + 3 * N] : B, sub = z - 2 >= 0 ? tmp[o - 2 * N] : T;
+          sum += add - sub;
+        }
       }
+      a = bufA;
     }
   }
 
