@@ -692,6 +692,18 @@ export class Game {
       if (isSpec) { p.spectator = true; p.team = 0; }
       this._mods(p); this.players.push(p);
     }
+    // (owner 2026-12-12: "tüm dünyanın oksijenini biz sağlıyoruz") forest covers at most 12% of the land: past that,
+    // whole woods go back to grass, picked by a slow seeded noise (lowest first) so no holes are punched in a wood
+    {
+      let landN = 0; const fo = [];
+      for (let i = 0; i < N * N; i++) { const t = tiles[i]; if (t !== 3 && t !== 4) landN++; if (t === 6) fo.push(i); }
+      const cap = Math.floor(landN * 0.12);
+      if (fo.length > cap) {
+        const nz = fo.map((i) => vn((i % N) / 14, ((i / N) | 0) / 14, seed + 4401));
+        const ord = fo.map((_, k) => k).sort((a, b) => nz[a] - nz[b] || fo[a] - fo[b]);
+        for (let k = 0; k < fo.length - cap; k++) tiles[fo[ord[k]]] = 0;
+      }
+    }
     // resources
     const land = (tx, tz) => { if (tx < 1 || tz < 1 || tx >= N - 1 || tz >= N - 1) return false; const t = tiles[tz * N + tx]; return (t === 0 || t === 1 || t === 6 || t === 2) && blocked[tz * N + tx] === 0 && !this.resAt[tz * N + tx]; };
     for (let tz = 1; tz < N - 1; tz++) for (let tx = 1; tx < N - 1; tx++) {

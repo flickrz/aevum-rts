@@ -288,7 +288,7 @@ export function scriptLand(type, { N, V, seed, starts, heights, tiles }) {
   const W = new World(N, B, seed + 7001 + type.length * 131, ocean ? -1.3 : 1.0, ocean ? 4 : 0), M = W.M, rnd = W.rnd; W.base = 1.0;
   const R = (a, b) => a + rnd() * (b - a), RI = (a, b) => a + ((rnd() * (b - a + 1)) | 0), PI = 3.14159265;
   // the mood of this game
-  const hillK = (L.hill || 1) * R(0.4, 1.9), woodK = R(0.35, 1.7), bigWoods = rnd() < 0.35, ringK = R(0.4, 1.6), ringH = R(8, 19);
+  const hillK = (L.hill || 1) * R(0.4, 1.9), woodK = R(0.3, 0.85), bigWoods = rnd() < 0.15, ringK = R(0.4, 1.6), ringH = R(8, 19);   // (woods: owner 2026-12-12 "tüm dünyanın oksijenini biz sağlıyoruz", far fewer; was R(0.35, 1.7) and 0.35)
   const S = starts.map(s => [s[0] + B, s[1] + B]);
   const anyW = () => [2 + rnd() * (M - 4), 2 + rnd() * (M - 4)];
   const anyOut = () => { for (let k = 0; k < 20; k++) { const p = anyW(); if (p[0] < B - 4 || p[1] < B - 4 || p[0] > B + N + 4 || p[1] > B + N + 4) return p; } return null; };
