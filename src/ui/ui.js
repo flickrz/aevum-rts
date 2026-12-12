@@ -203,6 +203,13 @@ export class UI {
     this.tribBtn = tb(ico('x-ally'), tr('Müttefike Kaynak Gönder'), tr('Takım arkadaşına yiyecek, odun, taş ya da altın gönder (kesinti yok).'), () => this.showTribute());
     this.tribBtn.style.display = 'none';
     this.chatBtn = tb(ico('x-chat'), tr('Sohbet'), tr('Takım arkadaşlarına mesaj yaz. Kısayol: Enter'), () => this.openChat());
+    // (owner 2026-12-12: "üst menüden açabilsinler") the general chat drawer and the messages window, over the running game
+    tb('<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20a14 14 0 0 1-1.9-4h3.8A14 14 0 0 1 12 20zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.2 5.6a15.7 15.7 0 0 0 1.4-3.6h3a8 8 0 0 1-4.4 3.6zM16.3 14a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z"/></svg>', tr('Genel Sohbet'), tr('Herkesle sohbet: sağda açılır, oyun durmaz. Tekrar basınca kapanır.'), () => this._hudGchat());
+    const mailB = tb('<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.4V17h16V7.4l-8 5.3zM5.6 7 12 11.2 18.4 7z"/></svg>', tr('Mesajlar'), tr('Özel mesajlar: arkadaşlarınla yazış, oyun durmaz.'), () => import('./dm-ui.js').then((m) => m.openMessages(this)).catch((e) => console.warn('[dm]', e)));
+    // a gold dot while there are unread messages (the same signal as the main menu's envelope)
+    { const dot = el('i', 'tb-dot hidden'); mailB.append(dot); mailB.style.position = 'relative';
+      window.addEventListener('aevum:dm-unread', (e) => dot.classList.toggle('hidden', !((e && e.detail && e.detail.n) > 0)));
+      if (this._signedIn()) import('./dm-ui.js').then((d) => { dot.classList.toggle('hidden', !(d.dmUnread() > 0)); d.refreshDmUnread(this); }).catch(() => {}); }
     this.saveBtn = tb(ico('x-save'), tr('Kaydet'), tr('Oyunu kaydet.'), () => this._save());
     this.pauseBtn = tb(ico('x-pause'), tr('Menü / Duraklat'), tr('Oyun menüsünü aç (Esc). Tek oyunculuda oyun durur; çok oyunculuda menüden herkes için duraklatabilirsin (P).'), () => this.toggleGameMenu(true));
     this._buildFullscreenBtn(top);
