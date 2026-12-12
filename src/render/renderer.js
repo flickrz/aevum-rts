@@ -1197,7 +1197,7 @@ export class Renderer {
     // drew all forests twice a frame, the biggest GPU cost on large maps).
     // (owner 2026-12-12: the round low-poly tree mixed in, in stands, for variety) pines mostly up high, round trees
     // mostly low; a slow noise turns whole stands to the other kind
-    const kindOf = (e) => this._treeKind(e.x, e.z, this.heightAt(e.x, e.z));
+    const kindOf = (e) => (e.variant & 8 ? (e.variant & 4 ? 1 : 0) : this._treeKind(e.x, e.z, this.heightAt(e.x, e.z)));   // (the sim decides the kind: wood differs)
     const keyOf = (kind, x, z) => kind + ':' + Math.floor(x / TREE_CHUNK) + ':' + Math.floor(z / TREE_CHUNK);
     const caps = new Map();
     for (const e of list) { const k = keyOf(kindOf(e), e.x, e.z); caps.set(k, (caps.get(k) || 0) + 1); }
@@ -1271,7 +1271,7 @@ export class Renderer {
   _addTree(e) {
     if (!this.treeMeshes || this.trees.has(e.id)) return;
     const y = this.slopeGroundY(e.x, e.z, 0.2);
-    const kind = this._treeKind(e.x, e.z, y);
+    const kind = e.variant & 8 ? (e.variant & 4 ? 1 : 0) : this._treeKind(e.x, e.z, y);   // (old saves: by height and noise)
     const tm = this._treeChunk(kind, e.x, e.z);
     if (tm.n >= tm.cap) return;
     const v = (e.variant | 0) & 3;

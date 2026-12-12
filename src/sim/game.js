@@ -133,8 +133,19 @@ export const TOWER_CANNON_AGE = 3;
 export const TRAIN_QUEUE_MAX = 100;
 // garrison shelter capacity for the Town Bell (villagers hide inside and are safe from attacks)
 export const SHELTER_CAP = { towncenter: 20, castle: 15, tower: 5 };
-// wood in one tree (owner decision 2026-11-12: a tree is worth as much as a big mine)
-export const TREE_WOOD = 800;
+// wood in one tree (owner 2026-12-12: a pine 300, the round tree 200; was 800 for every tree since 2026-11-12)
+export const TREE_WOOD = 200, PINE_WOOD = 300;
+// pine or round tree for a tree on tile (tx, tz): pines mostly up high, round trees mostly low, a slow seeded noise
+// turns whole stands to the other kind (integer hashes only: the same on every client). The renderer draws the kind
+// stored in the tree's variant (bit 8 = kind known, bit 4 = pine)
+function treeIsPine(map, tx, tz, seed) {
+  const N = map.size, W = N + 1, H = map.heights, i = tz * W + tx;
+  const y = (H[i] + H[i + 1] + H[i + W] + H[i + W + 1]) / 4;
+  const hs = (x, z) => { let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed | 0, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const gx = tx / 20, gz = tz / 20, xi = Math.floor(gx), zi = Math.floor(gz); let fx = gx - xi, fz = gz - zi; fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+  const a = hs(xi, zi), b = hs(xi + 1, zi), c = hs(xi, zi + 1), d = hs(xi + 1, zi + 1), n = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+  return y > 3.0 ? n >= 0.3 : n > 0.62;
+}
 // towers see and shoot farther every age after the Bronze Age (+1 tile per age: 7 -> 10 in the Industrial Age)
 export const TOWER_AGE_RANGE = 1;
 export const towerAgeBonus = (type, age) => (type === 'tower' ? Math.max(0, (age | 0) - 1) * TOWER_AGE_RANGE : 0);
@@ -1329,9 +1340,10 @@ export class Game {
     return false;
   }
   _addRes(type, tx, tz, amount) {
-    if (type === 'tree') amount = TREE_WOOD;   // (every tree, whatever the map generator asked for)
-    const N = this.map.size;
+    const N = this.map.size, pine = type === 'tree' && treeIsPine(this.map, tx, tz, this.cfg.seed);
+    if (type === 'tree') amount = pine ? PINE_WOOD : TREE_WOOD;   // (by kind, whatever the map generator asked for)
     const e = { id: this.nextId++, kind: 'resource', type, owner: -1, x: tx + 0.5, z: tz + 0.5, rot: this.rand() * 6.283, hp: 1, maxHp: 1, dead: false, amount, maxAmount: amount, variant: (this.rand() * 4) | 0, scale: 0.8 + this.rand() * 0.5 };
+    if (type === 'tree') e.variant |= 8 | (pine ? 4 : 0);
     this.entities.set(e.id, e);
     if (PREY[type]) { e.wt = this.rand() * 5; e.wx = e.x; e.wz = e.z; e.hunted = false; if (type === 'deer') { e.alive = true; e.hp = e.maxHp = ANIMAL_HP; } this.deer.push(e); const q = PRED[type]; if (q) { e.live = true; e.hp = e.maxHp = q.hp; e.hx = e.x; e.hz = e.z; e.cd = 0; e.tid = 0; e.st = 0; } }
     else { this.resAt[tz * N + tx] = e.id; if (type !== 'fish') { this.map.blocked[tz * N + tx] = 1; this._blkMark(tx, tz, 1, 1); } else this._navFishC = null; }
