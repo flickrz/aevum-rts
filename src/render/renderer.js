@@ -570,7 +570,10 @@ export class Renderer {
     this._fowInAct = new Uint8Array(n);
     this._fowActN = 0;
     this._fowFogRef = null; this._fowFog32 = null;
-    const t = (this.fowTex = new THREE.DataTexture(this._fowData, N, N, THREE.RedFormat, THREE.UnsignedByteType));
+    // (owner 2026-12-12: "soft yayılan bir aydınlık, dümdüz daire değil") the texture gets a blurred copy of the fog
+    // (two box passes each way, ~4 tiles), so the light fades out softly round what units see
+    this._fowBlur = new Uint8Array(n); this._fowTmp = new Uint16Array(n);
+    const t = (this.fowTex = new THREE.DataTexture(this._fowBlur, N, N, THREE.RedFormat, THREE.UnsignedByteType));
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
     t.needsUpdate = true;
@@ -592,7 +595,7 @@ export class Renderer {
         cur[i] = target; out[i] = target; prev[i] = f; inAct[i] = 0;
       }
       this._fowActN = 0;
-      this.fowTex.needsUpdate = true;
+      this._fowSoft(); this.fowTex.needsUpdate = true;
       return;
     }
     let actN = this._fowActN;
@@ -625,7 +628,7 @@ export class Renderer {
         }
       }
     }
-    if (actN === 0) { this._fowActN = 0; return; }
+    if (actN === 0) { this._fowActN = 0; if (this._fowDirty) { this._fowDirty = false; this._fowSoft(); this.fowTex.needsUpdate = true; } return; }
     const step = dt * 520;
     let changed = false;
     for (let k = actN - 1; k >= 0; k--) {
@@ -644,7 +647,30 @@ export class Renderer {
       if (c === target) { inAct[i] = 0; act[k] = act[--actN]; }
     }
     this._fowActN = actN;
-    if (changed) this.fowTex.needsUpdate = true;
+    // (the blur costs ~2 ms on a fast PC: at most ~12 times a second, the fade itself is slow)
+    if (changed) this._fowDirty = true;
+    this._fowSoftT = (this._fowSoftT || 0) + dt;
+    if (this._fowDirty && this._fowSoftT >= 0.08) { this._fowSoftT = 0; this._fowDirty = false; this._fowSoft(); this.fowTex.needsUpdate = true; }
+  }
+
+  // _fowData -> _fowBlur: box blur radius 2, twice in x and twice in z (close to a gaussian)
+  _fowSoft() {
+    const N = this.N, src = this._fowData, out = this._fowBlur, tmp = this._fowTmp, R = 2, D = 2 * R + 1;
+    out.set(src);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let z = 0; z < N; z++) {   // x
+        const o = z * N; let sum = 0;
+        for (let k = -R; k <= R; k++) sum += out[o + Math.min(N - 1, Math.max(0, k))];
+        for (let x = 0; x < N; x++) { tmp[o + x] = sum; sum += out[o + Math.min(N - 1, x + R + 1)] - out[o + Math.max(0, x - R)]; }
+        for (let x = 0; x < N; x++) out[o + x] = (tmp[o + x] / D) | 0;
+      }
+      for (let x = 0; x < N; x++) {   // z
+        let sum = 0;
+        for (let k = -R; k <= R; k++) sum += out[Math.min(N - 1, Math.max(0, k)) * N + x];
+        for (let z = 0; z < N; z++) { tmp[z * N + x] = sum; sum += out[Math.min(N - 1, z + R + 1) * N + x] - out[Math.max(0, z - R) * N + x]; }
+        for (let z = 0; z < N; z++) out[z * N + x] = (tmp[z * N + x] / D) | 0;
+      }
+    }
   }
 
   _buildTerrain() {
