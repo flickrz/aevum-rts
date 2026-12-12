@@ -3300,7 +3300,7 @@ export class UI {
       for (const [v, t] of opts) { const o = el('option', '', esc(t)); o.value = String(v); if (String(v) === String(val)) o.selected = true; s.append(o); }
       s.onchange = () => onch(s.value); s.onkeydown = (ev) => ev.stopPropagation(); return s;
     };
-    const TEAMS = [1, 2, 3, 4].map((t) => [t, tr('Takım ') + t]);
+    const TEAMS = [1, 2, 3, 4, 5, 6, 7, 8].map((t) => [t, tr('Takım ') + t]);
     const TEAMS_H = [...TEAMS, [0, tr('İzle')]];
     const DIFF = [['easy', tr('Kolay')], ['normal', tr('Normal')], ['hard', tr('Zor')]];
     const cloud = this.app.cloud, friendFbs = new Set();

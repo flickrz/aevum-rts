@@ -101,7 +101,7 @@ function cleanLobby(st) {
   if (st.listed != null) st.listed = st.listed !== false;
   for (const s of st.slots) {
     if (s.name != null) s.name = String(s.name).slice(0, 20);
-    if (!Number.isInteger(s.team) || s.team < 1 || s.team > MAX_PLAYERS) s.team = Math.max(1, Math.min(4, s.team | 0));
+    if (!Number.isInteger(s.team) || s.team < 1 || s.team > MAX_PLAYERS) s.team = Math.max(1, Math.min(8, s.team | 0));
     if (s.spectator != null) { if (s.spectator && s.kind === 'human') s.spectator = true; else delete s.spectator; }
     if (s.difficulty != null && !DIFFS.includes(s.difficulty)) delete s.difficulty;
     if (s.mode != null && !MODES.includes(s.mode)) delete s.mode;
@@ -428,7 +428,7 @@ export class NetSession {
         const s = this.state.slots.find(x => x.peer === from); if (!s) return;
         if (!this.verified && !s.uid && who.uid) s.uid = who.uid;
         if (d.op === 'setName') { if (!this.verified) s.name = String(d.v || '').slice(0, 20) || s.name; }   // (verified: the account's name)
-        else if (d.op === 'setTeam') { const t = d.v | 0; if (t === 0 && s.kind === 'human') s.spectator = true; else if (t >= 1 && t <= 4) { s.team = t; delete s.spectator; } }
+        else if (d.op === 'setTeam') { const t = d.v | 0; if (t === 0 && s.kind === 'human') s.spectator = true; else if (t >= 1 && t <= 8) { s.team = t; delete s.spectator; } }
         else if (d.op === 'setReady') s.ready = !!d.v;
         this._broadcastLobby();
       } else if (d.k === 'ack') {
@@ -644,7 +644,7 @@ export class NetSession {
       const s = this.state.slots.find(x => x.peer === this.t.id) || this.state.slots[0];
       if (this.state.resume && op !== 'setReady') return;   // names and teams come from the save
       if (op === 'setName') { if (!this.verified) s.name = String(v || '').slice(0, 20) || s.name; }
-      else if (op === 'setTeam') { const t = v | 0; if (t === 0 && s.kind === 'human') s.spectator = true; else if (t >= 1 && t <= 4) { s.team = t; delete s.spectator; } }
+      else if (op === 'setTeam') { const t = v | 0; if (t === 0 && s.kind === 'human') s.spectator = true; else if (t >= 1 && t <= 8) { s.team = t; delete s.spectator; } }
       else if (op === 'setReady') s.ready = !!v;
       this._broadcastLobby();
     } else {
@@ -676,7 +676,7 @@ export class NetSession {
     this._hostOnly(); this._notResume();
     if (this.state.slots.length >= MAX_PLAYERS) return false;
     const n = this.state.slots.filter(s => s.kind === 'ai').length + 1;
-    this.state.slots.push({ kind: 'ai', name: 'Yapay Zekâ ' + n, team: Math.max(1, Math.min(4, team | 0)), difficulty: ['easy', 'normal', 'hard'].includes(difficulty) ? difficulty : 'normal', ready: true });
+    this.state.slots.push({ kind: 'ai', name: 'Yapay Zekâ ' + n, team: Math.max(1, Math.min(8, team | 0)), difficulty: ['easy', 'normal', 'hard'].includes(difficulty) ? difficulty : 'normal', ready: true });
     this._broadcastLobby(); return true;
   }
   removeSlot(i) {
@@ -698,7 +698,7 @@ export class NetSession {
       if (patch.difficulty && ['easy', 'normal', 'hard'].includes(patch.difficulty) && (s.kind === 'ai' || s.mode === 'ai')) { s.difficulty = patch.difficulty; this._broadcastLobby(); return true; }
       return false;
     }
-    if (patch.team != null) { const t = patch.team | 0; if (t >= 1 && t <= 4) s.team = t; }
+    if (patch.team != null) { const t = patch.team | 0; if (t >= 1 && t <= 8) s.team = t; }
     if (patch.difficulty && s.kind === 'ai' && ['easy', 'normal', 'hard'].includes(patch.difficulty)) s.difficulty = patch.difficulty;
     if (patch.name) s.name = String(patch.name).slice(0, 20);
     this._broadcastLobby(); return true;

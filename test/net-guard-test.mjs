@@ -79,7 +79,7 @@ console.log('Hostile lobby state from the host');
   await runFor(200);
   const st = J.state, s0 = st.slots[0], s1 = st.slots[1];
   ok(s0.name === evil.repeat(3).slice(0, 20) && s1.name === '42', 'names are strings of at most 20 characters');
-  ok(s0.team === 1 && s1.team === 4, 'teams made 1-4 (' + s0.team + ', ' + s1.team + ')');
+  ok(s0.team === 1 && s1.team === 8, 'teams made 1-8 (' + s0.team + ', ' + s1.team + ')');
   ok(s0.av === null && s0.uid === null && !('difficulty' in s1), 'bad avatar / uid / difficulty dropped');
   ok(!('mapSize' in st.settings) && !('mapType' in st.settings) && !('startRes' in st.settings) && !('startAge' in st.settings), 'invalid settings dropped');
   ok(st.settings.climate === 'winter' && st.settings.fog === 'dark' && st.settings.seed === null, 'valid settings kept as they are');
