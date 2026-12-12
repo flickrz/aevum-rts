@@ -4,6 +4,23 @@
 // "Katkıda bulunanlar" with a link to their GitHub profile.
 export const CHANGELOG = [
   {
+    v: '0.9.31', date: '2026-12-12', title: 'Sade Ağaçlar, Daha Az Orman ve Oyun İçi Sohbet',
+    players: [],
+    thanks: [],
+    items: [
+      'Ağaçlar yeniden hafif, kodla çizilen sade modeller: zayıf bilgisayarlarda ormanlar çok daha akıcı.',
+      'Çamların yanında yuvarlak yapraklı ağaçlar da var; bölgeden bölgeye karışık ormanlar oluşuyor.',
+      'Çam ağaçları 300, diğer ağaçlar 200 odun veriyor.',
+      'Haritalarda çok daha az orman var: ormanlar karanın en fazla yüzde 12 sini kaplıyor.',
+      'Sisteki ağaçlar artık açılırken tohum gibi büyümüyor, doğrudan görünüyor.',
+      'Keşfedilmemiş karanlık alanlar biraz daha aydınlık; görüş alanının kenarı yumuşakça yayılan bir ışıkla kararıyor.',
+      'Yeni oyun ekranındaki mini haritalar hazır geliyor, anında açılıyor.',
+      'Ana menüdeki köy artık haritanın köşesinde değil, ortaya yakın rastgele bir yerde.',
+      'Maç sırasında üst çubuktan Genel Sohbet ve Mesajlar açılabiliyor; oyun durmuyor. Okunmamış mesaj varsa zarfta altın bir nokta çıkıyor.',
+      'Aynı odada 8 ayrı takım seçilebiliyor.',
+    ],
+  },
+  {
     v: '0.9.30', date: '2026-12-12', title: 'Dev Güncelleme: Yepyeni Haritalar ve Daha Akıcı Oyun',
     players: [],
     items: [
