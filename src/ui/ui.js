@@ -3551,13 +3551,6 @@ export class UI {
       tg.onclick = () => { this._click(); if (this.chatOpen) this.closeChat(); else this.openChat(); };
       // (no download button any more, 2026-11-17: the logs are read from Firestore, tools/read-chatlog.mjs)
       head.append(tg, el('span', 'chattitle', tr('Sohbet · Enter: gönder · Esc: kapat')));
-      // (owner 2026-12-12: "oyundayken de mesajlaşabilsinler, dm ve genel sohbet; açılır kapanır, oyuna etki etmeyecek")
-      // signed in: the general chat as a drawer on the right and the messages window, over the game, which keeps running
-      if (this._signedIn()) {
-        const mk = (txt, title, fn) => { const b = el('button', 'chattoggle chatx', txt); b.type = 'button'; b.title = title; b.onmousedown = (ev) => ev.preventDefault(); b.onclick = () => { this._click(); fn(); }; return b; };
-        head.insertBefore(mk('🌐', tr('Genel Sohbet'), () => this._hudGchat()), head.children[1]);
-        head.insertBefore(mk('✉', tr('Mesajlar'), () => import('./dm-ui.js').then((m) => m.openMessages(this)).catch((e) => console.warn('[dm]', e))), head.children[2]);
-      }
       const feed = el('div', 'chatfeed', '<div class="cspacer"></div>');
       const row = el('div', 'chatin');
       const mode = el('button', 'chatmode hidden', tr('Herkes')); mode.type = 'button';
