@@ -1530,3 +1530,10 @@ span.pl-open:focus-visible { outline: 2px solid rgba(242, 197, 82, .6); outline-
 .theme3 .gc-modal.gc-pfull { max-height: calc((calc(100vh / var(--zv, 1)) - 114 * var(--p)) * .84); margin: auto; }
 /* profile window: a long name wraps instead of running out of a narrow window */
 .theme3 .gc-pfull .gc-pnamerow b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+
+/* (owner 2026-12-12) in a match: Genel Sohbet drawer on the right, toggled from the chat dock's 🌐 button */
+.hud-gchat { position: fixed; right: 12px; top: 70px; bottom: 190px; width: min(340px, 34vw); z-index: 40; display: flex; flex-direction: column; pointer-events: auto; }
+.hud-gchat > .gchat { flex: 1; min-height: 0; margin: 0; }
+.hud-gchat-x { position: absolute; top: -32px; right: 0; z-index: 2; width: 26px; height: 26px; border-radius: 8px; border: 0; background: rgba(0, 0, 0, .35); color: #eee; cursor: pointer; }
+.hud-gchat-x:hover { background: rgba(0, 0, 0, .55); }
+.chattoggle.chatx { font-size: 15px; }
