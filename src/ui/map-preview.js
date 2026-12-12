@@ -6,6 +6,8 @@ import { Game } from '../sim/game.js';
 import { PLAYER_COLORS } from '../data.js';
 import { CLIMATES } from '../render/renderer.js';
 import { LATEST } from '../changelog.js';
+import { fetchAsset } from '../cdn.js';
+import { PREVIEW_TYPES } from './map-preview-data.js';
 
 const SIZE = 192, SEED = 424242;   // (owner 2026-12-11: at 112 tiles the map scripts drew other shapes than in the game)
 const cache = new Map();   // type|enemies|climate -> canvas
@@ -32,8 +34,24 @@ function store(key, c) {
 const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-// map data for a type: from the worker (off the main thread) when it can start, else built here
+// (owner 2026-12-12: "minik ikon gibi bir şey olacak bunlar") the pictures come baked (assets/map-previews/<type>.json,
+// tools/bake-map-previews.mjs): one small file per type, painted in a few ms; the map script runs only as a fallback
+const baked = new Map();   // type -> Promise of { enemies: { N, px, mines, spots } } or null
+function bakedType(type) {
+  if (!PREVIEW_TYPES.includes(type) || typeof DecompressionStream === 'undefined') return Promise.resolve(null);
+  if (!baked.has(type)) baked.set(type, fetchAsset('map-previews/' + type + '.json').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return baked.get(type);
+}
+async function unbake(B) {
+  const bin = Uint8Array.from(atob(B.px), (ch) => ch.charCodeAt(0));
+  const buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  return { baked: true, N: B.N, bytes: new Uint8Array(buf), mines: B.mines, spots: B.spots };
+}
+// map data for a type: baked, else from the worker (off the main thread) when it can start, else built here
 function data(type, enemies) {
+  return bakedType(type).then((all) => (all && all[enemies] ? unbake(all[enemies]) : null)).catch(() => null).then((D) => D || raw(type, enemies));
+}
+function raw(type, enemies) {
   return new Promise((resolve) => {
     const w = worker();
     if (!w) { resolve(build(type, enemies)); return; }
@@ -72,6 +90,17 @@ function paint(D, climate) {
   const col = [C.mm[0], [126, 100, 66], rgb(C.sand || 0xd8c48a), rgb(C.shallow), rgb(C.deep), [128, 124, 118], C.mm[1]];
   const cv = document.createElement('canvas'); cv.width = N; cv.height = N;
   const cx = cv.getContext('2d'), img = cx.createImageData(N, N), d = img.data;
+  const leaf = (C.leaf || [0x4c8f35]).map(rgb), pine = (C.pine || [0x2f6b3a]).map(rgb);
+  if (D.baked) {
+    const B = D.bytes;
+    for (let i = 0; i < N * N; i++) {
+      const b = B[i]; let c;
+      if (b >= 128) { const p = b - 128; c = mix(p < 3 ? pine[p % pine.length] : leaf[p % leaf.length], [20, 30, 15], 0.18); }
+      else { const t = b >> 4, lv = (b & 15) / 15; c = col[t] || col[0]; if (t === 5) c = mix(c, [236, 234, 228], lv * 0.7); else if (t !== 3 && t !== 4) c = c.map((v) => v * (1 + lv * 0.7 - 0.35)); }
+      d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+    }
+    D = { N, res: [], spots: D.spots, minesHalf: D.mines };
+  } else {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const i = z * N + x, t = D.tiles[i];
     let c = col[t] || col[0];
@@ -81,13 +110,13 @@ function paint(D, climate) {
     const k = t === 3 || t === 4 ? 1 : 1 + s;
     d[i * 4] = c[0] * k; d[i * 4 + 1] = c[1] * k; d[i * 4 + 2] = c[2] * k; d[i * 4 + 3] = 255;
   }
-  const leaf = (C.leaf || [0x4c8f35]).map(rgb), pine = (C.pine || [0x2f6b3a]).map(rgb);
   for (let j = 0; j < D.res.length; j += 4) {
     const x = D.res[j], z = D.res[j + 1], kind = D.res[j + 2], id = D.res[j + 3];
     if (kind !== 1) continue;
     const i = (Math.min(N - 1, z | 0) * N + Math.min(N - 1, x | 0)) * 4, p = ((id * 2654435761) >>> 0) % 7;
     const c = mix(p < 3 ? pine[p % pine.length] : leaf[p % leaf.length], [20, 30, 15], 0.18);
     d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2];
+  }
   }
   cx.putImageData(img, 0, 0);
   // (owner 2026-12-11: the pictures looked blocky) smooth upscale, then mines and start spots drawn crisp at full size
@@ -98,6 +127,11 @@ function paint(D, climate) {
     const kind = D.res[j + 2]; if (kind === 1) continue;
     o.beginPath(); o.arc(D.res[j] * S, D.res[j + 1] * S, 2.4, 0, Math.PI * 2);
     o.fillStyle = kind === 2 ? '#ecc446' : '#d4d4d8'; o.fill();
+  }
+  const MH = D.minesHalf || [];
+  for (let j = 0; j < MH.length; j += 3) {
+    o.beginPath(); o.arc(MH[j] / 2 * S, MH[j + 1] / 2 * S, 2.4, 0, Math.PI * 2);
+    o.fillStyle = MH[j + 2] === 2 ? '#ecc446' : '#d4d4d8'; o.fill();
   }
   D.spots.forEach(([sx, sz], k) => {
     const c = PLAYER_COLORS[k] ?? 0xffffff;
